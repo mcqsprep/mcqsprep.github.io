@@ -1202,6 +1202,139 @@ function _renderView() {
 // ==========================================
 // 6. SCALED TRACK PROGRESS & LEADERBOARDS
 // ==========================================
+function getDailyQuizCycleInfo(nowDate = new Date()) {
+    const now = nowDate instanceof Date ? nowDate : new Date(nowDate);
+    // New Daily Quiz unlocks at 12:01 AM local time (subtract 1 minute so 00:00:00–00:00:59 stays in previous day's cycle)
+    const shifted = new Date(now.getTime() - 60000);
+    const y = shifted.getFullYear();
+    const m = String(shifted.getMonth() + 1).padStart(2, '0');
+    const d = String(shifted.getDate()).padStart(2, '0');
+    const cycleDate = `${y}-${m}-${d}`;
+
+    // Next unlock is 12:01:00 AM the morning after cycleDate
+    const nextUnlock = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate() + 1, 0, 1, 0, 0);
+    const msRemaining = Math.max(0, nextUnlock.getTime() - now.getTime());
+    return { cycleDate, nextUnlock, msRemaining };
+}
+
+function getDailyQuizLocalStoreKey() {
+    const activeUser = (typeof currentUser !== 'undefined' && currentUser) || window.currentUser || null;
+    return activeUser ? ('mcq_daily_state_v2_' + activeUser.uid) : 'mcq_daily_state_v2_guest';
+}
+
+function readDailyQuizLocalState(safePath) {
+    try {
+        const all = JSON.parse(localStorage.getItem(getDailyQuizLocalStoreKey()) || '{}');
+        return all[safePath] || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function writeDailyQuizLocalState(safePath, stateObj) {
+    try {
+        const key = getDailyQuizLocalStoreKey();
+        const all = JSON.parse(localStorage.getItem(key) || '{}');
+        if (stateObj === null) delete all[safePath];
+        else all[safePath] = stateObj;
+        localStorage.setItem(key, JSON.stringify(all));
+    } catch (e) {}
+}
+
+function isDailyQuizDoneTodayLocally(safePath) {
+    const localRec = readDailyQuizLocalState(safePath);
+    if (!localRec || !localRec.lastCompletedCycle) return false;
+    return localRec.lastCompletedCycle === getDailyQuizCycleInfo().cycleDate;
+}
+
+async function getDailyQuizState(safePath) {
+    const localRec = readDailyQuizLocalState(safePath) || {};
+    let cloudRec = {};
+    const activeUser = (typeof currentUser !== 'undefined' && currentUser) || window.currentUser || null;
+
+    if (activeUser) {
+        try {
+            const subDoc = await db.collection("users").doc(activeUser.uid).collection("progress").doc(encodeURIComponent(safePath)).get();
+            if (subDoc.exists && subDoc.data()) {
+                cloudRec = subDoc.data();
+            }
+        } catch (e) {}
+    }
+
+    // Legacy fallback: treat pre-update attemptedIds as correctIds only if correctIds wasn't tracked yet
+    const legacyCorrect = (!Array.isArray(cloudRec.correctIds) && Array.isArray(cloudRec.attemptedIds))
+        ? cloudRec.attemptedIds
+        : [];
+
+    const correctSet = new Set([
+        ...(Array.isArray(localRec.correctIds) ? localRec.correctIds : []),
+        ...(Array.isArray(cloudRec.correctIds) ? cloudRec.correctIds : legacyCorrect)
+    ]);
+    const wrongSet = new Set([
+        ...(Array.isArray(localRec.wrongIds) ? localRec.wrongIds : []),
+        ...(Array.isArray(cloudRec.wrongIds) ? cloudRec.wrongIds : [])
+    ]);
+    const skippedSet = new Set([
+        ...(Array.isArray(localRec.skippedIds) ? localRec.skippedIds : []),
+        ...(Array.isArray(cloudRec.skippedIds) ? cloudRec.skippedIds : [])
+    ]);
+
+    // Mastered (correct) questions take priority over wrong/skipped
+    correctSet.forEach(id => { wrongSet.delete(id); skippedSet.delete(id); });
+    wrongSet.forEach(id => { skippedSet.delete(id); });
+
+    // Pick the newer completion cycle between local and cloud
+    const localComp = localRec.lastCompletedCycle || '';
+    const cloudComp = cloudRec.lastCompletedCycle || '';
+    const lastCompletedCycle = cloudComp >= localComp ? cloudComp : localComp;
+    const lastCompletedSummary = (cloudComp >= localComp && cloudRec.lastCompletedSummary)
+        ? cloudRec.lastCompletedSummary
+        : (localRec.lastCompletedSummary || cloudRec.lastCompletedSummary || null);
+
+    // Same-day assigned 20-question set (prevents re-rolling on the same day before finishing)
+    const todayCycle = getDailyQuizCycleInfo().cycleDate;
+    let assignedCycle = '';
+    let assignedIds = [];
+    if (cloudRec.assignedCycle === todayCycle && Array.isArray(cloudRec.assignedIds) && cloudRec.assignedIds.length > 0) {
+        assignedCycle = todayCycle;
+        assignedIds = cloudRec.assignedIds;
+    } else if (localRec.assignedCycle === todayCycle && Array.isArray(localRec.assignedIds) && localRec.assignedIds.length > 0) {
+        assignedCycle = todayCycle;
+        assignedIds = localRec.assignedIds;
+    }
+
+    const merged = {
+        correctIds: Array.from(correctSet),
+        wrongIds: Array.from(wrongSet),
+        skippedIds: Array.from(skippedSet),
+        lastCompletedCycle,
+        lastCompletedSummary,
+        assignedCycle,
+        assignedIds
+    };
+    writeDailyQuizLocalState(safePath, merged);
+    return merged;
+}
+
+async function saveDailyQuizState(safePath, statePatch) {
+    const current = readDailyQuizLocalState(safePath) || {};
+    const updated = { ...current, ...statePatch };
+    writeDailyQuizLocalState(safePath, updated);
+
+    const activeUser = (typeof currentUser !== 'undefined' && currentUser) || window.currentUser || null;
+    if (activeUser) {
+        try {
+            await db.collection("users").doc(activeUser.uid).collection("progress").doc(encodeURIComponent(safePath)).set({
+                path: safePath,
+                ...updated,
+                attemptedIds: Array.isArray(updated.correctIds) ? updated.correctIds : [],
+                lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+        } catch (e) {}
+    }
+    return updated;
+}
+
 async function getAttemptedIdsForPath(safePath) {
     let docKey = encodeURIComponent(safePath);
     let activeUser = (typeof currentUser !== 'undefined' && currentUser) || window.currentUser || null;
@@ -1255,6 +1388,8 @@ async function resetProgress(safePath) {
         delete localProg[safePath];
         localStorage.setItem(localStorageKey, JSON.stringify(localProg));
     } catch (e) {}
+
+    writeDailyQuizLocalState(safePath, null);
 
     if (activeUser) {
         try { await db.collection("users").doc(activeUser.uid).collection("progress").doc(docKey).delete(); } catch (e) {}
@@ -5795,8 +5930,8 @@ async function handleLiveSearch() {
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.06); padding-top:9px; margin-top:12px; font-size:12px; font-weight:800; color:${iconData.c};">
-                        <span>${isDailyChild ? '25 Fresh MCQs • All Subjects' : (grandChildren.length > 0 ? `${grandChildren.length} Modules Inside` : 'Open &amp; Practice')}</span>
-                        <span>${isDailyChild ? 'Start Quiz &rarr;' : 'Explore &rarr;'}</span>
+                       <span>${isDailyChild ? (isDailyQuizDoneTodayLocally(`Daily Quiz Challenge > ${key}`) ? '✅ Done Today • Next at 12:01 AM' : '20 MCQs • Exam Weightage') : (grandChildren.length > 0 ? `${grandChildren.length} Modules Inside` : 'Open &amp; Practice')}</span>
+                        <span>${isDailyChild ? (isDailyQuizDoneTodayLocally(`Daily Quiz Challenge > ${key}`) ? 'View Status &rarr;' : 'Start Quiz &rarr;') : 'Explore &rarr;'}</span>
                     </div>
                 </div>
             `;
@@ -10628,6 +10763,15 @@ renderSaAppCustomMockCard();
         const theme = getAutoTopicTheme(cleanTitle, customIcon, 0, null, isEmptyNotice ? '📂' : '📝', null, targetPathForMeta.join(' > '));
         const marking = getModernMarkingMeta(rootExamClean);
 
+        let dailyWeightageSummary = `${rootExamClean} (All Subjects)`;
+        if (isDaily) {
+            const lowEx = rootExamClean.toLowerCase();
+            if (lowEx.includes('neet')) dailyWeightageSummary = 'Bio 50% • Phy 25% • Chem 25%';
+            else if (lowEx.includes('jee')) dailyWeightageSummary = 'Phy 33% • Chem 33% • Math 33%';
+            else dailyWeightageSummary = 'All Subjects (Balanced %)';
+        }
+        const dailyDoneToday = isDaily && isDailyQuizDoneTodayLocally(`Daily Quiz Challenge > ${currentPath[1]}`);
+
         let crumbsHtml = `<span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>`;
         currentPath.forEach((seg, idx) => {
             const cleanSeg = (isDaily && idx === 1 && typeof getTopicDisplayName === 'function')
@@ -10671,8 +10815,8 @@ renderSaAppCustomMockCard();
                         <div style="display:flex; align-items:center; gap:13px;">
                             <div style="width:48px; height:48px; border-radius:14px; background:${theme.bg}; border:1.5px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; box-shadow:0 0 18px ${theme.glow};">${theme.i === 'NONE' ? '📝' : theme.i}</div>
                             <div>
-                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 27px); font-weight:900; color:#fff;">${isDaily ? `${cleanTitle} — Daily Quiz` : `${cleanTitle} Practice`}</h1>
-                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">${!currentUser ? 'Sign in to track your scores &amp; rank on the leaderboard.' : `Ready for practice, <b style="color:#fdb813;">${studentName}</b>?`}</div>
+                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 27px); font-weight:900; color:#fff;">${isDaily ? `${cleanTitle} — Daily Quiz (20 MCQs)` : `${cleanTitle} Practice`}</h1>
+                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">${dailyDoneToday ? '<span style="color:#10b981; font-weight:800;">✅ Today\'s 20-question set completed! Next set unlocks at 12:01 AM.</span>' : (!currentUser ? 'Sign in to track your scores &amp; rank on the leaderboard.' : `Ready for practice, <b style="color:#fdb813;">${studentName}</b>?`)}</div>
                             </div>
                         </div>
                         <span style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.14); color:${marking.color}; padding:5px 12px; border-radius:999px; font-size:11.5px; font-weight:800;">${marking.badge}</span>
@@ -10682,27 +10826,26 @@ renderSaAppCustomMockCard();
                 <div class="mv-panel" style="display:flex; flex-direction:column; gap:16px;">
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px;">
                         <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">📚 Exam Suite</div>
-                            <div style="font-size:14px; font-weight:800; color:#fff; margin-top:4px;">${isDaily ? `${rootExamClean} (All Subjects)` : rootExamClean}</div>
+                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '⚖️ Subject Weightage' : '📚 Exam Suite'}</div>
+                            <div style="font-size:13.5px; font-weight:800; color:#fff; margin-top:4px;">${isDaily ? dailyWeightageSummary : rootExamClean}</div>
                         </div>
                         <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '⚡ Difficulty Mix' : '⏱️ Live Timer &amp; Analytics'}</div>
-                            <div style="font-size:14px; font-weight:800; color:#38bdf8; margin-top:4px;">${isDaily ? 'Easy • Med • Hard • Mixed' : 'Auto-Tracked'}</div>
+                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '🎯 Daily Structure' : '⏱️ Live Timer &amp; Analytics'}</div>
+                            <div style="font-size:13.5px; font-weight:800; color:#38bdf8; margin-top:4px;">${isDaily ? '20 MCQs • All Difficulties' : 'Auto-Tracked'}</div>
                         </div>
                         <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '✨ Fresh Question Pool' : '📖 Instant Solutions'}</div>
-                            <div style="font-size:14px; font-weight:800; color:#10b981; margin-top:4px;">${isDaily ? 'No Repeats Daily' : 'After Submission'}</div>
+                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '⏰ Daily Unlock &amp; Revision' : '📖 Instant Solutions'}</div>
+                            <div style="font-size:13.5px; font-weight:800; color:#10b981; margin-top:4px;">${isDaily ? '12:01 AM • +Wrong/Skipped' : 'After Submission'}</div>
                         </div>
                     </div>
 
                     <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <button type="button" class="mcqs-btn-gold" onclick="forceStartQuiz()" style="flex:2; min-width:200px; padding:13px 22px; font-size:15px;">🚀 ${isDaily ? 'Start Daily Quiz' : 'Start Practice Quiz'} &rarr;</button>
+                        <button type="button" class="mcqs-btn-gold" onclick="forceStartQuiz()" style="flex:2; min-width:200px; padding:13px 22px; font-size:15px;">${isDaily ? (dailyDoneToday ? '⏰ View Today\'s Result &amp; 12:01 AM Timer' : '🚀 Start Today\'s 20-MCQ Daily Quiz &rarr;') : '🚀 Start Practice Quiz &rarr;'}</button>
                         <button type="button" class="mcqs-btn-glass" onclick="goBack()" style="flex:1; min-width:120px;">❮ Go Back</button>
                     </div>
                 </div>
             </div>`;
     }
-
     const _origRenderViewBeforeModernizerV1 = _renderView;
     _renderView = function() {
         injectModernizedRemainingViewsCSS();
