@@ -149,16 +149,16 @@ async function loadCustomTopics() {
             }
         });
 
-        // 6. Dynamically sync Daily Quiz Challenge with all active Root Exam Categories
+        // 6. Dynamically sync Daily Quiz Challenge with active Root Exam Categories (No Board, No Difficulty Levels)
         appData["Daily Quiz Challenge"] = {};
         Object.keys(appData).forEach(rootExam => {
             if (rootExam === "Daily Quiz Challenge" || deletedSet.has(rootExam)) return;
-            appData["Daily Quiz Challenge"][rootExam] = {
-                "Easy": [],
-                "Medium": [],
-                "Hard": [],
-                "Mixed": []
-            };
+            const metaName = (customTopicTypes[rootExam] && customTopicTypes[rootExam].displayName)
+                || (topicOverrides && topicOverrides.editedPaths && topicOverrides.editedPaths[rootExam] && topicOverrides.editedPaths[rootExam].displayName)
+                || rootExam;
+            const cleanRootLower = String(metaName || rootExam).replace(/^\d+\.\s*/, '').trim().toLowerCase();
+            if (/\bboards?\b/i.test(cleanRootLower) || /\bboards?\b/i.test(String(rootExam).toLowerCase())) return;
+            appData["Daily Quiz Challenge"][rootExam] = [];
         });
 
         if (typeof updateSidebarLinks === "function") {
