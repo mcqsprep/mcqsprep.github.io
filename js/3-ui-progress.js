@@ -1204,49 +1204,63 @@ function _renderView() {
 // ==========================================
 async function getAttemptedIdsForPath(safePath) {
     let docKey = encodeURIComponent(safePath);
-    let ids = [];
-    if (currentUser) {
+    let activeUser = (typeof currentUser !== 'undefined' && currentUser) || window.currentUser || null;
+    let localStorageKey = activeUser ? ('mcq_progress_' + activeUser.uid) : 'mcq_progress';
+    let localProg = {};
+    try { localProg = JSON.parse(localStorage.getItem(localStorageKey) || '{}'); } catch (e) {}
+    let mergedSet = new Set(Array.isArray(localProg[safePath]) ? localProg[safePath] : []);
+
+    if (activeUser) {
         try {
-            const subDoc = await db.collection("users").doc(currentUser.uid).collection("progress").doc(docKey).get();
-            if (subDoc.exists && Array.isArray(subDoc.data().attemptedIds)) return subDoc.data().attemptedIds;
-        } catch(e) {}
-    } else {
-        let localProg = JSON.parse(localStorage.getItem('mcq_progress') || '{}');
-        ids = localProg[safePath] || [];
+            const subDoc = await db.collection("users").doc(activeUser.uid).collection("progress").doc(docKey).get();
+            if (subDoc.exists && Array.isArray(subDoc.data().attemptedIds)) {
+                subDoc.data().attemptedIds.forEach(id => mergedSet.add(id));
+            }
+        } catch (e) {}
     }
-    return ids;
+    return Array.from(mergedSet);
 }
 
 async function saveAttemptedIdsForPath(safePath, newAttemptedIds) {
     if (!newAttemptedIds || newAttemptedIds.length === 0) return;
     let docKey = encodeURIComponent(safePath);
-    if (currentUser) {
+    let activeUser = (typeof currentUser !== 'undefined' && currentUser) || window.currentUser || null;
+    let localStorageKey = activeUser ? ('mcq_progress_' + activeUser.uid) : 'mcq_progress';
+
+    try {
+        let localProg = JSON.parse(localStorage.getItem(localStorageKey) || '{}');
+        localProg[safePath] = Array.from(new Set([...(localProg[safePath] || []), ...newAttemptedIds]));
+        localStorage.setItem(localStorageKey, JSON.stringify(localProg));
+    } catch (e) {}
+
+    if (activeUser) {
         try {
-            await db.collection("users").doc(currentUser.uid).collection("progress").doc(docKey).set({
+            await db.collection("users").doc(activeUser.uid).collection("progress").doc(docKey).set({
                 path: safePath,
                 attemptedIds: firebase.firestore.FieldValue.arrayUnion(...newAttemptedIds),
                 lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
             }, { merge: true });
-        } catch(e) {}
-    } else {
-        let localProg = JSON.parse(localStorage.getItem('mcq_progress') || '{}');
-        localProg[safePath] = Array.from(new Set([...(localProg[safePath] || []), ...newAttemptedIds]));
-        localStorage.setItem('mcq_progress', JSON.stringify(localProg));
+        } catch (e) {}
     }
 }
 
 async function resetProgress(safePath) {
-    if(!confirm("Are you sure you want to reset your progress for this section?")) return;
+    if (!confirm("Are you sure you want to reset your progress for this section?")) return;
     let docKey = encodeURIComponent(safePath);
-    if (currentUser) {
-        try { await db.collection("users").doc(currentUser.uid).collection("progress").doc(docKey).delete(); } catch(e) {}
-    } else {
-        let localProg = JSON.parse(localStorage.getItem('mcq_progress') || '{}');
+    let activeUser = (typeof currentUser !== 'undefined' && currentUser) || window.currentUser || null;
+    let localStorageKey = activeUser ? ('mcq_progress_' + activeUser.uid) : 'mcq_progress';
+
+    try {
+        let localProg = JSON.parse(localStorage.getItem(localStorageKey) || '{}');
         delete localProg[safePath];
-        localStorage.setItem('mcq_progress', JSON.stringify(localProg));
+        localStorage.setItem(localStorageKey, JSON.stringify(localProg));
+    } catch (e) {}
+
+    if (activeUser) {
+        try { await db.collection("users").doc(activeUser.uid).collection("progress").doc(docKey).delete(); } catch (e) {}
     }
     showNotification("🔄 Progress reset for this section!");
-    if(typeof _initiateQuizEngine === 'function') _initiateQuizEngine();
+    if (typeof _initiateQuizEngine === 'function') _initiateQuizEngine();
 }
 
 function _renderProgressSelection() {
@@ -4612,6 +4626,11 @@ async function handleLiveSearch() {
 
     function getDirectChildrenOfPath(pathArr) {
         const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides && topicOverrides.deletedPaths) || []);
+        const isDailyRoot = Array.isArray(pathArr) && pathArr[0] === 'Daily Quiz Challenge';
+        if (isDailyRoot && pathArr.length >= 2) {
+            return [];
+        }
+
         const fullPrefix = pathArr.join(' > ');
         let currNode = typeof appData !== 'undefined' ? appData : {};
         for (let seg of pathArr) {
@@ -4629,7 +4648,7 @@ async function handleLiveSearch() {
                 if (!deletedSet.has(candidateFull)) childSet.add(k);
             });
         }
-        if (typeof customTopicTypes !== 'undefined') {
+        if (typeof customTopicTypes !== 'undefined' && !isDailyRoot) {
             const prefixWithArrow = fullPrefix ? (fullPrefix + ' > ') : '';
             Object.keys(customTopicTypes).forEach(dbKey => {
                 if (deletedSet.has(dbKey)) return;
@@ -4643,6 +4662,16 @@ async function handleLiveSearch() {
                 }
             });
         }
+
+        if (isDailyRoot) {
+            Array.from(childSet).forEach(k => {
+                const dispName = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([k], k) : formatCleanTopicTitle(k);
+                if (/\bboards?\b/i.test(String(k)) || /\bboards?\b/i.test(String(dispName))) {
+                    childSet.delete(k);
+                }
+            });
+        }
+
         const difficultyOrder = ['Easy', 'Medium', 'Hard', 'Mixed'];
         return Array.from(childSet).sort((a, b) => {
             const cA = formatCleanTopicTitle(a);
@@ -4655,7 +4684,6 @@ async function handleLiveSearch() {
             return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
         });
     }
-
     function getLivePlatformInventory() {
         const exams = getLiveActiveExamCategories();
         const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides && topicOverrides.deletedPaths) || []);
@@ -5606,6 +5634,9 @@ async function handleLiveSearch() {
     // MODERNIZED INNER FOLDER VIEW
     // ==========================================
     function classifySubtopicModuleBadge(cleanName, fullCheckPath, typeValue, childKeys) {
+        if (String(fullCheckPath || '').startsWith('Daily Quiz Challenge > ')) {
+            return { badge: '📅 Daily Mix', desc: 'Fresh mix of all subjects & difficulty levels' };
+        }
         const lower = cleanName.toLowerCase();
         if (lower === 'easy') return { badge: '🟢 Warmup Tier', desc: 'NCERT direct & foundational concepts' };
         if (lower === 'medium') return { badge: '🟡 Standard Tier', desc: 'Exam-level conceptual & statement MCQs' };
@@ -5689,8 +5720,13 @@ async function handleLiveSearch() {
             const fullChildPath = `${checkPath} > ${key}`;
             const topicMeta = customTopicTypes[fullChildPath];
             const typeValue = topicMeta ? (typeof topicMeta === 'object' ? topicMeta.type : topicMeta) : null;
-            const customIcon = topicMeta ? (typeof topicMeta === 'object' ? topicMeta.icon : null) : null;
-            const rawDisplay = (topicMeta && topicMeta.displayName) ? topicMeta.displayName : key;
+            const isDailyChild = checkPath === 'Daily Quiz Challenge';
+            const customIcon = (topicMeta && typeof topicMeta === 'object' && topicMeta.icon)
+                ? topicMeta.icon
+                : (isDailyChild && typeof getTopicDisplayIcon === 'function' ? getTopicDisplayIcon([key]) : null);
+            const rawDisplay = (topicMeta && topicMeta.displayName)
+                ? topicMeta.displayName
+                : (isDailyChild && typeof getTopicDisplayName === 'function' ? getTopicDisplayName([key], key) : key);
             const displayKey = formatCleanTopicTitle(rawDisplay);
             const safeAttrTitle = displayKey.replace(/"/g, '&quot;');
             const safeKey = key.replace(/'/g, "\\'");
@@ -5759,8 +5795,8 @@ async function handleLiveSearch() {
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.06); padding-top:9px; margin-top:12px; font-size:12px; font-weight:800; color:${iconData.c};">
-                        <span>${grandChildren.length > 0 ? `${grandChildren.length} Modules Inside` : 'Open &amp; Practice'}</span>
-                        <span>Explore &rarr;</span>
+                        <span>${isDailyChild ? '25 Fresh MCQs • All Subjects' : (grandChildren.length > 0 ? `${grandChildren.length} Modules Inside` : 'Open &amp; Practice')}</span>
+                        <span>${isDailyChild ? 'Start Quiz &rarr;' : 'Explore &rarr;'}</span>
                     </div>
                 </div>
             `;
@@ -10577,19 +10613,26 @@ renderSaAppCustomMockCard();
         const isEmptyNotice = !startBtn && card.innerText.includes('no subtopics yet');
         if (!startBtn && !isEmptyNotice) return;
 
+        const isDaily = currentPath[0] === 'Daily Quiz Challenge' && currentPath.length >= 2;
+        const targetPathForMeta = isDaily ? [currentPath[1]] : currentPath;
+
         const cleanTitle = typeof getTopicDisplayName === 'function'
-            ? getTopicDisplayName(currentPath, currentPath[currentPath.length - 1])
-            : formatCleanTopicTitle(currentPath[currentPath.length - 1]);
-        const rootExamClean = typeof getTopicDisplayName === 'function'
-            ? getTopicDisplayName([currentPath[0]], currentPath[0])
-            : formatCleanTopicTitle(currentPath[0]);
-        const customIcon = typeof getTopicDisplayIcon === 'function' ? getTopicDisplayIcon(currentPath) : null;
-        const theme = getAutoTopicTheme(cleanTitle, customIcon, 0, null, isEmptyNotice ? '📂' : '📝', null, currentPath.join(' > '));
+            ? getTopicDisplayName(targetPathForMeta, targetPathForMeta[targetPathForMeta.length - 1])
+            : formatCleanTopicTitle(targetPathForMeta[targetPathForMeta.length - 1]);
+        const rootExamClean = isDaily
+            ? cleanTitle
+            : (typeof getTopicDisplayName === 'function'
+                ? getTopicDisplayName([currentPath[0]], currentPath[0])
+                : formatCleanTopicTitle(currentPath[0]));
+        const customIcon = typeof getTopicDisplayIcon === 'function' ? getTopicDisplayIcon(targetPathForMeta) : null;
+        const theme = getAutoTopicTheme(cleanTitle, customIcon, 0, null, isEmptyNotice ? '📂' : '📝', null, targetPathForMeta.join(' > '));
         const marking = getModernMarkingMeta(rootExamClean);
 
         let crumbsHtml = `<span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>`;
         currentPath.forEach((seg, idx) => {
-            const cleanSeg = typeof getTopicDisplayName === 'function' ? getTopicDisplayName(currentPath.slice(0, idx + 1), seg) : formatCleanTopicTitle(seg);
+            const cleanSeg = (isDaily && idx === 1 && typeof getTopicDisplayName === 'function')
+                ? getTopicDisplayName([seg], seg)
+                : (typeof getTopicDisplayName === 'function' ? getTopicDisplayName(currentPath.slice(0, idx + 1), seg) : formatCleanTopicTitle(seg));
             const isLast = idx === currentPath.length - 1;
             const subTrail = currentPath.slice(0, idx + 1).map(s => `'${s.replace(/'/g, "\\'")}'`).join(', ');
             crumbsHtml += `<span style="color:#475569; font-size:12px;">›</span><span class="mcqs-crumb-pill ${isLast ? 'active' : ''}" onclick="jumpToSection([${subTrail}])">${cleanSeg}</span>`;
@@ -10620,7 +10663,6 @@ renderSaAppCustomMockCard();
             return;
         }
 
-        const isDaily = currentPath[0] === 'Daily Quiz Challenge';
         mc.innerHTML = `
             <div class="mv-shell page-transition">
                 <div class="mcqs-inner-command-header" style="margin-bottom:0;">
@@ -10641,20 +10683,20 @@ renderSaAppCustomMockCard();
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px;">
                         <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
                             <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">📚 Exam Suite</div>
-                            <div style="font-size:14px; font-weight:800; color:#fff; margin-top:4px;">${rootExamClean}</div>
+                            <div style="font-size:14px; font-weight:800; color:#fff; margin-top:4px;">${isDaily ? `${rootExamClean} (All Subjects)` : rootExamClean}</div>
                         </div>
                         <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">⏱️ Live Timer &amp; Analytics</div>
-                            <div style="font-size:14px; font-weight:800; color:#38bdf8; margin-top:4px;">Auto-Tracked</div>
+                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '⚡ Difficulty Mix' : '⏱️ Live Timer &amp; Analytics'}</div>
+                            <div style="font-size:14px; font-weight:800; color:#38bdf8; margin-top:4px;">${isDaily ? 'Easy • Med • Hard • Mixed' : 'Auto-Tracked'}</div>
                         </div>
                         <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">📖 Instant Solutions</div>
-                            <div style="font-size:14px; font-weight:800; color:#10b981; margin-top:4px;">After Submission</div>
+                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '✨ Fresh Question Pool' : '📖 Instant Solutions'}</div>
+                            <div style="font-size:14px; font-weight:800; color:#10b981; margin-top:4px;">${isDaily ? 'No Repeats Daily' : 'After Submission'}</div>
                         </div>
                     </div>
 
                     <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <button type="button" class="mcqs-btn-gold" onclick="forceStartQuiz()" style="flex:2; min-width:200px; padding:13px 22px; font-size:15px;">🚀 Start Practice Quiz &rarr;</button>
+                        <button type="button" class="mcqs-btn-gold" onclick="forceStartQuiz()" style="flex:2; min-width:200px; padding:13px 22px; font-size:15px;">🚀 ${isDaily ? 'Start Daily Quiz' : 'Start Practice Quiz'} &rarr;</button>
                         <button type="button" class="mcqs-btn-glass" onclick="goBack()" style="flex:1; min-width:120px;">❮ Go Back</button>
                     </div>
                 </div>
