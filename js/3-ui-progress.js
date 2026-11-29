@@ -10101,7 +10101,58 @@ renderSaAppCustomMockCard();
                 padding-top: 14px;
                 border-top: 1px solid rgba(255, 255, 255, 0.08);
             }
-
+            .mv-endpoint-actions {
+                display: flex;
+                gap: 10px;
+                align-items: stretch;
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .mv-endpoint-actions .mv-btn-primary {
+                flex: 2;
+                min-width: 0;
+                max-width: 100%;
+                padding: 13px 16px;
+                font-size: 14.5px;
+                white-space: normal;
+                text-align: center;
+                line-height: 1.25;
+                box-sizing: border-box;
+            }
+            .mv-endpoint-actions .mv-btn-secondary {
+                flex: 1;
+                min-width: 108px;
+                max-width: 100%;
+                padding: 13px 14px;
+                font-size: 13.5px;
+                white-space: nowrap;
+                box-sizing: border-box;
+            }
+            .mv-compact-two-col {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+            .mv-weightage-bar {
+                display: flex;
+                width: 100%;
+                height: 7px;
+                border-radius: 999px;
+                overflow: hidden;
+                background: #141c2e;
+                margin-top: 9px;
+                gap: 2px;
+            }
+            @media (max-width: 480px) {
+                .mv-endpoint-actions {
+                    flex-direction: column;
+                }
+                .mv-endpoint-actions .mv-btn-primary,
+                .mv-endpoint-actions .mv-btn-secondary {
+                    width: 100%;
+                    flex: none;
+                }
+            }
             /* Modernized Quiz Results, Solutions Review & Global Modals */
             .review-tabs {
                 display: flex !important;
@@ -10750,6 +10801,7 @@ renderSaAppCustomMockCard();
 
         const isDaily = currentPath[0] === 'Daily Quiz Challenge' && currentPath.length >= 2;
         const targetPathForMeta = isDaily ? [currentPath[1]] : currentPath;
+        const dailyPathKey = isDaily ? `Daily Quiz Challenge > ${currentPath[1]}` : '';
 
         const cleanTitle = typeof getTopicDisplayName === 'function'
             ? getTopicDisplayName(targetPathForMeta, targetPathForMeta[targetPathForMeta.length - 1])
@@ -10763,14 +10815,95 @@ renderSaAppCustomMockCard();
         const theme = getAutoTopicTheme(cleanTitle, customIcon, 0, null, isEmptyNotice ? '📂' : '📝', null, targetPathForMeta.join(' > '));
         const marking = getModernMarkingMeta(rootExamClean);
 
-        let dailyWeightageSummary = `${rootExamClean} (All Subjects)`;
+        // Read local Daily Quiz state & streak status (0 extra Firestore reads)
+        const dailyDoneToday = isDaily && typeof isDailyQuizDoneTodayLocally === 'function' && isDailyQuizDoneTodayLocally(dailyPathKey);
+        const dailyLocalRec = (isDaily && typeof readDailyQuizLocalState === 'function') ? readDailyQuizLocalState(dailyPathKey) : null;
+        const todayCycleStr = (isDaily && typeof getDailyQuizCycleInfo === 'function') ? getDailyQuizCycleInfo().cycleDate : '';
+        const dailyHasInProgress = Boolean(
+            dailyLocalRec && !dailyDoneToday &&
+            dailyLocalRec.assignedCycle === todayCycleStr &&
+            Array.isArray(dailyLocalRec.assignedIds) && dailyLocalRec.assignedIds.length > 0
+        );
+        const dailyRetryCount = dailyLocalRec
+            ? ((Array.isArray(dailyLocalRec.wrongIds) ? dailyLocalRec.wrongIds.length : 0) +
+               (Array.isArray(dailyLocalRec.skippedIds) ? dailyLocalRec.skippedIds.length : 0))
+            : 0;
+        const dailyMasteredCount = (dailyLocalRec && Array.isArray(dailyLocalRec.correctIds)) ? dailyLocalRec.correctIds.length : 0;
+
+        // Read today's streak MCQ progress locally
+        let todayStreakMcqs = 0;
+        try {
+            const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'guest';
+            const streakRaw = JSON.parse(localStorage.getItem(`mcqs_daily_streak_store_v3_${uid}`) || '{}');
+            const nowD = new Date();
+            const todayYmd = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+            todayStreakMcqs = Number(streakRaw?.counts?.[todayYmd]) || 0;
+        } catch (e) {}
+
+        // Build visual exam-format weightage breakdown for Daily Quiz
+        let weightageCardHtml = '';
         if (isDaily) {
             const lowEx = rootExamClean.toLowerCase();
-            if (lowEx.includes('neet')) dailyWeightageSummary = 'Bio 50% • Phy 25% • Chem 25%';
-            else if (lowEx.includes('jee')) dailyWeightageSummary = 'Phy 33% • Chem 33% • Math 33%';
-            else dailyWeightageSummary = 'All Subjects (Balanced %)';
+            let segments = [];
+            if (lowEx.includes('neet')) {
+                segments = [
+                    { label: 'Bio 50%', qs: '10Q', pct: 50, color: '#10b981' },
+                    { label: 'Phy 25%', qs: '5Q', pct: 25, color: '#38bdf8' },
+                    { label: 'Chem 25%', qs: '5Q', pct: 25, color: '#a855f7' }
+                ];
+            } else if (lowEx.includes('jee')) {
+                segments = [
+                    { label: 'Phy 33%', qs: '7Q', pct: 34, color: '#38bdf8' },
+                    { label: 'Chem 33%', qs: '7Q', pct: 33, color: '#a855f7' },
+                    { label: 'Math 33%', qs: '6Q', pct: 33, color: '#fdb813' }
+                ];
+            } else {
+                segments = [
+                    { label: 'All Subjects Balanced', qs: '20Q', pct: 100, color: '#10b981' }
+                ];
+            }
+
+            const legendHtml = segments.map(seg => `
+                <span style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:800; color:#f8fafc;">
+                    <span style="width:8px; height:8px; border-radius:50%; background:${seg.color}; flex-shrink:0;"></span>
+                    <span>${seg.label}</span>
+                    <span style="color:#94a3b8; font-weight:700; font-size:11px;">(${seg.qs})</span>
+                </span>
+            `).join('');
+
+            const barHtml = segments.map(seg => `<div style="width:${seg.pct}%; height:100%; background:${seg.color}; border-radius:999px;"></div>`).join('');
+
+            weightageCardHtml = `
+                <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
+                    <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase; margin-bottom:6px;">⚖️ Exam Subject Weightage</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center;">${legendHtml}</div>
+                    <div class="mv-weightage-bar">${barHtml}</div>
+                </div>`;
         }
-        const dailyDoneToday = isDaily && isDailyQuizDoneTodayLocally(`Daily Quiz Challenge > ${currentPath[1]}`);
+
+        // Student readiness & smart revision banner (Daily Quiz only)
+        let dailyReadinessBannerHtml = '';
+        if (isDaily) {
+            if (dailyDoneToday) {
+                const sum = dailyLocalRec?.lastCompletedSummary || {};
+                dailyReadinessBannerHtml = `
+                    <div style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.38); border-left:4px solid #10b981; border-radius:11px; padding:10px 13px; font-size:12px; color:#d1fae5; line-height:1.5;">
+                        ✅ <b>Completed Today!</b>${sum.totalQuestions ? ` Score: <b style="color:#fdb813;">${sum.score ?? 0}</b> (${sum.accuracy ?? 0}% Acc).` : ''} Next 20 fresh questions unlock at <b>12:01 AM</b>.
+                    </div>`;
+            } else {
+                const revisionText = dailyRetryCount > 0
+                    ? `🧬 <b>Smart Revision Active:</b> Includes your <b>${dailyRetryCount}</b> wrong/skipped MCQ${dailyRetryCount === 1 ? '' : 's'} mixed with fresh questions.`
+                    : `✨ <b>Fresh Pool Ready:</b> 20 unattempted MCQs across all subjects &amp; difficulties${dailyMasteredCount > 0 ? ` (${dailyMasteredCount} mastered so far)` : ''}.`;
+                const streakNote = todayStreakMcqs >= 10
+                    ? `<span style="color:#10b981; font-weight:800;">🔥 Today's streak unlocked (${todayStreakMcqs} MCQs)!</span>`
+                    : `<span style="color:#fdb813; font-weight:700;">🔥 Solve ${10 - todayStreakMcqs} more MCQ${(10 - todayStreakMcqs) === 1 ? '' : 's'} to unlock today's streak!</span>`;
+
+                dailyReadinessBannerHtml = `
+                    <div style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); border-left:4px solid #38bdf8; border-radius:11px; padding:10px 13px; font-size:12px; color:#cbd5e1; line-height:1.55;">
+                        ${dailyHasInProgress ? '▶️ <b style="color:#fdb813;">Session Saved:</b> Today\'s 20-MCQ set is ready to continue.<br>' : ''}${revisionText}<br>${streakNote}
+                    </div>`;
+            }
+        }
 
         let crumbsHtml = `<span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>`;
         currentPath.forEach((seg, idx) => {
@@ -10807,6 +10940,10 @@ renderSaAppCustomMockCard();
             return;
         }
 
+        const primaryCtaLabel = isDaily
+            ? (dailyDoneToday ? '⏰ View Result &amp; Timer' : (dailyHasInProgress ? '▶️ Resume Daily Quiz &rarr;' : '🚀 Start Daily Quiz &rarr;'))
+            : '🚀 Start Practice &rarr;';
+
         mc.innerHTML = `
             <div class="mv-shell page-transition">
                 <div class="mcqs-inner-command-header" style="margin-bottom:0;">
@@ -10815,33 +10952,51 @@ renderSaAppCustomMockCard();
                         <div style="display:flex; align-items:center; gap:13px;">
                             <div style="width:48px; height:48px; border-radius:14px; background:${theme.bg}; border:1.5px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; box-shadow:0 0 18px ${theme.glow};">${theme.i === 'NONE' ? '📝' : theme.i}</div>
                             <div>
-                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 27px); font-weight:900; color:#fff;">${isDaily ? `${cleanTitle} — Daily Quiz (20 MCQs)` : `${cleanTitle} Practice`}</h1>
-                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">${dailyDoneToday ? '<span style="color:#10b981; font-weight:800;">✅ Today\'s 20-question set completed! Next set unlocks at 12:01 AM.</span>' : (!currentUser ? 'Sign in to track your scores &amp; rank on the leaderboard.' : `Ready for practice, <b style="color:#fdb813;">${studentName}</b>?`)}</div>
+                                <h1 style="margin:0; font-size:clamp(19px, 2.5vw, 26px); font-weight:900; color:#fff; line-height:1.2;">${isDaily ? `${cleanTitle} Daily Quiz` : `${cleanTitle} Practice`}</h1>
+                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">${!currentUser ? 'Sign in to sync scores &amp; leaderboard rank.' : `Ready for practice, <b style="color:#fdb813;">${studentName}</b>?`}</div>
                             </div>
                         </div>
-                        <span style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.14); color:${marking.color}; padding:5px 12px; border-radius:999px; font-size:11.5px; font-weight:800;">${marking.badge}</span>
+                        <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+                            ${isDaily ? `<span style="background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); color:#38bdf8; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800;">📝 20 MCQs</span>` : ''}
+                            <span style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.14); color:${marking.color}; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:800;">${marking.badge}</span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="mv-panel" style="display:flex; flex-direction:column; gap:16px;">
-                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px;">
-                        <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '⚖️ Subject Weightage' : '📚 Exam Suite'}</div>
-                            <div style="font-size:13.5px; font-weight:800; color:#fff; margin-top:4px;">${isDaily ? dailyWeightageSummary : rootExamClean}</div>
+                <div class="mv-panel" style="display:flex; flex-direction:column; gap:12px;">
+                    ${isDaily ? `
+                        ${weightageCardHtml}
+                        <div class="mv-compact-two-col">
+                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:11px 12px;">
+                                <div style="font-size:10px; color:#94a3b8; font-weight:800; text-transform:uppercase;">🎯 Question Mix</div>
+                                <div style="font-size:13px; font-weight:800; color:#38bdf8; margin-top:4px;">All Difficulties</div>
+                            </div>
+                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:11px 12px;">
+                                <div style="font-size:10px; color:#94a3b8; font-weight:800; text-transform:uppercase;">⏰ Next Reset</div>
+                                <div style="font-size:13px; font-weight:800; color:#10b981; margin-top:4px;">Daily 12:01 AM</div>
+                            </div>
                         </div>
-                        <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '🎯 Daily Structure' : '⏱️ Live Timer &amp; Analytics'}</div>
-                            <div style="font-size:13.5px; font-weight:800; color:#38bdf8; margin-top:4px;">${isDaily ? '20 MCQs • All Difficulties' : 'Auto-Tracked'}</div>
+                        ${dailyReadinessBannerHtml}
+                    ` : `
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
+                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
+                                <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">📚 Exam Suite</div>
+                                <div style="font-size:14px; font-weight:800; color:#fff; margin-top:4px;">${rootExamClean}</div>
+                            </div>
+                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
+                                <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">⏱️ Live Analytics</div>
+                                <div style="font-size:14px; font-weight:800; color:#38bdf8; margin-top:4px;">Auto-Tracked</div>
+                            </div>
+                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
+                                <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">📖 Solutions</div>
+                                <div style="font-size:14px; font-weight:800; color:#10b981; margin-top:4px;">After Submit</div>
+                            </div>
                         </div>
-                        <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                            <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">${isDaily ? '⏰ Daily Unlock &amp; Revision' : '📖 Instant Solutions'}</div>
-                            <div style="font-size:13.5px; font-weight:800; color:#10b981; margin-top:4px;">${isDaily ? '12:01 AM • +Wrong/Skipped' : 'After Submission'}</div>
-                        </div>
-                    </div>
+                    `}
 
-                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <button type="button" class="mcqs-btn-gold" onclick="forceStartQuiz()" style="flex:2; min-width:200px; padding:13px 22px; font-size:15px;">${isDaily ? (dailyDoneToday ? '⏰ View Today\'s Result &amp; 12:01 AM Timer' : '🚀 Start Today\'s 20-MCQ Daily Quiz &rarr;') : '🚀 Start Practice Quiz &rarr;'}</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="goBack()" style="flex:1; min-width:120px;">❮ Go Back</button>
+                    <div class="mv-endpoint-actions" style="margin-top:4px;">
+                        <button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="forceStartQuiz()">${primaryCtaLabel}</button>
+                        <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="goBack()">❮ Go Back</button>
                     </div>
                 </div>
             </div>`;
