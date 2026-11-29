@@ -15,6 +15,159 @@ const QUIZ_MATH_DELIMS = [
     {left: '[', right: ']', display: true}
 ];
 
+function _renderDailyQuizLockedScreen(mc, displayLabel, dailyState, cycleInfo) {
+    if (window._dailyQuizCountdownInterval) {
+        clearInterval(window._dailyQuizCountdownInterval);
+        window._dailyQuizCountdownInterval = null;
+    }
+
+    const sum = dailyState.lastCompletedSummary || {};
+    const pendingRetryCount = (dailyState.wrongIds?.length || 0) + (dailyState.skippedIds?.length || 0);
+    const unlockTimeMs = cycleInfo.nextUnlock.getTime();
+
+    const formatRemaining = (ms) => {
+        const totalSec = Math.max(0, Math.floor(ms / 1000));
+        const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+        const s = String(totalSec % 60).padStart(2, '0');
+        return `${h}h : ${m}m : ${s}s`;
+    };
+
+    document.body.classList.remove('hide-ai-btn');
+    document.body.classList.remove('hide-bottom-bar');
+    document.body.classList.remove('mcqs-quiz-screen-active');
+
+    mc.innerHTML = `
+    <div class="card page-transition" style="text-align:center; padding: 38px 22px; max-width: 600px; margin: 18px auto; border: 1.5px solid rgba(16, 185, 129, 0.45);">
+        <div style="font-size: 46px; margin-bottom: 8px;">✅</div>
+        <h2 class="section-title" style="justify-content:center; font-size: 22px; margin-bottom: 8px;">Today's ${displayLabel} Completed!</h2>
+        <p style="color: var(--text-muted); font-size: 13.5px; line-height: 1.6; margin-bottom: 22px;">
+            You have finished today's 20-question Daily Quiz. Your next fresh set of 20 questions unlocks tomorrow morning at <b style="color: var(--primary-yellow);">12:01 AM</b>.
+        </p>
+
+        <div style="background: linear-gradient(145deg, rgba(253,184,19,0.12), #090e1a); border: 1.5px solid rgba(253,184,19,0.45); border-radius: 14px; padding: 18px; margin-bottom: 20px;">
+            <div style="font-size: 11px; font-weight: 800; color: var(--primary-yellow); text-transform: uppercase; letter-spacing: 0.8px;">⏰ Next 20 Fresh Questions Unlock In</div>
+            <div id="dailyUnlockCountdownClock" style="font-size: 32px; font-weight: 900; color: #ffffff; margin-top: 6px; letter-spacing: 1px;">${formatRemaining(unlockTimeMs - Date.now())}</div>
+            <div style="font-size: 11.5px; color: #94a3b8; margin-top: 4px;">Unlocks automatically at 12:01 AM local time</div>
+        </div>
+
+        ${sum.totalQuestions ? `
+        <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-bottom: 18px;">
+            <div style="background:#090e1a; border:1px solid var(--border-color); border-radius:10px; padding:10px 6px;">
+                <div style="font-size:18px; font-weight:900; color:var(--primary-yellow);">${sum.score ?? 0}</div>
+                <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Score</div>
+            </div>
+            <div style="background:#090e1a; border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:10px 6px;">
+                <div style="font-size:18px; font-weight:900; color:#10b981;">${sum.correctCount ?? 0}</div>
+                <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Correct</div>
+            </div>
+            <div style="background:#090e1a; border:1px solid rgba(239,68,68,0.35); border-radius:10px; padding:10px 6px;">
+                <div style="font-size:18px; font-weight:900; color:#ef4444;">${sum.wrongCount ?? 0}</div>
+                <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Wrong</div>
+            </div>
+            <div style="background:#090e1a; border:1px solid rgba(234,179,8,0.35); border-radius:10px; padding:10px 6px;">
+                <div style="font-size:18px; font-weight:900; color:#eab308;">${sum.skippedCount ?? 0}</div>
+                <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Skipped</div>
+            </div>
+        </div>` : ''}
+
+        ${pendingRetryCount > 0 ? `
+        <div style="background: rgba(56,189,248,0.1); border-left: 3px solid #38bdf8; padding: 10px 14px; border-radius: 8px; margin-bottom: 22px; text-align: left; font-size: 12.5px; color: #cbd5e1;">
+            🧬 <b style="color:#38bdf8;">Smart Revision Queued:</b> Your <b>${pendingRetryCount}</b> previously wrong/skipped question${pendingRetryCount === 1 ? '' : 's'} will be mixed into tomorrow's fresh 20-question set until you master them!
+        </div>` : ''}
+
+        <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+            <button id="btnDailyUnlockNow" class="btn-exam btn-yellow-glow" onclick="_initiateQuizEngine()" style="display:none; background:var(--primary-yellow); color:#000; border:none; padding:12px 22px; font-weight:800;">🚀 Start New 20-MCQ Daily Quiz</button>
+            <button class="btn-exam" onclick="jumpToSection(['Daily Quiz Challenge'])" style="background:#0d1527; border:1px solid var(--border-color); padding:11px 20px;">📅 Other Daily Quizzes</button>
+            <button class="btn-exam" onclick="goHome()" style="background:#1c1c24; border:1px solid #333; padding:11px 20px;">🏠 Home</button>
+        </div>
+    </div>`;
+
+    window._dailyQuizCountdownInterval = setInterval(() => {
+        const clockEl = document.getElementById('dailyUnlockCountdownClock');
+        if (!clockEl) {
+            clearInterval(window._dailyQuizCountdownInterval);
+            window._dailyQuizCountdownInterval = null;
+            return;
+        }
+        const rem = unlockTimeMs - Date.now();
+        if (rem <= 0) {
+            clockEl.innerText = '00h : 00m : 00s — UNLOCKED!';
+            clockEl.style.color = '#10b981';
+            const unlockBtn = document.getElementById('btnDailyUnlockNow');
+            if (unlockBtn) unlockBtn.style.display = 'inline-flex';
+            clearInterval(window._dailyQuizCountdownInterval);
+            window._dailyQuizCountdownInterval = null;
+        } else {
+            clockEl.innerText = formatRemaining(rem);
+        }
+    }, 1000);
+}
+
+function _computeExamWeightedQuotas(examDisplayName, detectedSubjects, totalQuota, cycleDateStr) {
+    const cleanExam = String(examDisplayName || '').toLowerCase();
+    const dateSeed = String(cycleDateStr || '2026-01-01').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+
+    // Helper to allocate integer quotas summing exactly to totalQuota via Largest Remainder Method
+    const allocateByWeights = (groups, total) => {
+        if (!groups.length || total <= 0) return [];
+        const weightSum = groups.reduce((s, g) => s + g.weight, 0) || 1;
+        const raw = groups.map((g, idx) => {
+            const exact = (g.weight / weightSum) * total;
+            return { ...g, quota: Math.floor(exact), rem: exact - Math.floor(exact), tieOrder: (idx + dateSeed) % groups.length };
+        });
+        let used = raw.reduce((s, g) => s + g.quota, 0);
+        const byRem = [...raw].sort((a, b) => (b.rem - a.rem) || (a.tieOrder - b.tieOrder));
+        for (let i = 0; used < total && i < byRem.length; i++, used++) {
+            byRem[i].quota += 1;
+        }
+        return raw;
+    };
+
+    let groupDefs = null;
+
+    if (/\bneet\b/i.test(cleanExam)) {
+        // Official NEET-UG format: Biology 50% (Botany 25% + Zoology 25%), Physics 25%, Chemistry 25%
+        groupDefs = [
+            { id: 'biology', weight: 0.50, match: s => /botany|zoology|biology|life\s*science/i.test(s) },
+            { id: 'physics', weight: 0.25, match: s => /physics/i.test(s) },
+            { id: 'chemistry', weight: 0.25, match: s => /chemistry/i.test(s) }
+        ];
+    } else if (/\bjee\b/i.test(cleanExam)) {
+        // Official JEE format: Physics 33.3%, Chemistry 33.3%, Mathematics 33.3%
+        groupDefs = [
+            { id: 'physics', weight: 1 / 3, match: s => /physics/i.test(s) },
+            { id: 'chemistry', weight: 1 / 3, match: s => /chemistry/i.test(s) },
+            { id: 'mathematics', weight: 1 / 3, match: s => /\bmath|mathematics|maths\b/i.test(s) }
+        ];
+    }
+
+    if (groupDefs) {
+        const activeGroups = [];
+        const assignedSubjs = new Set();
+
+        groupDefs.forEach(def => {
+            const matched = detectedSubjects.filter(s => def.match(s));
+            if (matched.length > 0) {
+                matched.forEach(s => assignedSubjs.add(s));
+                activeGroups.push({ id: def.id, weight: def.weight, subjects: matched });
+            }
+        });
+
+        const leftoverSubjs = detectedSubjects.filter(s => !assignedSubjs.has(s));
+        if (activeGroups.length > 0) {
+            if (leftoverSubjs.length > 0) {
+                activeGroups.push({ id: 'other', weight: 0.05, subjects: leftoverSubjs });
+            }
+            return allocateByWeights(activeGroups, totalQuota);
+        }
+    }
+
+    // General Knowledge & all other exams: balanced equal % weightage across every uploaded subject
+    const equalGroups = detectedSubjects.map(s => ({ id: s, weight: 1, subjects: [s] }));
+    return allocateByWeights(equalGroups, totalQuota);
+}
+
 async function _initiateQuizEngine() {
     document.body.classList.add('hide-ai-btn');
     document.body.classList.add('hide-bottom-bar');
@@ -29,17 +182,18 @@ async function _initiateQuizEngine() {
     let isDailyQuiz = false;
     let originalPath = targetPath;
     let dailyExamKey = "";
+    let cleanExamName = "";
     if (currentPath[0] === "Daily Quiz Challenge" && currentPath.length > 1) {
         isDailyQuiz = true;
         dailyExamKey = currentPath[1];
         targetPath = dailyExamKey;
         originalPath = `Daily Quiz Challenge > ${dailyExamKey}`;
 
-        const cleanExamCheck = (typeof getTopicDisplayName === 'function'
+        cleanExamName = (typeof getTopicDisplayName === 'function'
             ? getTopicDisplayName([dailyExamKey], dailyExamKey)
             : dailyExamKey).replace(/^\d+\.\s*/, '').trim();
 
-        if (/\bboards?\b/i.test(dailyExamKey) || /\bboards?\b/i.test(cleanExamCheck)) {
+        if (/\bboards?\b/i.test(dailyExamKey) || /\bboards?\b/i.test(cleanExamName)) {
             mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 40px 20px;">
                 <h2 class="section-title" style="justify-content:center;">Section Unavailable</h2>
                 <p style="color:var(--text-muted); margin-bottom:20px;">Board exams are not part of Daily Quiz Challenge.</p>
@@ -50,12 +204,12 @@ async function _initiateQuizEngine() {
     }
 
     const displayLabel = isDailyQuiz
-        ? ((typeof getTopicDisplayName === 'function' ? getTopicDisplayName([dailyExamKey], dailyExamKey) : dailyExamKey).replace(/^\d+\.\s*/, '') + ' Daily Quiz')
+        ? `${cleanExamName} Daily Quiz`
         : originalPath.replace(/^\d+\.\s*/, '');
 
     mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 50px 20px;">
         <h2 class="section-title" style="justify-content:center;">⚙️ Preparing Practice Session...</h2>
-        <p style="color:var(--text-muted);">Fetching fresh questions across all subjects &amp; difficulty levels for ${displayLabel}.</p>
+        <p style="color:var(--text-muted);">Building 20 weighted questions across all subjects &amp; difficulty levels for ${displayLabel}...</p>
     </div>`;
 
     try {
@@ -68,19 +222,38 @@ async function _initiateQuizEngine() {
         };
 
         if (isDailyQuiz) {
+            const DAILY_LIMIT = 20;
+            const cycleInfo = typeof getDailyQuizCycleInfo === 'function'
+                ? getDailyQuizCycleInfo()
+                : { cycleDate: new Date().toISOString().slice(0, 10), nextUnlock: new Date(Date.now() + 86400000), msRemaining: 86400000 };
+
+            const dailyState = typeof getDailyQuizState === 'function'
+                ? await getDailyQuizState(originalPath)
+                : { correctIds: [], wrongIds: [], skippedIds: [], lastCompletedCycle: '', assignedCycle: '', assignedIds: [] };
+
+            // 1. Check 12:01 AM daily lock — if today's 20-question set is already finished, show countdown until 12:01 AM
+            if (dailyState.lastCompletedCycle === cycleInfo.cycleDate) {
+                _renderDailyQuizLockedScreen(mc, displayLabel, dailyState, cycleInfo);
+                return;
+            }
+
+            // 2. Fetch all uploaded MCQs under this exam
             const snapshot = await db.collection("content")
                 .where("path", ">=", dailyExamKey)
                 .where("path", "<=", dailyExamKey + "\uf8ff")
                 .get();
 
             const rawDocs = [];
+            const docById = new Map();
             snapshot.forEach(doc => {
                 const d = doc.data();
                 const docPath = String(d.path || "").trim();
                 const belongsToExam = (docPath === dailyExamKey) || docPath.startsWith(dailyExamKey + " > ");
                 const isValidMcq = (!d.type || d.type === "mcq") && !d.fileUrl && (d.question || d.imageUrl) && d.options && d.options.A && d.options.B;
                 if (belongsToExam && isValidMcq) {
-                    rawDocs.push({ id: doc.id, ...d });
+                    const item = { id: doc.id, ...d };
+                    rawDocs.push(item);
+                    docById.set(doc.id, item);
                 }
             });
 
@@ -93,6 +266,22 @@ async function _initiateQuizEngine() {
                 return;
             }
 
+            // 3. If today's 20 questions were already generated earlier today (user exited before finishing), restore the exact same set
+            if (dailyState.assignedCycle === cycleInfo.cycleDate && Array.isArray(dailyState.assignedIds) && dailyState.assignedIds.length > 0) {
+                const restored = dailyState.assignedIds.map(id => docById.get(id)).filter(Boolean);
+                if (restored.length > 0) {
+                    currentQuestions = restored;
+                    currentQuizPath = originalPath;
+                    currentIndex = 0;
+                    userAnswers = {};
+                    timeSpent = {};
+                    renderQuizInterface();
+                    startQuestionTimer();
+                    return;
+                }
+            }
+
+            // 4. Build mastered (correct) vs retry (wrong + skipped) sets across Daily Quiz & regular practice history
             const getQuestionSig = (q) => {
                 const qText = String(q.rawQuestionText || q.question || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
                 const optA = String(q.options?.A || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -100,29 +289,49 @@ async function _initiateQuizEngine() {
                 return `${qText}||${optA}||${optB}`;
             };
 
+            const correctSet = new Set(dailyState.correctIds || []);
+            const wrongSet = new Set(dailyState.wrongIds || []);
+            const skippedSet = new Set(dailyState.skippedIds || []);
+
+            // Also include previously wrong/skipped questions from regular chapter practice under this exam
+            try {
+                const uid = ((typeof currentUser !== 'undefined' && currentUser) || window.currentUser)?.uid || 'guest';
+                const topicProgMap = JSON.parse(localStorage.getItem(`mcqsprep_topic_progress_v2_${uid}`) || '{}');
+                Object.keys(topicProgMap).forEach(pKey => {
+                    if (pKey === dailyExamKey || pKey.startsWith(dailyExamKey + ' > ') || pKey === originalPath) {
+                        const rec = topicProgMap[pKey] || {};
+                        (rec.wrongIds || []).forEach(id => { if (!correctSet.has(id)) wrongSet.add(id); });
+                        (rec.skippedIds || []).forEach(id => { if (!correctSet.has(id) && !wrongSet.has(id)) skippedSet.add(id); });
+                    }
+                });
+            } catch (e) {}
+
+            const correctSigSet = new Set();
+            const wrongSigSet = new Set();
+            const skippedSigSet = new Set();
+
+            rawDocs.forEach(q => {
+                const sig = getQuestionSig(q);
+                if (correctSet.has(q.id)) correctSigSet.add(sig);
+            });
+            rawDocs.forEach(q => {
+                const sig = getQuestionSig(q);
+                if (correctSigSet.has(sig)) return;
+                if (wrongSet.has(q.id)) wrongSigSet.add(sig);
+                else if (skippedSet.has(q.id)) skippedSigSet.add(sig);
+            });
+
             const isMixedCopyPath = (p) => {
                 const leaf = String(p || '').split(' > ').pop().replace(/^\d+\.\s*/, '').trim().toLowerCase();
                 return leaf === 'mixed';
             };
-
-            const attemptedIds = typeof getAttemptedIdsForPath === 'function'
-                ? await getAttemptedIdsForPath(originalPath)
-                : [];
-            const attemptedSet = new Set(attemptedIds || []);
-
-            const attemptedSigSet = new Set();
-            rawDocs.forEach(q => {
-                if (attemptedSet.has(q.id)) {
-                    attemptedSigSet.add(getQuestionSig(q));
-                }
-            });
-
-            // Prefer original Easy/Medium/Hard docs over auto-generated Mixed copies so duplicates are never repeated
             rawDocs.sort((a, b) => Number(isMixedCopyPath(a.path)) - Number(isMixedCopyPath(b.path)));
 
+            // 5. Deduplicate & bucket by Subject -> Retry/Fresh -> Difficulty
             const seenSig = new Set();
             const uniqueTotalDocs = [];
-            const freshDocs = [];
+            const subjectPools = {}; // subject -> { retry: {easy, medium, hard, mixed}, fresh: {easy, medium, hard, mixed} }
+            let totalAvailableEligible = 0;
 
             rawDocs.forEach(q => {
                 const sig = getQuestionSig(q);
@@ -130,19 +339,51 @@ async function _initiateQuizEngine() {
                 seenSig.add(sig);
                 uniqueTotalDocs.push(q);
 
-                if (!attemptedSet.has(q.id) && !attemptedSigSet.has(sig)) {
-                    freshDocs.push(q);
+                // Never repeat already-correct (mastered) questions
+                if (correctSet.has(q.id) || correctSigSet.has(sig)) return;
+
+                const parts = String(q.path || '').split(' > ').map(s => s.trim()).filter(Boolean);
+                let subj = 'General';
+                if (parts.length > 1) {
+                    const p1Low = parts[1].replace(/^\d+\.\s*/, '').trim().toLowerCase();
+                    if (['mcqs practice', 'mcq practice', 'mock test', 'practice paper', 'pyqs', 'pyq', 'question bank'].includes(p1Low) && parts.length > 2) {
+                        subj = parts[2].replace(/^\d+\.\s*/, '').trim();
+                    } else {
+                        subj = parts[1].replace(/^\d+\.\s*/, '').trim();
+                    }
                 }
+                if (['easy', 'medium', 'hard', 'mixed'].includes(subj.toLowerCase())) subj = 'General';
+
+                const leaf = (parts[parts.length - 1] || '').replace(/^\d+\.\s*/, '').trim().toLowerCase();
+                const rawDiff = (['easy', 'medium', 'hard', 'mixed'].includes(leaf) ? leaf : (q.sourceDifficulty || q.level || 'mixed')).toLowerCase();
+                const diff = ['easy', 'medium', 'hard'].includes(rawDiff) ? rawDiff : 'mixed';
+
+                const isWrong = wrongSet.has(q.id) || wrongSigSet.has(sig);
+                const isSkipped = !isWrong && (skippedSet.has(q.id) || skippedSigSet.has(sig));
+
+                if (!subjectPools[subj]) {
+                    subjectPools[subj] = {
+                        retryWrong: { easy: [], medium: [], hard: [], mixed: [] },
+                        retrySkipped: { easy: [], medium: [], hard: [], mixed: [] },
+                        fresh: { easy: [], medium: [], hard: [], mixed: [] }
+                    };
+                }
+
+                if (isWrong) subjectPools[subj].retryWrong[diff].push(q);
+                else if (isSkipped) subjectPools[subj].retrySkipped[diff].push(q);
+                else subjectPools[subj].fresh[diff].push(q);
+
+                totalAvailableEligible++;
             });
 
-            if (freshDocs.length === 0) {
+            if (totalAvailableEligible === 0) {
                 const safeResetPath = originalPath.replace(/'/g, "\\'");
                 mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 45px 24px; max-width: 560px; margin: 20px auto;">
                     <div style="font-size:48px; margin-bottom:10px;">🎉</div>
-                    <h2 class="section-title" style="justify-content:center;">All Fresh Questions Completed!</h2>
+                    <h2 class="section-title" style="justify-content:center;">All Uploaded Questions Mastered!</h2>
                     <p style="color:var(--text-muted); margin-bottom:24px; line-height:1.6;">
-                        You have already attempted all <b>${uniqueTotalDocs.length}</b> uploaded questions in <b>${displayLabel}</b>!
-                        Any new questions added to this exam will appear here automatically, or you can reset your Daily Quiz history to practice again.
+                        You have mastered all <b>${uniqueTotalDocs.length}</b> uploaded questions in <b>${displayLabel}</b>!
+                        New questions uploaded to this exam will appear automatically, or you can reset your Daily Quiz history to practice again.
                     </p>
                     <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
                         <button class="btn-exam btn-yellow-glow" onclick="resetProgress('${safeResetPath}')" style="background:var(--primary-yellow); color:#000; border:none; padding:12px 22px; font-weight:800;">🔄 Reset Daily Quiz History</button>
@@ -152,57 +393,141 @@ async function _initiateQuizEngine() {
                 return;
             }
 
-            // Build a balanced mixture across ALL subjects AND ALL difficulty levels
-            const subjectBuckets = {};
-            freshDocs.forEach(q => {
-                const parts = String(q.path || '').split(' > ').map(s => s.trim()).filter(Boolean);
-                let subj = 'General';
-                if (parts.length > 1) {
-                    const p1Lower = parts[1].replace(/^\d+\.\s*/, '').trim().toLowerCase();
-                    if ((p1Lower === 'mcqs practice' || p1Lower === 'mock test' || p1Lower === 'practice paper') && parts.length > 2) {
-                        subj = parts[2].replace(/^\d+\.\s*/, '').trim();
-                    } else {
-                        subj = parts[1].replace(/^\d+\.\s*/, '').trim();
-                    }
-                }
-                const leaf = (parts[parts.length - 1] || '').replace(/^\d+\.\s*/, '').trim().toLowerCase();
-                const rawDiff = (['easy', 'medium', 'hard', 'mixed'].includes(leaf) ? leaf : (q.sourceDifficulty || q.level || 'mixed')).toLowerCase();
-                const diff = ['easy', 'medium', 'hard'].includes(rawDiff) ? rawDiff : 'mixed';
-
-                if (!subjectBuckets[subj]) {
-                    subjectBuckets[subj] = { easy: [], medium: [], hard: [], mixed: [] };
-                }
-                subjectBuckets[subj][diff].push(q);
+            // Shuffle every internal bucket so difficulty & topics are always randomized
+            const diffKeys = ['easy', 'medium', 'hard', 'mixed'];
+            const allSubjects = Object.keys(subjectPools);
+            allSubjects.forEach(s => {
+                diffKeys.forEach(d => {
+                    shuffleInPlace(subjectPools[s].retryWrong[d]);
+                    shuffleInPlace(subjectPools[s].retrySkipped[d]);
+                    shuffleInPlace(subjectPools[s].fresh[d]);
+                });
             });
 
-            const subjects = shuffleInPlace(Object.keys(subjectBuckets));
-            subjects.forEach(s => {
-                ['easy', 'medium', 'hard', 'mixed'].forEach(d => shuffleInPlace(subjectBuckets[s][d]));
-            });
-
+            // 6. Compute exact Exam-Format % Weightage Quotas totaling 20
+            const weightedGroups = _computeExamWeightedQuotas(cleanExamName, allSubjects, DAILY_LIMIT, cycleInfo.cycleDate);
             const diffCycle = shuffleInPlace(['easy', 'medium', 'hard', 'mixed']);
-            const limitCount = 25;
-            const selected = [];
-            let round = 0;
 
-            while (selected.length < limitCount) {
-                let addedInPass = false;
-                for (let sIdx = 0; sIdx < subjects.length && selected.length < limitCount; sIdx++) {
-                    const buckets = subjectBuckets[subjects[sIdx]];
-                    for (let dOff = 0; dOff < diffCycle.length; dOff++) {
-                        const dKey = diffCycle[(round + sIdx + dOff) % diffCycle.length];
-                        if (buckets[dKey].length > 0) {
-                            selected.push(buckets[dKey].pop());
-                            addedInPass = true;
-                            break;
+            const popOneFromPool = (poolObj, startOffset) => {
+                for (let i = 0; i < diffCycle.length; i++) {
+                    const dk = diffCycle[(startOffset + i) % diffCycle.length];
+                    if (poolObj[dk].length > 0) return poolObj[dk].pop();
+                }
+                return null;
+            };
+
+            const countGroupRetries = (subjList) => {
+                let c = 0;
+                subjList.forEach(s => {
+                    diffKeys.forEach(d => {
+                        c += subjectPools[s].retryWrong[d].length + subjectPools[s].retrySkipped[d].length;
+                    });
+                });
+                return c;
+            };
+
+            const selected = [];
+            let globalRetriesPicked = 0;
+            const GLOBAL_SOFT_RETRY_CAP = 7; // Up to ~35% (7 of 20) retries when plenty of fresh questions exist
+
+            // Pass A: Fill each weighted group according to exam % weightage (mixing previously wrong/skipped + fresh)
+            weightedGroups.forEach((grp, gIdx) => {
+                const subjs = shuffleInPlace([...grp.subjects]);
+                const quota = grp.quota;
+                let pickedForGroup = 0;
+
+                const availRetries = countGroupRetries(subjs);
+                const groupRetryTarget = Math.min(
+                    availRetries,
+                    Math.max(0, GLOBAL_SOFT_RETRY_CAP - globalRetriesPicked),
+                    quota > 0 ? Math.max(1, Math.round(quota * 0.35)) : 0
+                );
+
+                // A1: Pick previously Wrong (priority) then Skipped questions for this exam group
+                let retryRound = 0;
+                let pickedRetriesHere = 0;
+                while (pickedRetriesHere < groupRetryTarget && pickedForGroup < quota) {
+                    let added = false;
+                    for (let i = 0; i < subjs.length && pickedRetriesHere < groupRetryTarget && pickedForGroup < quota; i++) {
+                        const sp = subjectPools[subjs[i]];
+                        const q = popOneFromPool(sp.retryWrong, gIdx + retryRound + i) || popOneFromPool(sp.retrySkipped, gIdx + retryRound + i);
+                        if (q) {
+                            selected.push(q);
+                            pickedForGroup++;
+                            pickedRetriesHere++;
+                            globalRetriesPicked++;
+                            added = true;
                         }
                     }
+                    if (!added) break;
+                    retryRound++;
                 }
-                if (!addedInPass) break;
-                round++;
+
+                // A2: Fill remaining quota of this group with brand-new Fresh questions across all sub-subjects & difficulties
+                let freshRound = 0;
+                while (pickedForGroup < quota) {
+                    let added = false;
+                    for (let i = 0; i < subjs.length && pickedForGroup < quota; i++) {
+                        const q = popOneFromPool(subjectPools[subjs[i]].fresh, gIdx + freshRound + i);
+                        if (q) {
+                            selected.push(q);
+                            pickedForGroup++;
+                            added = true;
+                        }
+                    }
+                    if (!added) break;
+                    freshRound++;
+                }
+
+                // A3: If this group ran out of fresh questions before meeting its quota, pull additional retries from this group
+                let extraRetryRound = 0;
+                while (pickedForGroup < quota) {
+                    let added = false;
+                    for (let i = 0; i < subjs.length && pickedForGroup < quota; i++) {
+                        const sp = subjectPools[subjs[i]];
+                        const q = popOneFromPool(sp.retryWrong, gIdx + extraRetryRound + i) || popOneFromPool(sp.retrySkipped, gIdx + extraRetryRound + i);
+                        if (q) {
+                            selected.push(q);
+                            pickedForGroup++;
+                            globalRetriesPicked++;
+                            added = true;
+                        }
+                    }
+                    if (!added) break;
+                    extraRetryRound++;
+                }
+            });
+
+            // Pass B: If any subject had fewer uploaded questions than its quota, redistribute shortfall across remaining available subjects
+            const shuffledSubjsAll = shuffleInPlace([...allSubjects]);
+            let fillRound = 0;
+            while (selected.length < DAILY_LIMIT) {
+                let added = false;
+                for (let i = 0; i < shuffledSubjsAll.length && selected.length < DAILY_LIMIT; i++) {
+                    const sp = subjectPools[shuffledSubjsAll[i]];
+                    const q = popOneFromPool(sp.fresh, fillRound + i)
+                        || popOneFromPool(sp.retryWrong, fillRound + i)
+                        || popOneFromPool(sp.retrySkipped, fillRound + i);
+                    if (q) {
+                        selected.push(q);
+                        added = true;
+                    }
+                }
+                if (!added) break;
+                fillRound++;
             }
 
-            currentQuestions = shuffleInPlace(selected);
+            const finalDailySet = shuffleInPlace(selected);
+
+            // Persist today's 20-question set so re-entering before submitting keeps today's exact quiz
+            if (typeof saveDailyQuizState === 'function') {
+                await saveDailyQuizState(originalPath, {
+                    assignedCycle: cycleInfo.cycleDate,
+                    assignedIds: finalDailySet.map(q => q.id)
+                });
+            }
+
+            currentQuestions = finalDailySet;
             currentQuizPath = originalPath;
             currentIndex = 0;
             userAnswers = {};
@@ -461,8 +786,57 @@ async function submitQuiz() {
     
     let timeM = Math.floor(totalTimeTaken / 60); let timeS = totalTimeTaken % 60; let timeStr = `${timeM}m ${timeS}s`;
     let attemptedIds = currentQuestions.filter(q => !!userAnswers[q.id]).map(q => q.id);
+    const isDailySubmission = String(currentQuizPath || '').startsWith('Daily Quiz Challenge > ');
 
-    if (typeof saveAttemptedIdsForPath === 'function' && attemptedIds.length > 0) {
+    if (isDailySubmission && typeof getDailyQuizState === 'function' && typeof saveDailyQuizState === 'function') {
+        try {
+            const prevState = await getDailyQuizState(currentQuizPath);
+            const corrSet = new Set(prevState.correctIds || []);
+            const wrongSet = new Set(prevState.wrongIds || []);
+            const skipSet = new Set(prevState.skippedIds || []);
+
+            currentQuestions.forEach(q => {
+                const uAns = userAnswers[q.id];
+                const isCorr = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(uAns);
+                if (!uAns) {
+                    if (!corrSet.has(q.id) && !wrongSet.has(q.id)) skipSet.add(q.id);
+                } else if (isCorr) {
+                    corrSet.add(q.id);
+                    wrongSet.delete(q.id);
+                    skipSet.delete(q.id);
+                } else {
+                    wrongSet.add(q.id);
+                    corrSet.delete(q.id);
+                    skipSet.delete(q.id);
+                }
+            });
+
+            const cycleDate = typeof getDailyQuizCycleInfo === 'function'
+                ? getDailyQuizCycleInfo().cycleDate
+                : new Date().toISOString().slice(0, 10);
+
+            await saveDailyQuizState(currentQuizPath, {
+                correctIds: Array.from(corrSet),
+                wrongIds: Array.from(wrongSet),
+                skippedIds: Array.from(skipSet),
+                lastCompletedCycle: cycleDate,
+                lastCompletedSummary: {
+                    score,
+                    accuracy,
+                    correctCount,
+                    wrongCount,
+                    skippedCount,
+                    totalQuestions: currentQuestions.length,
+                    timeStr,
+                    completedAtMs: Date.now()
+                },
+                assignedCycle: '',
+                assignedIds: []
+            });
+        } catch (e) {
+            console.error("Error saving Daily Quiz cycle state:", e);
+        }
+    } else if (typeof saveAttemptedIdsForPath === 'function' && attemptedIds.length > 0) {
         await saveAttemptedIdsForPath(currentQuizPath, attemptedIds);
     }
 
@@ -484,8 +858,7 @@ async function submitQuiz() {
                 avgTimeCorrect: avgTimeCorrect, avgTimeWrong: avgTimeWrong,
                 subjectBreakdown: subjectBreakdown, timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
-            
-            } catch(e) {
+        } catch (e) {
             console.error("Error saving quiz results:", e);
         }
     }
@@ -503,17 +876,26 @@ async function submitQuiz() {
 
 function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr) {
     const mc = document.getElementById('dynamic-content');
-    
+    const isDailyResult = String(currentQuizPath || '').startsWith('Daily Quiz Challenge > ');
+
     let message = "Good effort! Keep practicing."; let scoreColor = "var(--primary-yellow)";
     if (accuracy >= 80) { message = "Excellent work! 🔥"; scoreColor = "var(--correct-green)"; }
     else if (accuracy <= 40) { message = "Needs review. Check the solutions below. 📚"; scoreColor = "var(--wrong-red)"; }
 
+    const dailyNextBanner = isDailyResult ? `
+        <div style="background: rgba(253, 184, 19, 0.08); border: 1px solid rgba(253, 184, 19, 0.35); border-radius: 10px; padding: 12px 16px; margin: 0 auto 24px auto; max-width: 540px; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
+            ⏰ <b style="color:var(--primary-yellow);">Next 20 Fresh Questions Unlock at 12:01 AM!</b>
+            ${(wrongCount + skippedCount) > 0
+                ? `<br>Your <b>${wrongCount + skippedCount}</b> wrong/skipped question${(wrongCount + skippedCount) === 1 ? '' : 's'} will automatically be mixed into tomorrow's set for revision.`
+                : `<br>Perfect clearance! Tomorrow's 12:01 AM set will be 100% fresh questions.`}
+        </div>` : '';
+
     mc.innerHTML = `
     <div class="card page-transition" style="text-align:center; padding: 40px 20px;">
-        <h2 class="section-title" style="justify-content:center; font-size: 26px;">Quiz Completed!</h2>
-        <p style="color:var(--text-muted); font-size: 15px; margin-bottom: 30px;">${message}</p>
+        <h2 class="section-title" style="justify-content:center; font-size: 26px;">${isDailyResult ? 'Daily Quiz Completed!' : 'Quiz Completed!'}</h2>
+        <p style="color:var(--text-muted); font-size: 15px; margin-bottom: 24px;">${message}</p>
         
-        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:15px; margin-bottom: 30px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:15px; margin-bottom: 24px;">
             <div style="background: #1c1c24; border: 1px solid var(--border-color); padding: 20px; border-radius: 12px; min-width: 140px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
                 <div style="font-size: 32px; font-weight: 800; color: ${scoreColor};">${score}</div>
                 <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 8px;">Total Score</div>
@@ -524,16 +906,18 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
             </div>
         </div>
 
-        <div style="display:flex; justify-content:center; gap:20px; margin-bottom:30px; flex-wrap:wrap;">
+        <div style="display:flex; justify-content:center; gap:20px; margin-bottom:24px; flex-wrap:wrap;">
             <span style="background:rgba(76, 175, 80, 0.1); color:var(--correct-green); padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(76,175,80,0.3);">✅ Correct: ${correctCount}</span>
             <span style="background:rgba(244, 67, 54, 0.1); color:var(--wrong-red); padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(244,67,54,0.3);">❌ Wrong: ${wrongCount}</span>
             <span style="background:rgba(255, 255, 255, 0.05); color:#aaa; padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(255,255,255,0.1);">⏭ Skipped: ${skippedCount}</span>
             <span style="background:rgba(33, 150, 243, 0.1); color:#2196F3; padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(33,150,243,0.3);">⏱ Time: ${timeStr}</span>
         </div>
 
+        ${dailyNextBanner}
+
         <div style="display:flex; gap:15px; justify-content:center; flex-wrap:wrap;">
             <button class="btn-exam" onclick="_renderQuizReview('all')" style="background:var(--primary-yellow); color:black; border:none; padding:12px 24px; font-size:15px; box-shadow: 0 4px 15px rgba(253, 184, 19, 0.3);">Review Solutions 📚</button>
-            <button class="btn-exam" onclick="resetProgress('${currentQuizPath.replace(/'/g, "\\'")}')" style="background:#0d1527; border:1px solid var(--border-color); padding:12px 24px; font-size:15px;">🔄 Reset Topic Progress</button>
+            ${isDailyResult ? '' : `<button class="btn-exam" onclick="resetProgress('${currentQuizPath.replace(/'/g, "\\'")}')" style="background:#0d1527; border:1px solid var(--border-color); padding:12px 24px; font-size:15px;">🔄 Reset Topic Progress</button>`}
             <button class="btn-exam" onclick="goBack()" style="background:#1c1c24; border:1px solid #333; padding:12px 24px; font-size:15px;">Exit to Dashboard</button>
         </div>
     </div>`;
