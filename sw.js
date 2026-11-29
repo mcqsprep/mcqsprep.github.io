@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mcqsprep-cache-v95';
+const CACHE_NAME = 'mcqsprep-cache-v96';
 const ASSETS = [
   '/',
   '/index.html',
