@@ -28,17 +28,192 @@ async function _initiateQuizEngine() {
 
     let isDailyQuiz = false;
     let originalPath = targetPath;
+    let dailyExamKey = "";
     if (currentPath[0] === "Daily Quiz Challenge" && currentPath.length > 1) {
         isDailyQuiz = true;
-        targetPath = currentPath.slice(1).join(" > ");
+        dailyExamKey = currentPath[1];
+        targetPath = dailyExamKey;
+        originalPath = `Daily Quiz Challenge > ${dailyExamKey}`;
+
+        const cleanExamCheck = (typeof getTopicDisplayName === 'function'
+            ? getTopicDisplayName([dailyExamKey], dailyExamKey)
+            : dailyExamKey).replace(/^\d+\.\s*/, '').trim();
+
+        if (/\bboards?\b/i.test(dailyExamKey) || /\bboards?\b/i.test(cleanExamCheck)) {
+            mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 40px 20px;">
+                <h2 class="section-title" style="justify-content:center;">Section Unavailable</h2>
+                <p style="color:var(--text-muted); margin-bottom:20px;">Board exams are not part of Daily Quiz Challenge.</p>
+                <button class="btn-exam" onclick="jumpToSection(['Daily Quiz Challenge'])" style="background:#0d1527; border:1px solid var(--border-color);">← Back to Daily Quiz</button>
+            </div>`;
+            return;
+        }
     }
+
+    const displayLabel = isDailyQuiz
+        ? ((typeof getTopicDisplayName === 'function' ? getTopicDisplayName([dailyExamKey], dailyExamKey) : dailyExamKey).replace(/^\d+\.\s*/, '') + ' Daily Quiz')
+        : originalPath.replace(/^\d+\.\s*/, '');
 
     mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 50px 20px;">
         <h2 class="section-title" style="justify-content:center;">⚙️ Preparing Practice Session...</h2>
-        <p style="color:var(--text-muted);">Fetching the latest questions for ${originalPath.replace(/^\d+\.\s*/, '')}.</p>
+        <p style="color:var(--text-muted);">Fetching fresh questions across all subjects &amp; difficulty levels for ${displayLabel}.</p>
     </div>`;
 
     try {
+        const shuffleInPlace = (arr) => {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        };
+
+        if (isDailyQuiz) {
+            const snapshot = await db.collection("content")
+                .where("path", ">=", dailyExamKey)
+                .where("path", "<=", dailyExamKey + "\uf8ff")
+                .get();
+
+            const rawDocs = [];
+            snapshot.forEach(doc => {
+                const d = doc.data();
+                const docPath = String(d.path || "").trim();
+                const belongsToExam = (docPath === dailyExamKey) || docPath.startsWith(dailyExamKey + " > ");
+                const isValidMcq = (!d.type || d.type === "mcq") && !d.fileUrl && (d.question || d.imageUrl) && d.options && d.options.A && d.options.B;
+                if (belongsToExam && isValidMcq) {
+                    rawDocs.push({ id: doc.id, ...d });
+                }
+            });
+
+            if (rawDocs.length === 0) {
+                mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 40px 20px;">
+                    <h2 class="section-title" style="justify-content:center;">No Questions Found</h2>
+                    <p style="color:var(--text-muted); margin-bottom:25px;">No MCQs have been uploaded under <b>${displayLabel}</b> yet.</p>
+                    <button class="btn-exam" onclick="goBack()" style="background:#0d1527; border:1px solid var(--border-color); width: 150px;">&larr; Go Back</button>
+                </div>`;
+                return;
+            }
+
+            const getQuestionSig = (q) => {
+                const qText = String(q.rawQuestionText || q.question || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+                const optA = String(q.options?.A || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                const optB = String(q.options?.B || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                return `${qText}||${optA}||${optB}`;
+            };
+
+            const isMixedCopyPath = (p) => {
+                const leaf = String(p || '').split(' > ').pop().replace(/^\d+\.\s*/, '').trim().toLowerCase();
+                return leaf === 'mixed';
+            };
+
+            const attemptedIds = typeof getAttemptedIdsForPath === 'function'
+                ? await getAttemptedIdsForPath(originalPath)
+                : [];
+            const attemptedSet = new Set(attemptedIds || []);
+
+            const attemptedSigSet = new Set();
+            rawDocs.forEach(q => {
+                if (attemptedSet.has(q.id)) {
+                    attemptedSigSet.add(getQuestionSig(q));
+                }
+            });
+
+            // Prefer original Easy/Medium/Hard docs over auto-generated Mixed copies so duplicates are never repeated
+            rawDocs.sort((a, b) => Number(isMixedCopyPath(a.path)) - Number(isMixedCopyPath(b.path)));
+
+            const seenSig = new Set();
+            const uniqueTotalDocs = [];
+            const freshDocs = [];
+
+            rawDocs.forEach(q => {
+                const sig = getQuestionSig(q);
+                if (seenSig.has(sig)) return;
+                seenSig.add(sig);
+                uniqueTotalDocs.push(q);
+
+                if (!attemptedSet.has(q.id) && !attemptedSigSet.has(sig)) {
+                    freshDocs.push(q);
+                }
+            });
+
+            if (freshDocs.length === 0) {
+                const safeResetPath = originalPath.replace(/'/g, "\\'");
+                mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 45px 24px; max-width: 560px; margin: 20px auto;">
+                    <div style="font-size:48px; margin-bottom:10px;">🎉</div>
+                    <h2 class="section-title" style="justify-content:center;">All Fresh Questions Completed!</h2>
+                    <p style="color:var(--text-muted); margin-bottom:24px; line-height:1.6;">
+                        You have already attempted all <b>${uniqueTotalDocs.length}</b> uploaded questions in <b>${displayLabel}</b>!
+                        Any new questions added to this exam will appear here automatically, or you can reset your Daily Quiz history to practice again.
+                    </p>
+                    <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+                        <button class="btn-exam btn-yellow-glow" onclick="resetProgress('${safeResetPath}')" style="background:var(--primary-yellow); color:#000; border:none; padding:12px 22px; font-weight:800;">🔄 Reset Daily Quiz History</button>
+                        <button class="btn-exam" onclick="goBack()" style="background:#0d1527; border:1px solid var(--border-color); padding:12px 20px;">&larr; Go Back</button>
+                    </div>
+                </div>`;
+                return;
+            }
+
+            // Build a balanced mixture across ALL subjects AND ALL difficulty levels
+            const subjectBuckets = {};
+            freshDocs.forEach(q => {
+                const parts = String(q.path || '').split(' > ').map(s => s.trim()).filter(Boolean);
+                let subj = 'General';
+                if (parts.length > 1) {
+                    const p1Lower = parts[1].replace(/^\d+\.\s*/, '').trim().toLowerCase();
+                    if ((p1Lower === 'mcqs practice' || p1Lower === 'mock test' || p1Lower === 'practice paper') && parts.length > 2) {
+                        subj = parts[2].replace(/^\d+\.\s*/, '').trim();
+                    } else {
+                        subj = parts[1].replace(/^\d+\.\s*/, '').trim();
+                    }
+                }
+                const leaf = (parts[parts.length - 1] || '').replace(/^\d+\.\s*/, '').trim().toLowerCase();
+                const rawDiff = (['easy', 'medium', 'hard', 'mixed'].includes(leaf) ? leaf : (q.sourceDifficulty || q.level || 'mixed')).toLowerCase();
+                const diff = ['easy', 'medium', 'hard'].includes(rawDiff) ? rawDiff : 'mixed';
+
+                if (!subjectBuckets[subj]) {
+                    subjectBuckets[subj] = { easy: [], medium: [], hard: [], mixed: [] };
+                }
+                subjectBuckets[subj][diff].push(q);
+            });
+
+            const subjects = shuffleInPlace(Object.keys(subjectBuckets));
+            subjects.forEach(s => {
+                ['easy', 'medium', 'hard', 'mixed'].forEach(d => shuffleInPlace(subjectBuckets[s][d]));
+            });
+
+            const diffCycle = shuffleInPlace(['easy', 'medium', 'hard', 'mixed']);
+            const limitCount = 25;
+            const selected = [];
+            let round = 0;
+
+            while (selected.length < limitCount) {
+                let addedInPass = false;
+                for (let sIdx = 0; sIdx < subjects.length && selected.length < limitCount; sIdx++) {
+                    const buckets = subjectBuckets[subjects[sIdx]];
+                    for (let dOff = 0; dOff < diffCycle.length; dOff++) {
+                        const dKey = diffCycle[(round + sIdx + dOff) % diffCycle.length];
+                        if (buckets[dKey].length > 0) {
+                            selected.push(buckets[dKey].pop());
+                            addedInPass = true;
+                            break;
+                        }
+                    }
+                }
+                if (!addedInPass) break;
+                round++;
+            }
+
+            currentQuestions = shuffleInPlace(selected);
+            currentQuizPath = originalPath;
+            currentIndex = 0;
+            userAnswers = {};
+            timeSpent = {};
+
+            renderQuizInterface();
+            startQuestionTimer();
+            return;
+        }
+
+        // Standard (non-Daily) Quiz Engine
         let snapshot = await db.collection("content")
             .where("path", ">=", targetPath)
             .where("path", "<=", targetPath + "\uf8ff")
@@ -62,13 +237,10 @@ async function _initiateQuizEngine() {
             return;
         }
 
-        for (let i = allDocs.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [allDocs[i], allDocs[j]] = [allDocs[j], allDocs[i]];
-        }
+        shuffleInPlace(allDocs);
 
-        let limitCount = isDailyQuiz ? 25 : 50;
-        if (!isDailyQuiz && typeof getAttemptedIdsForPath === 'function') {
+        let limitCount = 50;
+        if (typeof getAttemptedIdsForPath === 'function') {
             let attemptedIds = await getAttemptedIdsForPath(originalPath);
             if (attemptedIds && attemptedIds.length > 0) {
                 let attemptedSet = new Set(attemptedIds);
@@ -86,7 +258,7 @@ async function _initiateQuizEngine() {
 
         renderQuizInterface();
         startQuestionTimer();
-    } catch(err) {
+    } catch (err) {
         mc.innerHTML = `<div class="card"><h2 class="section-title" style="color:var(--wrong-red); justify-content:center;">Error</h2><p style="text-align:center;">${err.message}</p><div style="text-align:center;"><button class="btn-exam" onclick="goBack()">Go Back</button></div></div>`;
     }
 }
