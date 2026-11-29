@@ -760,22 +760,30 @@ async function submitQuiz() {
     let score = 0; let correctCount = 0; let wrongCount = 0; let skippedCount = 0; let totalTimeC = 0; let totalTimeW = 0;
     let subjectBreakdown = {};
 
+    const scoreRootParts = String(currentQuizPath || '').split(' > ');
+    const scoreExamRaw = (scoreRootParts[0] === 'Daily Quiz Challenge' && scoreRootParts.length > 1) ? scoreRootParts[1] : scoreRootParts[0];
+    const scoreExamLower = (typeof getTopicDisplayName === 'function' ? getTopicDisplayName([scoreExamRaw], scoreExamRaw) : scoreExamRaw).toLowerCase();
+    const posMark = (scoreExamLower.includes('neet') || scoreExamLower.includes('jee')) ? 4 : 1;
+    const negMark = (scoreExamLower.includes('neet') || scoreExamLower.includes('jee')) ? 1 : 0;
+
     currentQuestions.forEach(q => {
         let uAns = userAnswers[q.id];
         let isCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(uAns);
         let tSpent = Math.floor((timeSpent[q.id] || 0) / 1000);
         
-        let pathParts = (q.path || currentQuizPath).split(' > ');
-        let subject = pathParts.length > 1 ? pathParts[1] : 'General';
-        if ((subject === 'MCQs Practice' || subject === 'Mock Test') && pathParts.length > 2) {
-            subject = pathParts[2];
+        let pathParts = (q.path || currentQuizPath).split(' > ').map(s => s.trim()).filter(Boolean);
+        let subject = pathParts.length > 1 ? pathParts[1].replace(/^\d+\.\s*/, '') : 'General';
+        let subjLower = subject.toLowerCase();
+        if (['mcqs practice', 'mcq practice', 'mock test', 'practice paper', 'pyqs', 'pyq', 'question bank'].includes(subjLower) && pathParts.length > 2) {
+            subject = pathParts[2].replace(/^\d+\.\s*/, '');
         }
-        if(!subjectBreakdown[subject]) subjectBreakdown[subject] = { attempts: 0, correct: 0 };
+        if (!subjectBreakdown[subject]) subjectBreakdown[subject] = { attempts: 0, correct: 0, total: 0 };
+        subjectBreakdown[subject].total++;
 
-        if(uAns) {
+        if (uAns) {
             subjectBreakdown[subject].attempts++;
-            if(isCorrect) { score += 4; correctCount++; totalTimeC += tSpent; subjectBreakdown[subject].correct++; }
-            else { score -= 1; wrongCount++; totalTimeW += tSpent; }
+            if (isCorrect) { score += posMark; correctCount++; totalTimeC += tSpent; subjectBreakdown[subject].correct++; }
+            else { score -= negMark; wrongCount++; totalTimeW += tSpent; }
         } else { skippedCount++; }
     });
 
@@ -871,10 +879,10 @@ async function submitQuiz() {
         }
     }
 
-    _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr);
+    _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown);
 }
 
-function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr) {
+function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown = null) {
     const mc = document.getElementById('dynamic-content');
     const isDailyResult = String(currentQuizPath || '').startsWith('Daily Quiz Challenge > ');
 
@@ -882,8 +890,24 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
     if (accuracy >= 80) { message = "Excellent work! 🔥"; scoreColor = "var(--correct-green)"; }
     else if (accuracy <= 40) { message = "Needs review. Check the solutions below. 📚"; scoreColor = "var(--wrong-red)"; }
 
+    let subjectChipsHtml = '';
+    if (subjectBreakdown && Object.keys(subjectBreakdown).length > 1) {
+        const pills = Object.keys(subjectBreakdown).sort().map(subj => {
+            const s = subjectBreakdown[subj];
+            const denom = s.total || s.attempts || 0;
+            const pct = denom > 0 ? Math.round((s.correct / denom) * 100) : 0;
+            const col = pct >= 70 ? '#10b981' : (pct >= 45 ? '#fdb813' : '#ef4444');
+            return `<span style="background:#0d1527; border:1px solid ${col}; color:#fff; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:700;">${subj}: <b style="color:${col};">${s.correct}/${denom}</b></span>`;
+        }).join('');
+        subjectChipsHtml = `
+            <div style="max-width:560px; margin:0 auto 20px auto; text-align:left; background:#090e1a; border:1px solid var(--border-color); border-radius:10px; padding:12px 14px;">
+                <div style="font-size:10.5px; font-weight:800; color:#94a3b8; text-transform:uppercase; margin-bottom:8px;">📊 Subject-Wise Breakdown</div>
+                <div style="display:flex; flex-wrap:wrap; gap:7px;">${pills}</div>
+            </div>`;
+    }
+
     const dailyNextBanner = isDailyResult ? `
-        <div style="background: rgba(253, 184, 19, 0.08); border: 1px solid rgba(253, 184, 19, 0.35); border-radius: 10px; padding: 12px 16px; margin: 0 auto 24px auto; max-width: 540px; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
+        <div style="background: rgba(253, 184, 19, 0.08); border: 1px solid rgba(253, 184, 19, 0.35); border-radius: 10px; padding: 12px 16px; margin: 0 auto 22px auto; max-width: 560px; font-size: 12.5px; color: #cbd5e1; line-height: 1.55;">
             ⏰ <b style="color:var(--primary-yellow);">Next 20 Fresh Questions Unlock at 12:01 AM!</b>
             ${(wrongCount + skippedCount) > 0
                 ? `<br>Your <b>${wrongCount + skippedCount}</b> wrong/skipped question${(wrongCount + skippedCount) === 1 ? '' : 's'} will automatically be mixed into tomorrow's set for revision.`
@@ -891,28 +915,29 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
         </div>` : '';
 
     mc.innerHTML = `
-    <div class="card page-transition" style="text-align:center; padding: 40px 20px;">
-        <h2 class="section-title" style="justify-content:center; font-size: 26px;">${isDailyResult ? 'Daily Quiz Completed!' : 'Quiz Completed!'}</h2>
-        <p style="color:var(--text-muted); font-size: 15px; margin-bottom: 24px;">${message}</p>
+    <div class="card page-transition" style="text-align:center; padding: 36px 18px;">
+        <h2 class="section-title" style="justify-content:center; font-size: 24px;">${isDailyResult ? 'Daily Quiz Completed!' : 'Quiz Completed!'}</h2>
+        <p style="color:var(--text-muted); font-size: 14.5px; margin-bottom: 22px;">${message}</p>
         
-        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:15px; margin-bottom: 24px;">
-            <div style="background: #1c1c24; border: 1px solid var(--border-color); padding: 20px; border-radius: 12px; min-width: 140px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
-                <div style="font-size: 32px; font-weight: 800; color: ${scoreColor};">${score}</div>
-                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 8px;">Total Score</div>
+        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-bottom: 22px;">
+            <div style="background: #1c1c24; border: 1px solid var(--border-color); padding: 18px; border-radius: 12px; min-width: 130px; flex:1; max-width:170px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
+                <div style="font-size: 30px; font-weight: 800; color: ${scoreColor};">${score}</div>
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 6px;">Total Score</div>
             </div>
-            <div style="background: #1c1c24; border: 1px solid var(--border-color); padding: 20px; border-radius: 12px; min-width: 140px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
-                <div style="font-size: 32px; font-weight: 800; color: #fff;">${accuracy}%</div>
-                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 8px;">Accuracy</div>
+            <div style="background: #1c1c24; border: 1px solid var(--border-color); padding: 18px; border-radius: 12px; min-width: 130px; flex:1; max-width:170px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
+                <div style="font-size: 30px; font-weight: 800; color: #fff;">${accuracy}%</div>
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 6px;">Accuracy</div>
             </div>
         </div>
 
-        <div style="display:flex; justify-content:center; gap:20px; margin-bottom:24px; flex-wrap:wrap;">
-            <span style="background:rgba(76, 175, 80, 0.1); color:var(--correct-green); padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(76,175,80,0.3);">✅ Correct: ${correctCount}</span>
-            <span style="background:rgba(244, 67, 54, 0.1); color:var(--wrong-red); padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(244,67,54,0.3);">❌ Wrong: ${wrongCount}</span>
-            <span style="background:rgba(255, 255, 255, 0.05); color:#aaa; padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(255,255,255,0.1);">⏭ Skipped: ${skippedCount}</span>
-            <span style="background:rgba(33, 150, 243, 0.1); color:#2196F3; padding:8px 16px; border-radius:8px; font-weight:bold; font-size:13px; border:1px solid rgba(33,150,243,0.3);">⏱ Time: ${timeStr}</span>
+        <div style="display:flex; justify-content:center; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
+            <span style="background:rgba(76, 175, 80, 0.1); color:var(--correct-green); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(76,175,80,0.3);">✅ Correct: ${correctCount}</span>
+            <span style="background:rgba(244, 67, 54, 0.1); color:var(--wrong-red); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(244,67,54,0.3);">❌ Wrong: ${wrongCount}</span>
+            <span style="background:rgba(255, 255, 255, 0.05); color:#aaa; padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(255,255,255,0.1);">⏭ Skipped: ${skippedCount}</span>
+            <span style="background:rgba(33, 150, 243, 0.1); color:#2196F3; padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(33,150,243,0.3);">⏱ Time: ${timeStr}</span>
         </div>
 
+        ${subjectChipsHtml}
         ${dailyNextBanner}
 
         <div style="display:flex; gap:15px; justify-content:center; flex-wrap:wrap;">
