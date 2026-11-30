@@ -12374,6 +12374,14 @@ renderSaAppCustomMockCard();
     };
 
     window.handleMobileWebUniversalInstall = async function() {
+        if (typeof window.detectIfPwaAlreadyInstalled === 'function') {
+            const alreadyInstalled = await window.detectIfPwaAlreadyInstalled();
+            if (alreadyInstalled && typeof window.openAlreadyInstalledConfirmModal === 'function') {
+                window.openAlreadyInstalledConfirmModal();
+                return;
+            }
+        }
+
         const promptEvt = getAvailableInstallPrompt();
         if (promptEvt) {
             try {
@@ -12383,13 +12391,13 @@ renderSaAppCustomMockCard();
                     showNotification('🎉 Installing MCQsPrep App! Check your Home Screen.');
                     backupDeferredPrompt = null;
                     if (typeof deferredPrompt !== 'undefined') deferredPrompt = null;
+                    if (typeof window.syncAllInstallButtonsUI === 'function') window.syncAllInstallButtonsUI();
                     return;
                 }
             } catch (e) {}
         }
         window.openUniversalInstallGuideModal();
     };
-
     if (typeof window.installPWA === 'function' && !window._origInstallPWAForMobileWeb) {
         window._origInstallPWAForMobileWeb = window.installPWA;
         window.installPWA = function() {
@@ -12766,6 +12774,7 @@ renderSaAppCustomMockCard();
             </div>
             <button type="button" class="mw-subnav-install-btn" onclick="handleMobileWebUniversalInstall()">⬇ Install App</button>
         `;
+        if (typeof window.syncAllInstallButtonsUI === 'function') window.syncAllInstallButtonsUI();
     }
 
     // ==========================================
@@ -13090,6 +13099,7 @@ renderSaAppCustomMockCard();
 
         renderMobileWebExamPortal();
         renderMobileWebCustomMockCard();
+        if (typeof window.syncAllInstallButtonsUI === 'function') window.syncAllInstallButtonsUI();
     }
 
     function syncMobileWebsiteModeState() {
