@@ -20,38 +20,341 @@ window.updateSplashProgress = function(pct, statusLabel) {
     if (txt && statusLabel) txt.innerText = statusLabel;
 };
 
-let deferredPrompt;
+let deferredPrompt = null;
+window.__mcqsAppAlreadyInstalled = false;
+window.__mcqsInstallCheckDone = false;
+
+const MCQS_INSTALL_FLAG_KEY = 'mcqs_pwa_installed_device_v2';
+
+function isRunningStandalonePWA() {
+    return (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches ||
+        window.navigator.standalone === true ||
+        document.referrer.indexOf('android-app://') !== -1
+    );
+}
+
+function markPwaInstalledLocally(source = 'event') {
+    try {
+        localStorage.setItem(MCQS_INSTALL_FLAG_KEY, JSON.stringify({
+            installed: true,
+            source: source,
+            updatedAt: Date.now()
+        }));
+    } catch (e) {}
+    window.__mcqsAppAlreadyInstalled = true;
+}
+
+function clearPwaInstalledLocally() {
+    try {
+        localStorage.removeItem(MCQS_INSTALL_FLAG_KEY);
+    } catch (e) {}
+    window.__mcqsAppAlreadyInstalled = false;
+}
+
+function hasLocalInstalledMarker() {
+    try {
+        const raw = localStorage.getItem(MCQS_INSTALL_FLAG_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.installed) return true;
+        }
+        if (localStorage.getItem('mcqs_va_pwa_installed_v1')) return true;
+    } catch (e) {}
+    return false;
+}
+
+// Mark device as installed whenever opened inside the standalone Mobile or PC app
+if (isRunningStandalonePWA()) {
+    markPwaInstalledLocally('standalone_launch');
+}
+
+async function detectIfPwaAlreadyInstalled() {
+    if (isRunningStandalonePWA()) {
+        markPwaInstalledLocally('standalone');
+        window.__mcqsInstallCheckDone = true;
+        syncAllInstallButtonsUI();
+        return true;
+    }
+
+    let detectedByApi = false;
+    let apiSupported = false;
+
+    if (typeof navigator.getInstalledRelatedApps === 'function') {
+        apiSupported = true;
+        try {
+            const relatedApps = await navigator.getInstalledRelatedApps();
+            if (Array.isArray(relatedApps) && relatedApps.length > 0) {
+                detectedByApi = true;
+            }
+        } catch (e) {}
+    }
+
+    if (detectedByApi) {
+        markPwaInstalledLocally('related_apps_api');
+    } else if (deferredPrompt) {
+        // Browser fired beforeinstallprompt => OS confirms the app is NOT currently installed
+        clearPwaInstalledLocally();
+    } else if (!apiSupported) {
+        // Fallback for browsers without getInstalledRelatedApps (e.g., Firefox / Safari)
+        window.__mcqsAppAlreadyInstalled = hasLocalInstalledMarker();
+    } else {
+        // API supported and returned empty: respect local marker only if beforeinstallprompt never fired
+        window.__mcqsAppAlreadyInstalled = hasLocalInstalledMarker();
+    }
+
+    window.__mcqsInstallCheckDone = true;
+    syncAllInstallButtonsUI();
+    return window.__mcqsAppAlreadyInstalled;
+}
+window.detectIfPwaAlreadyInstalled = detectIfPwaAlreadyInstalled;
+
+function syncAllInstallButtonsUI() {
+    if (isRunningStandalonePWA()) return;
+    const isInstalled = Boolean(window.__mcqsAppAlreadyInstalled);
+
+    const pcBtn = document.getElementById('installAppBtn');
+    if (pcBtn) {
+        if (isInstalled) {
+            pcBtn.style.display = 'inline-flex';
+            pcBtn.dataset.installed = 'true';
+            pcBtn.innerHTML = `<span style="font-size:12px;">✅</span> <span>App Installed</span>`;
+            pcBtn.title = 'MCQsPrep is already installed on this device. Click to reinstall or replace.';
+        } else if (deferredPrompt) {
+            pcBtn.style.display = 'inline-flex';
+            pcBtn.dataset.installed = 'false';
+            pcBtn.innerHTML = `<span style="font-size:13px;">⬇</span> <span>Install App</span>`;
+            pcBtn.title = 'Install MCQsPrep App on PC';
+        }
+    }
+
+    const mobLegacyBtn = document.getElementById('installAppBtnMobile');
+    if (mobLegacyBtn) {
+        mobLegacyBtn.dataset.installed = isInstalled ? 'true' : 'false';
+        mobLegacyBtn.innerHTML = isInstalled
+            ? `<span style="font-size:12px;">✅</span> <span>App Installed</span>`
+            : `<span style="font-size:13px;">⬇</span> <span>Install App</span>`;
+    }
+
+    document.querySelectorAll('.mw-subnav-install-btn').forEach(btn => {
+        btn.dataset.installed = isInstalled ? 'true' : 'false';
+        if (isInstalled) {
+            btn.innerHTML = '✅ App Installed';
+            btn.style.setProperty('background', 'linear-gradient(135deg, #059669 0%, #10b981 100%)', 'important');
+        } else {
+            btn.innerHTML = '⬇ Install App';
+            btn.style.removeProperty('background');
+        }
+    });
+
+    document.querySelectorAll('.mw-install-cta-main').forEach(btn => {
+        btn.dataset.installed = isInstalled ? 'true' : 'false';
+        if (isInstalled) {
+            btn.innerHTML = '<span>✅</span> <span>App Installed • Tap to Reinstall</span>';
+        } else {
+            btn.innerHTML = '<span>📲</span> <span>Install Free MCQsPrep App Now</span>';
+        }
+    });
+}
+window.syncAllInstallButtonsUI = syncAllInstallButtonsUI;
+
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    
-    const btn1 = document.getElementById('installAppBtn');
-    const btn2 = document.getElementById('installAppBtnMobile');
-    
-    if (!window.matchMedia('(display-mode: standalone)').matches && window.navigator.standalone !== true) {
-        if (btn1) btn1.style.display = 'inline-flex';
-        if (btn2) btn2.style.display = 'inline-flex';
-    }
+    // If Chromium fires beforeinstallprompt, the app is not currently installed (e.g. user uninstalled it)
+    clearPwaInstalledLocally();
+    syncAllInstallButtonsUI();
 });
 
-function installPWA() {
-    if (!deferredPrompt) {
-        showNotification("📲 To install: Tap your browser menu (⋮ or Share) and select 'Install App' or 'Add to Home Screen'.");
+window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    markPwaInstalledLocally('appinstalled_event');
+    syncAllInstallButtonsUI();
+    const confirmModal = document.getElementById('mcqsAlreadyInstalledModal');
+    if (confirmModal) confirmModal.style.display = 'none';
+    showNotification('✅ MCQsPrep App installed! The latest version is ready on your device.');
+});
+
+window.openPcManualInstallGuide = function(isReinstallReplace = false) {
+    let modal = document.getElementById('mcqsAlreadyInstalledModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'mcqsAlreadyInstalledModal';
+        modal.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,17,0.78); backdrop-filter:blur(8px); z-index:99999; display:none; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;';
+        modal.addEventListener('click', () => { modal.style.display = 'none'; });
+        document.body.appendChild(modal);
+    }
+
+    const isWhiteMobWeb = document.body.classList.contains('mcqs-mobile-web-mode');
+    const cardBg = isWhiteMobWeb ? '#ffffff' : 'linear-gradient(155deg, #121a2d 0%, #090d18 100%)';
+    const cardBorder = isWhiteMobWeb ? '#cbd5e1' : 'rgba(16, 185, 129, 0.45)';
+    const titleCol = isWhiteMobWeb ? '#0f172a' : '#ffffff';
+    const subCol = isWhiteMobWeb ? '#475569' : '#94a3b8';
+    const boxBg = isWhiteMobWeb ? '#f8fafc' : '#0b101d';
+    const boxBorder = isWhiteMobWeb ? '#e2e8f0' : 'rgba(255,255,255,0.1)';
+
+    modal.innerHTML = `
+        <div onclick="event.stopPropagation()" style="width:100%; max-width:420px; background:${cardBg}; border:1.5px solid ${cardBorder}; border-radius:18px; padding:22px 20px; box-shadow:0 24px 60px rgba(0,0,0,0.45); color:${titleCol}; box-sizing:border-box;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 style="margin:0; font-size:17px; font-weight:900; color:${titleCol};">${isReinstallReplace ? '🔄 Old App Replaced with Latest Build!' : '💻 Install MCQsPrep on PC'}</h3>
+                <button type="button" onclick="document.getElementById('mcqsAlreadyInstalledModal').style.display='none'" style="background:${boxBg}; border:1px solid ${boxBorder}; color:${subCol}; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:800;">✕</button>
+            </div>
+            <p style="margin:0 0 14px 0; font-size:13px; color:${subCol}; line-height:1.55;">
+                ${isReinstallReplace
+                    ? 'Your installed MCQsPrep app cache and files have been refreshed and replaced with the latest version automatically. To force-recreate the shortcut icon, follow the step below:'
+                    : 'Install MCQsPrep as a standalone desktop app on Windows, Mac, or Linux:'}
+            </p>
+            <div style="background:${boxBg}; border:1px solid ${boxBorder}; border-radius:11px; padding:12px 14px; font-size:12.5px; color:${titleCol}; line-height:1.55; margin-bottom:16px;">
+                <div><b>Chrome / Edge / Brave:</b> Click the <b>Install (⊕)</b> icon in the right side of the address bar, or open <b>⋮ Menu → Cast, save, and share → Install MCQsPrep</b>.</div>
+                <div style="margin-top:6px; color:${subCol}; font-size:11.5px;">Because the app uses a unified ID, reinstalling automatically replaces the previous shortcut without duplicates.</div>
+            </div>
+            <div style="display:flex; gap:10px;">
+                <button type="button" onclick="document.getElementById('mcqsAlreadyInstalledModal').style.display='none'; window.location.reload();" style="flex:1; background:linear-gradient(135deg, #10b981, #059669); color:#ffffff; border:none; border-radius:10px; padding:11px; font-size:13px; font-weight:800; cursor:pointer;">✅ Done &amp; Refresh</button>
+            </div>
+        </div>
+    `;
+    modal.style.display = 'flex';
+};
+
+async function executePwaReinstallAndReplace() {
+    const confirmBtn = document.getElementById('mcqsConfirmReinstallBtn');
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.innerText = '🔄 Replacing Old App...';
+    }
+
+    try {
+        // 1. Purge old PWA asset caches (never touches user progress/bookmarks/auth in localStorage)
+        if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k)));
+        }
+
+        // 2. Force-update Service Worker so the installed app immediately replaces old files
+        if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg) {
+                await reg.update().catch(() => {});
+                if (reg.waiting) {
+                    reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                }
+            } else {
+                await navigator.serviceWorker.register('/sw.js').catch(() => {});
+            }
+        }
+    } catch (e) {}
+
+    const modal = document.getElementById('mcqsAlreadyInstalledModal');
+    if (modal) modal.style.display = 'none';
+
+    // 3. Trigger native install prompt if the browser exposes one (replaces existing app via matching manifest id)
+    if (deferredPrompt) {
+        try {
+            deferredPrompt.prompt();
+            const choiceResult = await deferredPrompt.userChoice;
+            if (choiceResult && choiceResult.outcome === 'accepted') {
+                markPwaInstalledLocally('reinstalled_prompt');
+                showNotification('🎉 Reinstalling MCQsPrep! The new install will replace the old app.');
+            }
+            deferredPrompt = null;
+            syncAllInstallButtonsUI();
+            return;
+        } catch (e) {}
+    }
+
+    // 4. If browser suppresses duplicate prompt because the identical app is already installed:
+    //    the old app's cache & service worker are now replaced with the latest version.
+    showNotification('✅ Old app replaced with the latest version!');
+    if (window.innerWidth <= 860 && typeof window.openUniversalInstallGuideModal === 'function') {
+        window.openUniversalInstallGuideModal();
+    } else {
+        window.openPcManualInstallGuide(true);
+    }
+}
+window.executePwaReinstallAndReplace = executePwaReinstallAndReplace;
+
+function openAlreadyInstalledConfirmModal() {
+    let modal = document.getElementById('mcqsAlreadyInstalledModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'mcqsAlreadyInstalledModal';
+        modal.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,17,0.78); backdrop-filter:blur(8px); z-index:99999; display:none; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;';
+        modal.addEventListener('click', () => { modal.style.display = 'none'; });
+        document.body.appendChild(modal);
+    }
+
+    const isWhiteMobWeb = document.body.classList.contains('mcqs-mobile-web-mode');
+    const cardBg = isWhiteMobWeb ? '#ffffff' : 'linear-gradient(155deg, #121a2d 0%, #090d18 100%)';
+    const cardBorder = isWhiteMobWeb ? '#cbd5e1' : 'rgba(253, 184, 19, 0.48)';
+    const titleCol = isWhiteMobWeb ? '#0f172a' : '#ffffff';
+    const descCol = isWhiteMobWeb ? '#475569' : '#94a3b8';
+    const noticeBg = isWhiteMobWeb ? '#eff6ff' : 'rgba(16, 185, 129, 0.1)';
+    const noticeBorder = isWhiteMobWeb ? '#bfdbfe' : 'rgba(16, 185, 129, 0.4)';
+    const noticeCol = isWhiteMobWeb ? '#1e40af' : '#d1fae5';
+    const cancelBg = isWhiteMobWeb ? '#f1f5f9' : 'rgba(255,255,255,0.07)';
+    const cancelBorder = isWhiteMobWeb ? '#cbd5e1' : 'rgba(255,255,255,0.16)';
+    const cancelCol = isWhiteMobWeb ? '#0f172a' : '#f8fafc';
+    const confirmBg = isWhiteMobWeb ? 'linear-gradient(135deg, #2563eb, #1d4ed8)' : 'linear-gradient(135deg, #fdb813, #f59e0b)';
+    const confirmCol = isWhiteMobWeb ? '#ffffff' : '#000000';
+
+    modal.innerHTML = `
+        <div onclick="event.stopPropagation()" style="width:100%; max-width:410px; background:${cardBg}; border:1.5px solid ${cardBorder}; border-radius:18px; padding:24px 20px; text-align:center; box-shadow:0 24px 60px rgba(0,0,0,0.45); color:${titleCol}; box-sizing:border-box;">
+            <div style="width:54px; height:54px; border-radius:16px; background:rgba(16,185,129,0.16); border:1.5px solid rgba(16,185,129,0.45); display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 12px auto;">✅</div>
+            <h3 style="margin:0 0 8px 0; font-size:19px; font-weight:900; color:${titleCol};">App Already Installed!</h3>
+            <p style="margin:0 0 14px 0; font-size:13.5px; color:${descCol}; line-height:1.55;">
+                MCQsPrep is already installed on your device. Are you sure you want to install it again?
+            </p>
+            <div style="background:${noticeBg}; border:1px solid ${noticeBorder}; border-radius:11px; padding:10px 12px; font-size:12px; color:${noticeCol}; line-height:1.45; margin-bottom:18px; text-align:left;">
+                🔄 <b>Auto-Replace Enabled:</b> Reinstalling will automatically replace &amp; update your old app with the latest version while keeping your account, progress &amp; bookmarks safe.
+            </div>
+            <div style="display:flex; gap:10px;">
+                <button type="button" onclick="document.getElementById('mcqsAlreadyInstalledModal').style.display='none'" style="flex:1; background:${cancelBg}; border:1px solid ${cancelBorder}; color:${cancelCol}; border-radius:11px; padding:11px 12px; font-size:13px; font-weight:800; cursor:pointer; font-family:inherit;">Cancel</button>
+                <button type="button" id="mcqsConfirmReinstallBtn" onclick="executePwaReinstallAndReplace()" style="flex:1.45; background:${confirmBg}; border:none; color:${confirmCol}; border-radius:11px; padding:11px 12px; font-size:13px; font-weight:900; cursor:pointer; font-family:inherit;">Yes, Reinstall &amp; Replace</button>
+            </div>
+        </div>
+    `;
+    modal.style.display = 'flex';
+}
+window.openAlreadyInstalledConfirmModal = openAlreadyInstalledConfirmModal;
+
+async function installPWA() {
+    const alreadyInstalled = await detectIfPwaAlreadyInstalled();
+    if (alreadyInstalled) {
+        openAlreadyInstalledConfirmModal();
         return;
     }
-    deferredPrompt.prompt();
-    deferredPrompt.userChoice.then((choiceResult) => {
-        if (choiceResult.outcome === 'accepted') {
-            const btn1 = document.getElementById('installAppBtn');
-            const btn2 = document.getElementById('installAppBtnMobile');
-            if (btn1) btn1.style.display = 'none';
-            if (btn2) btn2.style.display = 'none';
+
+    if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const choiceResult = await deferredPrompt.userChoice;
+        if (choiceResult && choiceResult.outcome === 'accepted') {
+            markPwaInstalledLocally('prompt_accepted');
+            syncAllInstallButtonsUI();
         }
         deferredPrompt = null;
-    });
+        return;
+    }
+
+    if (window.innerWidth <= 860 && typeof window.openUniversalInstallGuideModal === 'function') {
+        window.openUniversalInstallGuideModal();
+    } else {
+        window.openPcManualInstallGuide(false);
+    }
 }
 
-if ('serviceWorker' in navigator) {
+// Run automatic installed-app detection on startup & whenever user returns to the tab
+window.addEventListener('DOMContentLoaded', () => {
+    detectIfPwaAlreadyInstalled();
+});
+window.addEventListener('load', () => {
+    setTimeout(detectIfPwaAlreadyInstalled, 300);
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        detectIfPwaAlreadyInstalled();
+    }
+});
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(err => console.log('SW Setup Failed:', err));
     });
