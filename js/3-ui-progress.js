@@ -11114,3 +11114,1693 @@ renderSaAppCustomMockCard();
         setTimeout(installModernDoubtDiaryHook, 150);
     }
 })();
+
+// ==========================================
+// 10. DEDICATED MOBILE WEBSITE UI (100% ISOLATED WHITE WEBSITE THEME + UNIVERSAL INSTALLER)
+//     Strictly scoped to Mobile Browser (!standalone && width <= 860 && !admin).
+//     Zero impact on PC Website, PC Installed App, Mobile Installed App, or Admin Panel.
+// ==========================================
+(function initDedicatedMobileWebsiteUIV1() {
+    if (window._mcqsDedicatedMobileWebLoadedV1) return;
+    window._mcqsDedicatedMobileWebLoadedV1 = true;
+
+    let backupDeferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        backupDeferredPrompt = e;
+    });
+    window.addEventListener('appinstalled', () => {
+        backupDeferredPrompt = null;
+        const m = document.getElementById('mwUniversalInstallModal');
+        if (m) m.style.display = 'none';
+        if (typeof showNotification === 'function') {
+            showNotification('🎉 MCQsPrep App Installed! Open it from your Home Screen.');
+        }
+    });
+
+    function isStandaloneAppEnv() {
+        return document.documentElement.classList.contains('is-standalone-pwa') ||
+               window.matchMedia('(display-mode: standalone)').matches ||
+               window.matchMedia('(display-mode: fullscreen)').matches ||
+               window.navigator.standalone === true ||
+               document.referrer.indexOf('android-app://') !== -1;
+    }
+
+    function isMobileWebsiteMode() {
+        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim().toLowerCase();
+        if (rawHash === 'admin' || rawHash === 'admin-panel' || document.body.classList.contains('admin-mode')) {
+            return false;
+        }
+        if (isStandaloneAppEnv()) return false;
+        return window.innerWidth <= 860;
+    }
+
+    function getAvailableInstallPrompt() {
+        if (typeof deferredPrompt !== 'undefined' && deferredPrompt) return deferredPrompt;
+        if (backupDeferredPrompt) return backupDeferredPrompt;
+        return null;
+    }
+
+    function detectDeviceInstallProfile() {
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isAndroid = /Android/i.test(ua);
+        const isInAppBrowser = /FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\/|Snapchat|Twitter|LinkedInApp|GSA\/|; wv\)/i.test(ua);
+        const isSamsung = /SamsungBrowser/i.test(ua);
+        const isFirefox = /Firefox|FxiOS/i.test(ua);
+        const isEdge = /EdgA|EdgiOS|Edg\//i.test(ua);
+        const isOpera = /OPR|OPT|Opera/i.test(ua);
+        const isChromeIOS = isIOS && /CriOS/i.test(ua);
+        const isSafariIOS = isIOS && !isChromeIOS && !isFirefox && !isEdge && /Safari/i.test(ua);
+
+        let defaultTab = 'android';
+        if (isInAppBrowser) defaultTab = 'inapp';
+        else if (isIOS) defaultTab = 'ios';
+
+        let browserLabel = 'Mobile Browser';
+        if (isInAppBrowser) browserLabel = 'In-App Browser (WhatsApp / Insta / FB)';
+        else if (isSafariIOS) browserLabel = 'iPhone / iPad Safari';
+        else if (isChromeIOS) browserLabel = 'iPhone / iPad Chrome';
+        else if (isSamsung) browserLabel = 'Samsung Internet';
+        else if (isFirefox) browserLabel = 'Firefox Mobile';
+        else if (isEdge) browserLabel = 'Microsoft Edge';
+        else if (isOpera) browserLabel = 'Opera Mobile';
+        else if (isAndroid) browserLabel = 'Android Chrome';
+
+        return { isIOS, isAndroid, isInAppBrowser, isSamsung, isFirefox, isEdge, isOpera, isChromeIOS, isSafariIOS, defaultTab, browserLabel };
+    }
+
+    function injectMobileWebsiteWhiteThemeCSS() {
+        if (document.getElementById('mcqs-mobile-web-white-theme-css')) return;
+        const st = document.createElement('style');
+        st.id = 'mcqs-mobile-web-white-theme-css';
+        st.textContent = `
+            /* =====================================================================
+               STRICTLY SCOPED MOBILE WEBSITE WHITE THEME (body.mcqs-mobile-web-mode)
+               Zero leakage to PC Website, PC App, or Mobile Installed App
+               ===================================================================== */
+            @media (max-width: 860px) {
+                body.mcqs-mobile-web-mode {
+                    background-color: #f4f6fb !important;
+                    background-image: none !important;
+                    color: #0f172a !important;
+                    padding-bottom: 24px !important;
+                }
+
+                /* 1. REMOVE ASK AI, ZERO-REPEAT MISTAKE CLINIC & APP DOCK ON MOBILE WEBSITE */
+                body.mcqs-mobile-web-mode #ai-floating-btn,
+                body.mcqs-mobile-web-mode #mobileAppDock,
+                body.mcqs-mobile-web-mode #mcqs-mistake-clinic-anchor,
+                body.mcqs-mobile-web-mode #mcqsSmartClinicMount,
+                body.mcqs-mobile-web-mode .mcqs-clinic-box,
+                body.mcqs-mobile-web-mode button[onclick*="openAIModal"],
+                body.mcqs-mobile-web-mode [onclick*="openAIModal"] {
+                    display: none !important;
+                    visibility: hidden !important;
+                    pointer-events: none !important;
+                }
+
+                /* 2. WHITE WEBSITE TOP HEADER */
+                body.mcqs-mobile-web-mode .navbar {
+                    background: #ffffff !important;
+                    border-bottom: 1px solid #e2e8f0 !important;
+                    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06) !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
+                body.mcqs-mobile-web-mode .logo-container {
+                    color: #0f172a !important;
+                    filter: none !important;
+                    font-weight: 900 !important;
+                }
+                body.mcqs-mobile-web-mode .logo-container span {
+                    color: #2563eb !important;
+                }
+                body.mcqs-mobile-web-mode .pc-back-btn {
+                    background: #f1f5f9 !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode .nav-rating-badge {
+                    background: #fffbeb !important;
+                    border: 1px solid #fde68a !important;
+                }
+                body.mcqs-mobile-web-mode .nav-rating-badge span {
+                    color: #92400e !important;
+                }
+                body.mcqs-mobile-web-mode .nav-streak-badge {
+                    background: #fff7ed !important;
+                    border: 1px solid #fed7aa !important;
+                    color: #c2410c !important;
+                }
+                body.mcqs-mobile-web-mode .navbar .search-icon-btn {
+                    background: #f1f5f9 !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #0f172a !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode .navbar .search-icon-btn svg {
+                    stroke: #2563eb !important;
+                }
+                body.mcqs-mobile-web-mode #loginNavBtn {
+                    background: #2563eb !important;
+                    color: #ffffff !important;
+                    border: none !important;
+                    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25) !important;
+                }
+                body.mcqs-mobile-web-mode #userBadge {
+                    border: 2px solid #2563eb !important;
+                    background: #eff6ff !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode #profileMenu {
+                    background: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16) !important;
+                }
+                body.mcqs-mobile-web-mode .profile-menu-item {
+                    color: #0f172a !important;
+                    border-bottom: 1px solid #f1f5f9 !important;
+                    font-weight: 600 !important;
+                }
+                body.mcqs-mobile-web-mode .profile-menu-item:hover {
+                    background: #eff6ff !important;
+                    color: #1d4ed8 !important;
+                }
+
+                /* 3. WHITE WEBSITE SECONDARY NAVIGATION BAR & SLIDE DRAWER */
+                body.mcqs-mobile-web-mode .mobile-web-subnav {
+                    display: flex !important;
+                    align-items: center !important;
+                    justify-content: space-between !important;
+                    background: #ffffff !important;
+                    border-bottom: 1px solid #e2e8f0 !important;
+                    padding: 8px 12px !important;
+                    gap: 8px !important;
+                    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+                }
+                body.mcqs-mobile-web-mode.mcqs-quiz-screen-active .mobile-web-subnav {
+                    display: none !important;
+                }
+                body.mcqs-mobile-web-mode .mw-subnav-left {
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    min-width: 0;
+                    overflow-x: auto;
+                    scrollbar-width: none;
+                }
+                body.mcqs-mobile-web-mode .mw-subnav-left::-webkit-scrollbar { display: none; }
+                body.mcqs-mobile-web-mode .mw-menu-btn {
+                    background: #f1f5f9;
+                    border: 1px solid #cbd5e1;
+                    color: #0f172a;
+                    padding: 6px 10px;
+                    border-radius: 8px;
+                    font-size: 12px;
+                    font-weight: 800;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 5px;
+                    cursor: pointer;
+                    flex-shrink: 0;
+                    font-family: inherit;
+                }
+                body.mcqs-mobile-web-mode .mw-subnav-link {
+                    color: #334155 !important;
+                    font-size: 12px !important;
+                    font-weight: 700 !important;
+                    text-transform: none !important;
+                    white-space: nowrap;
+                    cursor: pointer;
+                    padding: 4px 2px;
+                }
+                body.mcqs-mobile-web-mode .mw-subnav-link:hover {
+                    color: #2563eb !important;
+                }
+                body.mcqs-mobile-web-mode .mw-subnav-install-btn {
+                    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+                    color: #ffffff !important;
+                    border: none !important;
+                    border-radius: 999px !important;
+                    padding: 6px 12px !important;
+                    font-size: 11px !important;
+                    font-weight: 800 !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    gap: 5px !important;
+                    white-space: nowrap !important;
+                    flex-shrink: 0 !important;
+                    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28) !important;
+                    cursor: pointer !important;
+                    font-family: inherit !important;
+                }
+
+                /* Search Overlay (White Theme) */
+                body.mcqs-mobile-web-mode #searchWrapper.active {
+                    background: #ffffff !important;
+                    border-bottom: 1px solid #cbd5e1 !important;
+                    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.1) !important;
+                }
+                body.mcqs-mobile-web-mode #searchWrapper.active .search-input-container {
+                    background: #f1f5f9 !important;
+                    border: 1.5px solid #2563eb !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode #searchWrapper.active #searchInput {
+                    color: #0f172a !important;
+                    background: transparent !important;
+                }
+                body.mcqs-mobile-web-mode #searchWrapper.active #searchSuggestions {
+                    background: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16) !important;
+                }
+                body.mcqs-mobile-web-mode .search-result-item {
+                    color: #0f172a !important;
+                    border-bottom: 1px solid #f1f5f9 !important;
+                }
+                body.mcqs-mobile-web-mode .search-result-item div[style*="color:var(--primary-yellow)"] {
+                    color: #1d4ed8 !important;
+                }
+                body.mcqs-mobile-web-mode .search-result-item div[style*="color:#fff"] {
+                    color: #0f172a !important;
+                }
+
+                /* Container spacing for Mobile Website (no bottom app dock, so minimal bottom pad) */
+                body.mcqs-mobile-web-mode:not(.mcqs-quiz-screen-active) .container {
+                    padding: 12px 12px 28px 12px !important;
+                }
+                body.mcqs-mobile-web-mode.mcqs-quiz-screen-active .container {
+                    padding: 12px 12px 32px 12px !important;
+                }
+
+                /* =====================================================================
+                   4. MOBILE WEBSITE HOMEPAGE DESIGN (CLEAN EDITORIAL WHITE WEBSITE)
+                   ===================================================================== */
+                .mw-home-wrap {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 18px;
+                    width: 100%;
+                }
+                .mw-hero-section {
+                    background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+                    border: 1px solid #dbeafe;
+                    border-radius: 16px;
+                    padding: 20px 16px 18px 16px;
+                    box-shadow: 0 4px 18px rgba(37, 99, 235, 0.06);
+                }
+                .mw-hero-eyebrow {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    background: #dbeafe;
+                    color: #1d4ed8;
+                    font-size: 11px;
+                    font-weight: 800;
+                    padding: 4px 10px;
+                    border-radius: 999px;
+                    margin-bottom: 10px;
+                }
+                .mw-hero-h1 {
+                    margin: 0 0 8px 0;
+                    font-size: 24px;
+                    font-weight: 900;
+                    line-height: 1.2;
+                    letter-spacing: -0.4px;
+                    color: #0f172a;
+                }
+                .mw-hero-h1 span {
+                    color: #2563eb;
+                }
+                .mw-hero-sub {
+                    margin: 0 0 16px 0;
+                    font-size: 13.5px;
+                    line-height: 1.55;
+                    color: #475569;
+                }
+                .mw-hero-actions {
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
+                    gap: 9px;
+                    margin-bottom: 16px;
+                }
+                .mw-btn-primary {
+                    background: #2563eb !important;
+                    color: #ffffff !important;
+                    border: none !important;
+                    border-radius: 10px !important;
+                    padding: 11px 12px !important;
+                    font-size: 13px !important;
+                    font-weight: 800 !important;
+                    cursor: pointer !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    gap: 6px !important;
+                    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24) !important;
+                    font-family: inherit !important;
+                }
+                .mw-btn-outline {
+                    background: #ffffff !important;
+                    color: #0f172a !important;
+                    border: 1.5px solid #cbd5e1 !important;
+                    border-radius: 10px !important;
+                    padding: 11px 12px !important;
+                    font-size: 13px !important;
+                    font-weight: 800 !important;
+                    cursor: pointer !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    gap: 6px !important;
+                    font-family: inherit !important;
+                }
+                .mw-trust-grid {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: 8px;
+                    padding-top: 14px;
+                    border-top: 1px solid #dbeafe;
+                }
+                .mw-trust-item {
+                    background: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 10px;
+                    padding: 8px 6px;
+                    text-align: center;
+                }
+                .mw-trust-val {
+                    font-size: 14px;
+                    font-weight: 900;
+                    color: #0f172a;
+                }
+                .mw-trust-lbl {
+                    font-size: 10px;
+                    font-weight: 700;
+                    color: #64748b;
+                    margin-top: 2px;
+                }
+
+                /* Website Section Shell */
+                .mw-section-card {
+                    background: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 16px;
+                    padding: 16px;
+                    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+                }
+                .mw-sec-head {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 8px;
+                    margin-bottom: 12px;
+                    padding-bottom: 10px;
+                    border-bottom: 1px solid #f1f5f9;
+                }
+                .mw-sec-title {
+                    margin: 0;
+                    font-size: 16px;
+                    font-weight: 900;
+                    color: #0f172a;
+                }
+                .mw-sec-sub {
+                    font-size: 11.5px;
+                    color: #64748b;
+                    margin-top: 2px;
+                }
+
+                /* Editorial Exam Cards */
+                .mw-exam-list {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 12px;
+                }
+                .mw-exam-card {
+                    background: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    border-left: 4px solid var(--mw-accent, #2563eb);
+                    border-radius: 13px;
+                    padding: 14px;
+                    cursor: pointer;
+                    transition: box-shadow 0.15s ease;
+                    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+                }
+                .mw-exam-card:active {
+                    background: #f8fafc;
+                }
+                .mw-exam-chips {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 6px;
+                    margin: 10px 0 11px 0;
+                }
+                .mw-exam-chip {
+                    background: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    color: #334155;
+                    padding: 5px 9px;
+                    border-radius: 7px;
+                    font-size: 11.5px;
+                    font-weight: 700;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 4px;
+                }
+
+                /* HIGHLIGHTED APP BENEFITS SPOTLIGHT SECTION */
+                .mw-app-spotlight {
+                    background: linear-gradient(155deg, #fffbeb 0%, #ffffff 52%, #eff6ff 100%);
+                    border: 2px solid #f59e0b;
+                    border-radius: 18px;
+                    padding: 18px 16px;
+                    box-shadow: 0 10px 28px rgba(245, 158, 11, 0.14);
+                    position: relative;
+                    overflow: hidden;
+                }
+                .mw-app-ribbon {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    background: #f59e0b;
+                    color: #0f172a;
+                    font-size: 10.5px;
+                    font-weight: 900;
+                    padding: 4px 10px;
+                    border-radius: 999px;
+                    letter-spacing: 0.4px;
+                    margin-bottom: 10px;
+                }
+                .mw-benefit-grid {
+                    display: grid;
+                    grid-template-columns: 1fr;
+                    gap: 9px;
+                    margin: 14px 0;
+                }
+                .mw-benefit-row {
+                    display: flex;
+                    align-items: flex-start;
+                    gap: 10px;
+                    background: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 11px;
+                    padding: 10px 12px;
+                }
+                .mw-benefit-ic {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 9px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-size: 17px;
+                    flex-shrink: 0;
+                }
+                .mw-compare-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    background: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 10px;
+                    overflow: hidden;
+                    font-size: 11.5px;
+                    margin-bottom: 14px;
+                }
+                .mw-compare-table th {
+                    background: #f8fafc;
+                    color: #334155;
+                    font-weight: 800;
+                    padding: 8px 9px;
+                    text-align: left;
+                    border-bottom: 1px solid #e2e8f0;
+                }
+                .mw-compare-table td {
+                    padding: 7px 9px;
+                    color: #334155;
+                    border-bottom: 1px solid #f1f5f9;
+                    font-weight: 600;
+                }
+                .mw-compare-table tr:last-child td {
+                    border-bottom: none;
+                }
+                .mw-install-cta-main {
+                    width: 100%;
+                    background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%) !important;
+                    color: #ffffff !important;
+                    border: none !important;
+                    border-radius: 12px !important;
+                    padding: 13px 16px !important;
+                    font-size: 14px !important;
+                    font-weight: 900 !important;
+                    cursor: pointer !important;
+                    display: flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    gap: 8px !important;
+                    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.3) !important;
+                    font-family: inherit !important;
+                }
+
+                /* Website Directory Link Row */
+                .mw-dir-link {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 10px;
+                    background: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 11px;
+                    padding: 11px 12px;
+                    cursor: pointer;
+                }
+
+                /* Real Website Footer */
+                .mw-site-footer {
+                    background: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 16px;
+                    padding: 18px 16px;
+                    color: #475569;
+                    font-size: 12px;
+                }
+                .mw-footer-links {
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
+                    gap: 8px 14px;
+                    margin: 12px 0 14px 0;
+                    padding: 12px 0;
+                    border-top: 1px solid #f1f5f9;
+                    border-bottom: 1px solid #f1f5f9;
+                }
+                .mw-footer-link {
+                    color: #334155;
+                    font-weight: 700;
+                    cursor: pointer;
+                }
+
+                /* Website Slide-Down Menu Drawer */
+                #mwWebsiteNavDrawer {
+                    display: none;
+                    position: fixed;
+                    inset: 0;
+                    background: rgba(15, 23, 42, 0.45);
+                    backdrop-filter: blur(4px);
+                    z-index: 99995;
+                    justify-content: flex-start;
+                }
+                #mwWebsiteNavDrawer.open {
+                    display: flex;
+                }
+                .mw-drawer-panel {
+                    width: 82vw;
+                    max-width: 310px;
+                    height: 100%;
+                    background: #ffffff;
+                    box-shadow: 8px 0 30px rgba(15, 23, 42, 0.18);
+                    display: flex;
+                    flex-direction: column;
+                    padding: 16px;
+                    box-sizing: border-box;
+                    overflow-y: auto;
+                }
+                .mw-drawer-item {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    padding: 11px 12px;
+                    border-radius: 10px;
+                    color: #0f172a;
+                    font-size: 13.5px;
+                    font-weight: 700;
+                    cursor: pointer;
+                    margin-bottom: 4px;
+                }
+                .mw-drawer-item:hover, .mw-drawer-item:active {
+                    background: #eff6ff;
+                    color: #1d4ed8;
+                }
+
+                /* =====================================================================
+                   5. UNIVERSAL WHITE THEME FOR ALL INNER PAGES (QUIZ, FOLDERS, ANALYTICS,
+                      LEADERBOARD, CUSTOM MOCK, BOOKMARKS, PDFS, MODALS)
+                   ===================================================================== */
+                body.mcqs-mobile-web-mode #dynamic-content .card,
+                body.mcqs-mobile-web-mode #dynamic-content .mv-panel,
+                body.mcqs-mobile-web-mode #dynamic-content .mcqs-arch-surface,
+                body.mcqs-mobile-web-mode #dynamic-content .mcqs-inner-command-header,
+                body.mcqs-mobile-web-mode #dynamic-content .mcqs-modern-subtopic-card,
+                body.mcqs-mobile-web-mode #dynamic-content .ad-top-bar,
+                body.mcqs-mobile-web-mode #dynamic-content .ad-telemetry-hero,
+                body.mcqs-mobile-web-mode #dynamic-content .ad-sim-card,
+                body.mcqs-mobile-web-mode #dynamic-content .review-item,
+                body.mcqs-mobile-web-mode #dynamic-content .admin-panel-card {
+                    background: #ffffff !important;
+                    background-image: none !important;
+                    border: 1px solid #e2e8f0 !important;
+                    box-shadow: 0 3px 14px rgba(15, 23, 42, 0.05) !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content .mcqs-modern-subtopic-card {
+                    border-left: 4px solid var(--topic-color, #2563eb) !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content .card .section-title,
+                body.mcqs-mobile-web-mode #dynamic-content h1,
+                body.mcqs-mobile-web-mode #dynamic-content h2,
+                body.mcqs-mobile-web-mode #dynamic-content h3,
+                body.mcqs-mobile-web-mode #dynamic-content h4,
+                body.mcqs-mobile-web-mode #dynamic-content .mv-panel-title {
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content .cat-icon {
+                    filter: none !important;
+                }
+
+                /* Convert dark inner containers & inline text to crisp readable light surfaces */
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090d17"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #090d17"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090e1a"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #090e1a"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090d16"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0b0f1a"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#080b12"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0d1527"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0d1322"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#1c1c24"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #1c1c24"],
+                body.mcqs-mobile-web-mode #dynamic-content .ad-kpi-mini-pill {
+                    background: #f8fafc !important;
+                    border-color: #e2e8f0 !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#fff"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color: #fff"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#ffffff"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color: #ffffff"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:white"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#f8fafc"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#f1f5f9"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#e2e8f0"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#cbd5e1"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#d1d5db"] {
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#94a3b8"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:var(--text-muted)"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color: var(--text-muted)"] {
+                    color: #475569 !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#fdb813"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:var(--primary-yellow)"] {
+                    color: #b45309 !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#38bdf8"] {
+                    color: #0369a1 !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#10b981"] {
+                    color: #047857 !important;
+                }
+
+                /* Breadcrumb Pills, Chips & Subtopic Search Bar */
+                body.mcqs-mobile-web-mode .mcqs-crumb-pill {
+                    background: #f1f5f9 !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #334155 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-crumb-pill.active {
+                    background: #eff6ff !important;
+                    border-color: #93c5fd !important;
+                    color: #1d4ed8 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-subfolder-chip {
+                    background: #f8fafc !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #1e293b !important;
+                }
+                body.mcqs-mobile-web-mode .subtopic-search-box {
+                    background: #f8fafc !important;
+                    border: 1.5px solid #cbd5e1 !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode .subtopic-search-input {
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode .subtopic-search-dropdown {
+                    background: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14) !important;
+                }
+
+                /* Inputs & Selects (Light Theme) */
+                body.mcqs-mobile-web-mode .input-field,
+                body.mcqs-mobile-web-mode select.input-field,
+                body.mcqs-mobile-web-mode input[type="text"],
+                body.mcqs-mobile-web-mode input[type="number"],
+                body.mcqs-mobile-web-mode textarea,
+                body.mcqs-mobile-web-mode select,
+                body.mcqs-mobile-web-mode .cw-chapter-search-input {
+                    background-color: #f8fafc !important;
+                    color: #0f172a !important;
+                    border: 1.5px solid #cbd5e1 !important;
+                }
+                body.mcqs-mobile-web-mode .cw-check-card {
+                    background: #f8fafc !important;
+                    border: 1.5px solid #e2e8f0 !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode .cw-check-card.selected {
+                    background: #eff6ff !important;
+                    border-color: #2563eb !important;
+                    color: #1e3a8a !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode .mv-quick-pill,
+                body.mcqs-mobile-web-mode .mv-action-pill,
+                body.mcqs-mobile-web-mode .sa-cat-tab-btn,
+                body.mcqs-mobile-web-mode .mcqs-btn-glass {
+                    background: #f1f5f9 !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode .mv-quick-pill.active,
+                body.mcqs-mobile-web-mode .sa-cat-tab-btn.active {
+                    background: #2563eb !important;
+                    border-color: #2563eb !important;
+                    color: #ffffff !important;
+                }
+                body.mcqs-mobile-web-mode .mv-step-chip {
+                    background: #f1f5f9 !important;
+                    border-color: #cbd5e1 !important;
+                    color: #475569 !important;
+                }
+                body.mcqs-mobile-web-mode .mv-step-chip.active {
+                    background: #eff6ff !important;
+                    border-color: #93c5fd !important;
+                    color: #1d4ed8 !important;
+                }
+                body.mcqs-mobile-web-mode .cw-chapter-suggestions {
+                    background: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                }
+                body.mcqs-mobile-web-mode .cw-chapter-sug-item {
+                    color: #0f172a !important;
+                    border-bottom: 1px solid #f1f5f9 !important;
+                }
+
+                /* Active Quiz Screen (Clean Crisp White Paper Aesthetic) */
+                body.mcqs-mobile-web-mode .quiz-header {
+                    background: #f8fafc !important;
+                    border: 1px solid #e2e8f0 !important;
+                }
+                body.mcqs-mobile-web-mode .badge-path {
+                    background: #eff6ff !important;
+                    color: #1d4ed8 !important;
+                    border: 1px solid #bfdbfe !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-timer {
+                    background: #fffbeb !important;
+                    color: #b45309 !important;
+                    border: 1px solid #fde68a !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-palette-shell {
+                    background: #f8fafc !important;
+                    border: 1px solid #e2e8f0 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-palette-toggle-btn {
+                    background: #eff6ff !important;
+                    color: #1d4ed8 !important;
+                    border: 1px solid #bfdbfe !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-question-text,
+                body.mcqs-mobile-web-mode #qText {
+                    background: #ffffff !important;
+                    border: 1px solid #e2e8f0 !important;
+                    border-left: 4px solid #2563eb !important;
+                    color: #0f172a !important;
+                    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+                    padding: 16px !important;
+                    border-radius: 12px !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-option,
+                body.mcqs-mobile-web-mode .option-btn {
+                    background: #ffffff !important;
+                    border: 1.5px solid #cbd5e1 !important;
+                    color: #0f172a !important;
+                    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-option > span:first-child {
+                    background: #f1f5f9 !important;
+                    color: #334155 !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-option.selected {
+                    background: #eff6ff !important;
+                    border: 2px solid #2563eb !important;
+                    color: #1e3a8a !important;
+                    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.14) !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-option.selected > span:first-child {
+                    background: #2563eb !important;
+                    color: #ffffff !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-option.selected::after {
+                    background: #2563eb !important;
+                    color: #ffffff !important;
+                }
+                body.mcqs-mobile-web-mode .quiz-explanation {
+                    background: #f0fdf4 !important;
+                    border: 1px solid #bbf7d0 !important;
+                    border-left: 4px solid #10b981 !important;
+                    color: #0f172a !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode .mcq-match-table-wrap {
+                    background: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode .mcq-match-table {
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode .mcq-match-table th {
+                    background: #f1f5f9 !important;
+                    color: #0f172a !important;
+                    border-color: #cbd5e1 !important;
+                }
+                body.mcqs-mobile-web-mode .mcq-match-table td {
+                    border-color: #e2e8f0 !important;
+                }
+
+                /* Quiz Footer Buttons on White Theme */
+                body.mcqs-mobile-web-mode .mcqs-quiz-command-deck {
+                    border-top: 1px solid #e2e8f0 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-save {
+                    background: #eff6ff !important;
+                    border-color: #bfdbfe !important;
+                    color: #1d4ed8 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-doubt {
+                    background: #fffbeb !important;
+                    border-color: #fde68a !important;
+                    color: #b45309 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-report {
+                    background: #fef2f2 !important;
+                    border-color: #fecaca !important;
+                    color: #dc2626 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-prev {
+                    background: #f1f5f9 !important;
+                    border: 1.5px solid #cbd5e1 !important;
+                    color: #0f172a !important;
+                    box-shadow: none !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-next {
+                    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+                    color: #ffffff !important;
+                    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-submit {
+                    background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+                    color: #ffffff !important;
+                }
+
+                /* Review Tabs & Solid CTA Buttons Protection */
+                body.mcqs-mobile-web-mode .review-tabs {
+                    background: #f1f5f9 !important;
+                    border-color: #e2e8f0 !important;
+                }
+                body.mcqs-mobile-web-mode .review-tab-btn {
+                    color: #475569 !important;
+                }
+                body.mcqs-mobile-web-mode .review-tab-btn.active {
+                    background: #ffffff !important;
+                    border-color: #2563eb !important;
+                    color: #1d4ed8 !important;
+                }
+                body.mcqs-mobile-web-mode .btn-exam {
+                    background: #f1f5f9 !important;
+                    color: #0f172a !important;
+                    border: 1px solid #cbd5e1 !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content .mcqs-btn-gold,
+                body.mcqs-mobile-web-mode #dynamic-content .btn-yellow-glow {
+                    background: linear-gradient(135deg, #f59e0b 0%, #eab308 100%) !important;
+                    color: #0f172a !important;
+                    border: none !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content .mw-btn-primary,
+                body.mcqs-mobile-web-mode #dynamic-content .mw-install-cta-main,
+                body.mcqs-mobile-web-mode #dynamic-content #btnStartNewSmartPractice {
+                    color: #ffffff !important;
+                }
+
+                /* White Modals */
+                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal),
+                body.mcqs-mobile-web-mode .mcqs-exit-confirm-card {
+                    background: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #0f172a !important;
+                    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25) !important;
+                }
+                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) h2,
+                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) h3,
+                body.mcqs-mobile-web-mode .mcqs-exit-confirm-title {
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) p,
+                body.mcqs-mobile-web-mode .mcqs-exit-confirm-desc {
+                    color: #475569 !important;
+                }
+                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) [style*="background: #090e1a"],
+                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) [style*="background:#090e1a"],
+                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) [style*="background:#090d16"] {
+                    background: #f8fafc !important;
+                    border-color: #e2e8f0 !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode .close-modal {
+                    background: #f1f5f9 !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #334155 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-exit-btn-cancel {
+                    background: #f1f5f9 !important;
+                    border-color: #cbd5e1 !important;
+                    color: #0f172a !important;
+                }
+                body.mcqs-mobile-web-mode #notification {
+                    background: #0f172a !important;
+                    color: #ffffff !important;
+                    border: 1px solid #2563eb !important;
+                }
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    // ==========================================
+    // UNIVERSAL ANY-DEVICE APP INSTALLER (ANDROID, IOS, SAFARI, FIREFOX, SAMSUNG, IN-APP BROWSERS)
+    // ==========================================
+    window.mwSwitchInstallTab = function(tabKey) {
+        document.querySelectorAll('.mw-inst-tab-btn').forEach(b => {
+            const active = b.dataset.tab === tabKey;
+            b.style.background = active ? '#2563eb' : '#f1f5f9';
+            b.style.color = active ? '#ffffff' : '#334155';
+            b.style.borderColor = active ? '#2563eb' : '#cbd5e1';
+        });
+        document.querySelectorAll('.mw-inst-tab-pane').forEach(p => {
+            p.style.display = p.dataset.pane === tabKey ? 'block' : 'none';
+        });
+    };
+
+    window.mwCopySiteUrlForInstall = async function() {
+        const url = window.location.origin + '/';
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(url);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            showNotification('✅ Link copied! Paste it in Chrome or Safari to install.');
+        } catch (e) {
+            showNotification('📋 URL: ' + url);
+        }
+    };
+
+    window.mwOpenInAndroidChrome = function() {
+        const cleanHostPath = window.location.host + window.location.pathname;
+        window.location.href = `intent://${cleanHostPath}#Intent;scheme=https;package=com.android.chrome;end`;
+    };
+
+    window.openUniversalInstallGuideModal = function() {
+        const prof = detectDeviceInstallProfile();
+        let modal = document.getElementById('mwUniversalInstallModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'mwUniversalInstallModal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.68); backdrop-filter:blur(6px); z-index:99998; display:none; align-items:center; justify-content:center; padding:14px; box-sizing:border-box;';
+            modal.addEventListener('click', () => { modal.style.display = 'none'; });
+            document.body.appendChild(modal);
+        }
+
+        const androidBrowserTip = prof.isSamsung
+            ? `Tap the <b>⬇ Download icon</b> in Samsung Internet's bottom address bar (or tap <b>≡ Menu → Add page to → Home screen</b>).`
+            : (prof.isFirefox
+                ? `Tap <b>⋮ Menu</b> at the top/bottom right of Firefox and tap <b>"Install"</b> (or <b>"Add to Home screen"</b>).`
+                : `Tap <b>⋮ Menu</b> at the top-right of your browser and select <b>"Install app"</b> or <b>"Add to Home screen"</b>.`);
+
+        const iosBrowserTip = prof.isChromeIOS
+            ? `In iPhone Chrome, tap the <b>Share icon (⬆)</b> inside the top-right address bar, scroll down, and tap <b>"Add to Home Screen"</b>.`
+            : `In Safari, tap the <b>Share icon (⬆)</b> at the bottom bar, scroll down, and tap <b>"Add to Home Screen"</b>.`;
+
+        modal.innerHTML = `
+            <div onclick="event.stopPropagation()" style="width:100%; max-width:410px; background:#ffffff; border-radius:18px; border:1px solid #cbd5e1; padding:20px 18px; box-shadow:0 24px 60px rgba(15,23,42,0.3); color:#0f172a; max-height:88vh; overflow-y:auto; box-sizing:border-box;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <img src="icon-192.png" alt="MCQsPrep" style="width:42px; height:42px; border-radius:11px; border:1px solid #e2e8f0;">
+                        <div>
+                            <h3 style="margin:0; font-size:17px; font-weight:900; color:#0f172a;">Install MCQsPrep App</h3>
+                            <div style="font-size:11.5px; color:#2563eb; font-weight:700;">Detected: ${prof.browserLabel}</div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="document.getElementById('mwUniversalInstallModal').style.display='none'" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155; width:30px; height:30px; border-radius:8px; font-size:15px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+
+                <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:9px 11px; font-size:11.5px; color:#92400e; margin-bottom:13px; line-height:1.45;">
+                    ✨ <b>Unlock App Exclusives:</b> 24/7 AI Photo Tutor, Zero-Repeat Mistake Clinic, 60s Blitz &amp; Fullscreen Mode (&lt;2MB, Free).
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:14px;">
+                    <button type="button" class="mw-inst-tab-btn" data-tab="android" onclick="mwSwitchInstallTab('android')" style="padding:7px 4px; border-radius:8px; border:1px solid #cbd5e1; font-size:11.5px; font-weight:800; cursor:pointer; font-family:inherit;">🤖 Android</button>
+                    <button type="button" class="mw-inst-tab-btn" data-tab="ios" onclick="mwSwitchInstallTab('ios')" style="padding:7px 4px; border-radius:8px; border:1px solid #cbd5e1; font-size:11.5px; font-weight:800; cursor:pointer; font-family:inherit;">🍎 iPhone/iPad</button>
+                    <button type="button" class="mw-inst-tab-btn" data-tab="inapp" onclick="mwSwitchInstallTab('inapp')" style="padding:7px 4px; border-radius:8px; border:1px solid #cbd5e1; font-size:11.5px; font-weight:800; cursor:pointer; font-family:inherit;">💬 WhatsApp/IG</button>
+                </div>
+
+                <!-- ANDROID PANE -->
+                <div class="mw-inst-tab-pane" data-pane="android" style="display:none;">
+                    <div style="display:flex; flex-direction:column; gap:9px; font-size:12.5px; color:#334155; line-height:1.5;">
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+                            <b style="color:#0f172a;">Step 1:</b> ${androidBrowserTip}
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+                            <b style="color:#0f172a;">Step 2:</b> Tap <b>"Install"</b> in the popup. The <b>MCQsPrep</b> icon will appear on your Home Screen in 2 seconds!
+                        </div>
+                    </div>
+                </div>
+
+                <!-- IOS PANE -->
+                <div class="mw-inst-tab-pane" data-pane="ios" style="display:none;">
+                    <div style="display:flex; flex-direction:column; gap:9px; font-size:12.5px; color:#334155; line-height:1.5;">
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+                            <b style="color:#0f172a;">Step 1:</b> ${iosBrowserTip}
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+                            <b style="color:#0f172a;">Step 2:</b> Scroll down the share sheet and tap <b>➕ Add to Home Screen</b>.
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+                            <b style="color:#0f172a;">Step 3:</b> Tap <b>"Add"</b> (top-right) and launch <b>MCQsPrep</b> directly from your iPhone Home Screen!
+                        </div>
+                    </div>
+                </div>
+
+                <!-- IN-APP BROWSER FIX PANE -->
+                <div class="mw-inst-tab-pane" data-pane="inapp" style="display:none;">
+                    <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:10px 12px; font-size:12px; color:#991b1b; margin-bottom:10px; line-height:1.45;">
+                        ⚠️ Apps like <b>WhatsApp, Instagram, Facebook &amp; Telegram</b> open links inside a mini-browser that blocks app installation.
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:8px; font-size:12.5px; color:#334155; line-height:1.5; margin-bottom:12px;">
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:9px 11px;">
+                            <b style="color:#0f172a;">Step 1:</b> Tap <b>⋮</b> or <b>⋯</b> in the top-right corner and choose <b>"Open in Chrome"</b> or <b>"Open in Safari"</b>.
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:9px 11px;">
+                            <b style="color:#0f172a;">Step 2:</b> Once opened in Chrome/Safari, tap <b>Install App</b>!
+                        </div>
+                    </div>
+                    ${prof.isAndroid ? `<button type="button" onclick="mwOpenInAndroidChrome()" style="width:100%; background:#2563eb; color:#ffffff; border:none; border-radius:10px; padding:11px; font-size:13px; font-weight:800; cursor:pointer; margin-bottom:8px; font-family:inherit;">🚀 Open Directly in Chrome</button>` : ''}
+                </div>
+
+                <div style="display:flex; gap:8px; margin-top:14px;">
+                    <button type="button" onclick="mwCopySiteUrlForInstall()" style="flex:1; background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; border-radius:10px; padding:10px; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit;">📋 Copy App Link</button>
+                    <button type="button" onclick="document.getElementById('mwUniversalInstallModal').style.display='none'" style="flex:1; background:#0f172a; color:#ffffff; border:none; border-radius:10px; padding:10px; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit;">Got It ✓</button>
+                </div>
+            </div>
+        `;
+
+        modal.style.display = 'flex';
+        window.mwSwitchInstallTab(prof.defaultTab);
+    };
+
+    window.handleMobileWebUniversalInstall = async function() {
+        const promptEvt = getAvailableInstallPrompt();
+        if (promptEvt) {
+            try {
+                promptEvt.prompt();
+                const res = await promptEvt.userChoice;
+                if (res && res.outcome === 'accepted') {
+                    showNotification('🎉 Installing MCQsPrep App! Check your Home Screen.');
+                    backupDeferredPrompt = null;
+                    if (typeof deferredPrompt !== 'undefined') deferredPrompt = null;
+                    return;
+                }
+            } catch (e) {}
+        }
+        window.openUniversalInstallGuideModal();
+    };
+
+    // Safely route installPWA() on Mobile Website to the universal any-device installer (PC stays untouched)
+    if (typeof window.installPWA === 'function' && !window._origInstallPWAForMobileWeb) {
+        window._origInstallPWAForMobileWeb = window.installPWA;
+        window.installPWA = function() {
+            if (isMobileWebsiteMode()) {
+                window.handleMobileWebUniversalInstall();
+                return;
+            }
+            return window._origInstallPWAForMobileWeb();
+        };
+    }
+
+    // ==========================================
+    // MOBILE WEBSITE SLIDE-DOWN NAVIGATION DRAWER & SUBNAV BAR
+    // ==========================================
+    function getLiveExamsForMobileWeb() {
+        const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides && topicOverrides.deletedPaths) || []);
+        const keys = new Set(Object.keys(typeof appData !== 'undefined' ? appData : {}));
+        if (typeof customTopicTypes !== 'undefined') {
+            Object.keys(customTopicTypes).forEach(dbKey => {
+                if (deletedSet.has(dbKey)) return;
+                const root = dbKey.split(' > ')[0];
+                if (root && !deletedSet.has(root)) keys.add(root);
+            });
+        }
+        return Array.from(keys).filter(k => k && k !== 'Daily Quiz Challenge' && !deletedSet.has(k));
+    }
+
+    function getDirectChildrenForMobileWeb(pathArr) {
+        const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides && topicOverrides.deletedPaths) || []);
+        const fullPrefix = pathArr.join(' > ');
+        let curr = typeof appData !== 'undefined' ? appData : {};
+        for (let seg of pathArr) {
+            curr = (curr && typeof curr === 'object') ? curr[seg] : null;
+        }
+        const set = new Set();
+        if (curr && typeof curr === 'object' && !Array.isArray(curr)) {
+            Object.keys(curr).forEach(k => {
+                const full = fullPrefix ? `${fullPrefix} > ${k}` : k;
+                if (!deletedSet.has(full)) set.add(k);
+            });
+        }
+        if (typeof customTopicTypes !== 'undefined') {
+            const pref = fullPrefix ? fullPrefix + ' > ' : '';
+            Object.keys(customTopicTypes).forEach(dbKey => {
+                if (deletedSet.has(dbKey)) return;
+                if (pref && dbKey.startsWith(pref)) {
+                    const seg = dbKey.slice(pref.length).split(' > ')[0];
+                    if (seg && !deletedSet.has(pref + seg)) set.add(seg);
+                }
+            });
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    }
+
+    window.toggleMobileWebDrawer = function(forceOpen) {
+        let drawer = document.getElementById('mwWebsiteNavDrawer');
+        if (!drawer) {
+            drawer = document.createElement('div');
+            drawer.id = 'mwWebsiteNavDrawer';
+            drawer.addEventListener('click', () => drawer.classList.remove('open'));
+            document.body.appendChild(drawer);
+        }
+
+        const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !drawer.classList.contains('open');
+        if (!shouldOpen) {
+            drawer.classList.remove('open');
+            return;
+        }
+
+        const exams = getLiveExamsForMobileWeb();
+        const examLinksHtml = exams.map(ex => {
+            const clean = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([ex], ex) : formatCleanTopicTitle(ex);
+            const safe = ex.replace(/'/g, "\\'");
+            const ic = typeof getAutomaticIconForName === 'function' ? getAutomaticIconForName(clean, null, ex) : '📘';
+            return `<div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); jumpToSection(['${safe}'])"><span>${ic} ${clean}</span><span style="color:#94a3b8;">›</span></div>`;
+        }).join('');
+
+        drawer.innerHTML = `
+            <div class="mw-drawer-panel" onclick="event.stopPropagation()">
+                <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid #e2e8f0;">
+                    <div style="font-size:18px; font-weight:900; color:#0f172a;">🩺 MCQsPrep<span style="color:#2563eb;">.</span></div>
+                    <button type="button" onclick="toggleMobileWebDrawer(false)" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155; width:30px; height:30px; border-radius:8px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+
+                <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:0 12px 6px 12px;">Website Navigation</div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); goHome()"><span>🏠 Home</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); jumpToSection(['Daily Quiz Challenge'])"><span>📅 Daily Quiz (20 MCQs)</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); forceCwStep1()"><span>🎯 Custom Mock Builder</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/bookmarks'"><span>🔖 Saved Bookmarks</span><span style="color:#94a3b8;">›</span></div>
+
+                <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:12px 12px 6px 12px; border-top:1px solid #f1f5f9; margin-top:8px;">Exam Categories</div>
+                ${examLinksHtml}
+
+                <div style="margin-top:auto; padding-top:14px; border-top:1px solid #e2e8f0;">
+                    <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:12px; margin-bottom:8px;">
+                        <div style="font-size:12px; font-weight:900; color:#92400e; margin-bottom:4px;">📲 Unlock Full App Features</div>
+                        <div style="font-size:11px; color:#78350f; line-height:1.45; margin-bottom:10px;">Install free to get 24/7 AI Photo Tutor, Mistake Clinic &amp; 60s Blitz!</div>
+                        <button type="button" onclick="toggleMobileWebDrawer(false); handleMobileWebUniversalInstall()" class="mw-install-cta-main" style="padding:10px 12px !important; font-size:12.5px !important;">⬇ Install Free App</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        drawer.classList.add('open');
+    };
+
+    function syncMobileWebsiteSubnavBar() {
+        const subnav = document.querySelector('.mobile-web-subnav');
+        if (!subnav) return;
+
+        if (!isMobileWebsiteMode()) {
+            if (subnav.dataset.mwOrigHtml) {
+                subnav.innerHTML = subnav.dataset.mwOrigHtml;
+                delete subnav.dataset.mwOrigHtml;
+                delete subnav.dataset.mwUpgraded;
+            }
+            return;
+        }
+
+        if (!subnav.dataset.mwOrigHtml) {
+            subnav.dataset.mwOrigHtml = subnav.innerHTML;
+        }
+        if (subnav.dataset.mwUpgraded === 'true') return;
+        subnav.dataset.mwUpgraded = 'true';
+
+        subnav.innerHTML = `
+            <div class="mw-subnav-left">
+                <button type="button" class="mw-menu-btn" onclick="toggleMobileWebDrawer(true)">☰ Menu</button>
+                <a class="mw-subnav-link" onclick="goHome()">Home</a>
+                <a class="mw-subnav-link" onclick="jumpToSection(['Daily Quiz Challenge'])">Daily Quiz</a>
+                <a class="mw-subnav-link" onclick="showLeaderboardOptions()">Ranks</a>
+            </div>
+            <button type="button" class="mw-subnav-install-btn" onclick="handleMobileWebUniversalInstall()">⬇ Install App</button>
+        `;
+    }
+
+    // ==========================================
+    // MOBILE WEBSITE CUSTOM MOCK MINI-BUILDER STATE
+    // ==========================================
+    const mwMockState = { exam: '', diff: 'Mixed', limit: 45 };
+
+    window.mwSetMockOpt = function(key, val) {
+        mwMockState[key] = val;
+        renderMobileWebCustomMockCard();
+    };
+
+    window.mwLaunchCustomMock = function() {
+        const exams = getLiveExamsForMobileWeb();
+        const excluded = new Set((window.customPracticeConfig && Array.isArray(window.customPracticeConfig.excludedExams)) ? window.customPracticeConfig.excludedExams : []);
+        const valid = exams.filter(e => !excluded.has(e));
+        const chosen = mwMockState.exam || valid[0] || exams[0] || '';
+        if (!chosen) { forceCwStep1(); return; }
+
+        if (typeof window.launchCustomStudioWithPreselection === 'function') {
+            cwPath = chosen;
+            cwDiff = mwMockState.diff || 'Mixed';
+            cwLimit = Number(mwMockState.limit) || 45;
+            cwSelectedSubjects = [];
+            cwSelectedChapters = [];
+            window.location.hash = '#/custom-setup';
+            setTimeout(() => {
+                if (typeof cwStep2 === 'function') {
+                    cwStep2();
+                    const dEl = document.getElementById('cwDiffSelect');
+                    if (dEl) dEl.value = cwDiff;
+                    const nEl = document.getElementById('cwNum');
+                    if (nEl) nEl.value = String(cwLimit);
+                    if (typeof cwValidateLimit === 'function') cwValidateLimit();
+                }
+            }, 60);
+        } else {
+            forceCwStep1();
+        }
+    };
+
+    function renderMobileWebCustomMockCard() {
+        const mount = document.getElementById('mwCustomMockMount');
+        if (!mount) return;
+        const exams = getLiveExamsForMobileWeb();
+        const excluded = new Set((window.customPracticeConfig && Array.isArray(window.customPracticeConfig.excludedExams)) ? window.customPracticeConfig.excludedExams : []);
+        const valid = exams.filter(e => !excluded.has(e));
+        const list = valid.length ? valid : exams;
+        if (!mwMockState.exam || !list.includes(mwMockState.exam)) mwMockState.exam = list[0] || 'NEET';
+
+        const pillStyle = (active) => active
+            ? 'background:#2563eb; color:#ffffff; border:1px solid #2563eb; padding:6px 11px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer; font-family:inherit;'
+            : 'background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:6px 11px; border-radius:8px; font-size:11.5px; font-weight:700; cursor:pointer; font-family:inherit;';
+
+        const examBtns = list.map(ex => {
+            const clean = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([ex], ex) : formatCleanTopicTitle(ex);
+            return `<button type="button" style="${pillStyle(mwMockState.exam === ex)}" onclick="mwSetMockOpt('exam', '${ex.replace(/'/g, "\\'")}')">${clean}</button>`;
+        }).join('');
+
+        const diffBtns = ['Mixed', 'Easy', 'Medium', 'Hard'].map(d =>
+            `<button type="button" style="${pillStyle(mwMockState.diff === d)} flex:1;" onclick="mwSetMockOpt('diff', '${d}')">${d}</button>`
+        ).join('');
+
+        const countBtns = [25, 45, 90, 180].map(n =>
+            `<button type="button" style="${pillStyle(Number(mwMockState.limit) === n)} flex:1;" onclick="mwSetMockOpt('limit', ${n})">${n} Q</button>`
+        ).join('');
+
+        mount.innerHTML = `
+            <div class="mw-section-card">
+                <div class="mw-sec-head">
+                    <div>
+                        <h2 class="mw-sec-title">🎯 Custom Mock Test Builder</h2>
+                        <div class="mw-sec-sub">Mix subjects &amp; chapters (20–250 MCQs)</div>
+                    </div>
+                    <span style="background:#eff6ff; color:#1d4ed8; font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:999px;">Free</span>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:13px;">
+                    <div>
+                        <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; margin-bottom:5px;">1. Target Exam</div>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px;">${examBtns}</div>
+                    </div>
+                    <div>
+                        <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; margin-bottom:5px;">2. Difficulty</div>
+                        <div style="display:flex; gap:6px;">${diffBtns}</div>
+                    </div>
+                    <div>
+                        <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; margin-bottom:5px;">3. Questions</div>
+                        <div style="display:flex; gap:6px;">${countBtns}</div>
+                    </div>
+                </div>
+
+                <button type="button" class="mw-btn-primary" style="width:100%;" onclick="mwLaunchCustomMock()">
+                    Configure Chapters &amp; Start (${mwMockState.limit} MCQs) &rarr;
+                </button>
+            </div>
+        `;
+    }
+
+    // ==========================================
+    // DEDICATED MOBILE WEBSITE HOMEPAGE RENDERER
+    // ==========================================
+    function renderMobileWebsiteHome() {
+        const mc = document.getElementById('dynamic-content');
+        if (!mc) return;
+
+        const exams = getLiveExamsForMobileWeb();
+        const palette = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#e11d48', '#0284c7'];
+
+        // 1. Exam Directory Cards (Clean White Website Style)
+        const examCardsHtml = exams.map((exKey, idx) => {
+            const cleanEx = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([exKey], exKey) : formatCleanTopicTitle(exKey);
+            const safeEx = exKey.replace(/'/g, "\\'");
+            const customIcon = typeof getTopicDisplayIcon === 'function' ? getTopicDisplayIcon([exKey]) : null;
+            const iconChar = (customIcon && customIcon !== 'NONE')
+                ? customIcon
+                : (typeof getAutomaticIconForName === 'function' ? getAutomaticIconForName(cleanEx, null, exKey) : '📘');
+            const accent = palette[idx % palette.length];
+            const directKids = getDirectChildrenForMobileWeb([exKey]);
+
+            const chipsHtml = directKids.slice(0, 5).map(kid => {
+                const cleanKid = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([exKey, kid], kid) : formatCleanTopicTitle(kid);
+                const safeKid = kid.replace(/'/g, "\\'");
+                return `<span class="mw-exam-chip" onclick="event.stopPropagation(); jumpToSection(['${safeEx}', '${safeKid}'])">${cleanKid}</span>`;
+            }).join('') + (directKids.length > 5 ? `<span class="mw-exam-chip" style="color:${accent}; border-color:${accent};">+${directKids.length - 5} more</span>` : '');
+
+            return `
+                <div class="mw-exam-card" style="--mw-accent:${accent};" onclick="jumpToSection(['${safeEx}'])">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                            <div style="width:40px; height:40px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">${iconChar}</div>
+                            <div style="min-width:0;">
+                                <div style="font-size:16px; font-weight:900; color:#0f172a;">${cleanEx}</div>
+                                <div style="font-size:11.5px; color:#64748b;">${directKids.length || 'Complete'} Modules • Free MCQs &amp; PDFs</div>
+                            </div>
+                        </div>
+                        <span style="color:${accent}; font-size:12px; font-weight:800; white-space:nowrap;">Open &rarr;</span>
+                    </div>
+                    ${chipsHtml ? `<div class="mw-exam-chips">${chipsHtml}</div>` : ''}
+                </div>
+            `;
+        }).join('');
+
+        // 2. Quick Links & Essential Practice (Clean Website Directory)
+        const quickLinks = (window.sidebarConfig && Array.isArray(window.sidebarConfig.quickLinks)) ? window.sidebarConfig.quickLinks : [];
+        const essentialLinks = (window.sidebarConfig && Array.isArray(window.sidebarConfig.essentialPractice)) ? window.sidebarConfig.essentialPractice : [];
+        const streakVal = document.getElementById('nav-streak-display')?.innerText || '0';
+
+        const qLinksHtml = quickLinks.map(item => {
+            const title = typeof resolveAdminLinkTitle === 'function' ? resolveAdminLinkTitle(item) : (item.title || item.path.split(' > ').pop());
+            const ic = typeof getAutomaticIconForName === 'function' ? getAutomaticIconForName(title, null, item.path) : '📚';
+            return `
+                <div class="mw-dir-link" onclick="openSidebarItem('${encodeURIComponent(item.path)}')">
+                    <span style="font-size:13px; font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${ic} ${title}</span>
+                    <span style="color:#2563eb; font-weight:900; font-size:15px;">›</span>
+                </div>`;
+        }).join('');
+
+        let eLinksHtml = `
+            <div class="mw-dir-link" style="background:#fffbeb; border-color:#fde68a;" onclick="jumpToSection(['Daily Quiz Challenge'])">
+                <div style="min-width:0;">
+                    <div style="font-size:13.5px; font-weight:900; color:#92400e;">📅 Daily Quiz Challenge (20 MCQs)</div>
+                    <div style="font-size:11px; color:#b45309; margin-top:2px;">Exam-weightage mix • Unlocks 12:01 AM • 🔥 ${streakVal} Day Streak</div>
+                </div>
+                <span style="color:#d97706; font-weight:900; font-size:16px;">›</span>
+            </div>`;
+
+        essentialLinks.forEach(item => {
+            if (item.path === 'Daily Quiz Challenge') return;
+            const title = typeof resolveAdminLinkTitle === 'function' ? resolveAdminLinkTitle(item) : (item.title || item.path.split(' > ').pop());
+            const ic = typeof getAutomaticIconForName === 'function' ? getAutomaticIconForName(title, null, item.path) : '📝';
+            eLinksHtml += `
+                <div class="mw-dir-link" onclick="openSidebarItem('${encodeURIComponent(item.path)}')">
+                    <span style="font-size:13px; font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${ic} ${title}</span>
+                    <span style="color:#2563eb; font-weight:900; font-size:15px;">›</span>
+                </div>`;
+        });
+
+        mc.innerHTML = `
+            <div class="mw-home-wrap page-transition">
+                <!-- 1. CLEAN WHITE EDITORIAL WEBSITE HERO -->
+                <section class="mw-hero-section">
+                    <div class="mw-hero-eyebrow">🇮🇳 India's Free Exam Preparation Website</div>
+                    <h1 class="mw-hero-h1">Practice <span>NEET, JEE, Boards &amp; GK</span> MCQs Online for Free.</h1>
+                    <p class="mw-hero-sub">
+                        Solve chapter-wise NCERT MCQs, take weighted 20-MCQ Daily Quizzes, read NCERT PDFs &amp; PYQs, and compare your All-India rank.
+                    </p>
+                    <div class="mw-hero-actions">
+                        <button type="button" class="mw-btn-primary" onclick="document.getElementById('mwExamsAnchor')?.scrollIntoView({behavior:'smooth'})">
+                            📚 Browse Exams &darr;
+                        </button>
+                        <button type="button" class="mw-btn-outline" onclick="jumpToSection(['Daily Quiz Challenge'])">
+                            📅 Daily Quiz
+                        </button>
+                    </div>
+                    <div class="mw-trust-grid">
+                        <div class="mw-trust-item">
+                            <div class="mw-trust-val" style="color:#2563eb;">${exams.length} Suites</div>
+                            <div class="mw-trust-lbl">Active Exams</div>
+                        </div>
+                        <div class="mw-trust-item">
+                            <div class="mw-trust-val" style="color:#059669;">100% Free</div>
+                            <div class="mw-trust-lbl">MCQs &amp; PDFs</div>
+                        </div>
+                        <div class="mw-trust-item">
+                            <div class="mw-trust-val" style="color:#d97706;">12:01 AM</div>
+                            <div class="mw-trust-lbl">Fresh Daily Quiz</div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. EXAM CATEGORIES DIRECTORY -->
+                <section id="mwExamsAnchor" class="mw-section-card">
+                    <div class="mw-sec-head">
+                        <div>
+                            <h2 class="mw-sec-title">📚 Exam Categories</h2>
+                            <div class="mw-sec-sub">Select your exam or jump directly to chapters &amp; PDFs</div>
+                        </div>
+                        <button type="button" onclick="window.location.hash='#/progress'" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#1d4ed8; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">📊 My Stats</button>
+                    </div>
+                    <div class="mw-exam-list">${examCardsHtml}</div>
+                </section>
+
+                <!-- 3. HIGHLIGHTED INSTALLED APP BENEFITS SPOTLIGHT -->
+                <section class="mw-app-spotlight" id="mwAppBenefitsAnchor">
+                    <div class="mw-app-ribbon">⭐ RECOMMENDED FOR STUDENTS • FREE APP</div>
+                    <h2 style="margin:0 0 6px 0; font-size:19px; font-weight:900; color:#0f172a; line-height:1.25;">
+                        Upgrade to the Installed MCQsPrep App — Free &amp; Under 2 MB!
+                    </h2>
+                    <p style="margin:0; font-size:12.5px; color:#475569; line-height:1.5;">
+                        Get exclusive study tools that are <b>only available inside the installed mobile app</b> — works on Android &amp; iPhone with zero Play Store wait.
+                    </p>
+
+                    <div class="mw-benefit-grid">
+                        <div class="mw-benefit-row">
+                            <div class="mw-benefit-ic" style="background:#fef3c7;">✨</div>
+                            <div>
+                                <div style="font-size:13px; font-weight:800; color:#0f172a;">24/7 NCERT AI Photo Tutor <span style="background:#fef3c7; color:#b45309; font-size:9.5px; padding:2px 6px; border-radius:999px; margin-left:4px;">APP ONLY</span></div>
+                                <div style="font-size:11.5px; color:#475569; margin-top:2px;">Snap or crop any textbook question for instant step-by-step solutions &amp; Doubt Diary.</div>
+                            </div>
+                        </div>
+                        <div class="mw-benefit-row">
+                            <div class="mw-benefit-ic" style="background:#e0f2fe;">🩺</div>
+                            <div>
+                                <div style="font-size:13px; font-weight:800; color:#0f172a;">Zero-Repeat Mistake Clinic &amp; 60s Blitz <span style="background:#e0f2fe; color:#0369a1; font-size:9.5px; padding:2px 6px; border-radius:999px; margin-left:4px;">APP ONLY</span></div>
+                                <div style="font-size:11.5px; color:#475569; margin-top:2px;">Automatically collects your wrong &amp; skipped MCQs + 60-second speed challenges.</div>
+                            </div>
+                        </div>
+                        <div class="mw-benefit-row">
+                            <div class="mw-benefit-ic" style="background:#dcfce7;">⚡</div>
+                            <div>
+                                <div style="font-size:13px; font-weight:800; color:#0f172a;">Distraction-Free Fullscreen &amp; Instant Launch</div>
+                                <div style="font-size:11.5px; color:#475569; margin-top:2px;">No browser address bar, smooth bottom dock, 1-tap Home Screen access &amp; offline-cached speed.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <table class="mw-compare-table">
+                        <thead>
+                            <tr>
+                                <th>Feature</th>
+                                <th style="text-align:center;">Website</th>
+                                <th style="text-align:center; color:#1d4ed8;">Installed App</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Chapter MCQs, PDFs &amp; Daily Quiz</td>
+                                <td style="text-align:center; color:#059669;">✓ Free</td>
+                                <td style="text-align:center; color:#059669; font-weight:800;">✓ Free</td>
+                            </tr>
+                            <tr>
+                                <td>24/7 AI Photo &amp; Text Tutor</td>
+                                <td style="text-align:center; color:#94a3b8;">—</td>
+                                <td style="text-align:center; color:#1d4ed8; font-weight:800;">✓ Unlocked</td>
+                            </tr>
+                            <tr>
+                                <td>Mistake Clinic &amp; 60s Speed Blitz</td>
+                                <td style="text-align:center; color:#94a3b8;">—</td>
+                                <td style="text-align:center; color:#1d4ed8; font-weight:800;">✓ Unlocked</td>
+                            </tr>
+                            <tr>
+                                <td>Fullscreen Dark Focus &amp; 0ms Launch</td>
+                                <td style="text-align:center; color:#94a3b8;">—</td>
+                                <td style="text-align:center; color:#1d4ed8; font-weight:800;">✓ Unlocked</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <button type="button" class="mw-install-cta-main" onclick="handleMobileWebUniversalInstall()">
+                        <span>📲</span> <span>Install Free MCQsPrep App Now</span>
+                    </button>
+                    <div style="text-align:center; font-size:11px; color:#64748b; margin-top:8px; font-weight:600;">
+                        Works on Android • iPhone / iPad • Chrome • Safari • Samsung • Edge
+                    </div>
+                </section>
+
+                <!-- 4. CUSTOM MOCK TEST BUILDER (WEBSITE LIGHT CARD) -->
+                <div id="mwCustomMockMount"></div>
+
+                <!-- 5. ESSENTIAL PRACTICE & QUICK LINKS -->
+                <section class="mw-section-card">
+                    <div class="mw-sec-head">
+                        <div>
+                            <h2 class="mw-sec-title">⚡ Essential Practice &amp; Quick Links</h2>
+                            <div class="mw-sec-sub">Direct shortcuts to NCERT resources &amp; daily tests</div>
+                        </div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:8px;">
+                        ${eLinksHtml}
+                        ${qLinksHtml}
+                    </div>
+                </section>
+
+                <!-- 6. GENUINE WEBSITE FOOTER -->
+                <footer class="mw-site-footer">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div style="font-size:16px; font-weight:900; color:#0f172a;">🩺 MCQsPrep<span style="color:#2563eb;">.</span></div>
+                        <span style="font-size:11px; background:#eff6ff; color:#1d4ed8; padding:3px 8px; border-radius:999px; font-weight:800;">Web Edition</span>
+                    </div>
+                    <p style="margin:6px 0 0 0; font-size:12px; color:#64748b; line-height:1.5;">
+                        Free Indian exam preparation website for NEET-UG, JEE Main, Class 9–12 Boards &amp; General Knowledge.
+                    </p>
+                    <div class="mw-footer-links">
+                        <span class="mw-footer-link" onclick="goHome()">Home</span>
+                        <span class="mw-footer-link" onclick="jumpToSection(['Daily Quiz Challenge'])">Daily Quiz</span>
+                        <span class="mw-footer-link" onclick="forceCwStep1()">Custom Mock Test</span>
+                        <span class="mw-footer-link" onclick="showLeaderboardOptions()">Leaderboards</span>
+                        <span class="mw-footer-link" onclick="window.location.hash='#/progress'">Track Progress</span>
+                        <span class="mw-footer-link" onclick="window.location.hash='#/bookmarks'">Saved Bookmarks</span>
+                        <span class="mw-footer-link" onclick="openFeedbackModal()">Rate Platform</span>
+                        <span class="mw-footer-link" style="color:#2563eb;" onclick="handleMobileWebUniversalInstall()">📲 Install Free App</span>
+                    </div>
+                    <div style="text-align:center; font-size:11px; color:#94a3b8;">
+                        © ${new Date().getFullYear()} MCQsPrep • All Rights Reserved
+                    </div>
+                </footer>
+            </div>
+        `;
+
+        renderMobileWebCustomMockCard();
+    }
+
+    function syncMobileWebsiteModeState() {
+        const active = isMobileWebsiteMode();
+        document.body.classList.toggle('mcqs-mobile-web-mode', active);
+
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+            if (active) {
+                if (!themeMeta.dataset.origColor) themeMeta.dataset.origColor = themeMeta.getAttribute('content') || '#000000';
+                themeMeta.setAttribute('content', '#ffffff');
+            } else if (themeMeta.dataset.origColor) {
+                themeMeta.setAttribute('content', themeMeta.dataset.origColor);
+            }
+        }
+
+        syncMobileWebsiteSubnavBar();
+        return active;
+    }
+
+    // Wrap _renderView cleanly: ONLY intercepts Mobile Website Homepage; everything else stays untouched
+    if (typeof _renderView === 'function' && !window._origRenderViewBeforeMobileWebV1) {
+        window._origRenderViewBeforeMobileWebV1 = _renderView;
+        _renderView = function() {
+            injectMobileWebsiteWhiteThemeCSS();
+            const inMobWeb = syncMobileWebsiteModeState();
+
+            const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
+            const isRootHome = (!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0);
+
+            if (inMobWeb && isRootHome) {
+                const bc = document.getElementById('breadcrumb-text');
+                if (bc) bc.innerText = 'Home';
+                document.body.classList.add('mcqs-on-root-home');
+                document.body.classList.remove('mcqs-on-inner-path', 'mcqs-quiz-screen-active', 'mcqs-study-app-active');
+                renderMobileWebsiteHome();
+                if (typeof window.__mcqsEnforceNavBars === 'function') window.__mcqsEnforceNavBars();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+
+            window._origRenderViewBeforeMobileWebV1();
+            syncMobileWebsiteModeState();
+        };
+    }
+
+    let lastMobWebState = isMobileWebsiteMode();
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            const nowMobWeb = syncMobileWebsiteModeState();
+            if (nowMobWeb !== lastMobWeb) {
+                lastMobWeb = nowMobWeb;
+                if (typeof _renderView === 'function') _renderView();
+            }
+        }, 180);
+    }, { passive: true });
+
+    window.addEventListener('hashchange', () => {
+        syncMobileWebsiteModeState();
+    });
+
+    // Apply immediately on script load
+    injectMobileWebsiteWhiteThemeCSS();
+    syncMobileWebsiteModeState();
+    if (isMobileWebsiteMode()) {
+        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
+        if ((!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0)) {
+            setTimeout(() => { if (typeof _renderView === 'function') _renderView(); }, 50);
+        }
+    }
+})();
