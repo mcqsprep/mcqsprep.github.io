@@ -11871,7 +11871,7 @@ renderSaAppCustomMockCard();
                     color: #1d4ed8;
                 }
 
-                /* =====================================================================
+     /* =====================================================================
                    5. UNIVERSAL WHITE THEME FOR ALL INNER PAGES (FOLDERS, QUIZ, ANALYTICS,
                       LEADERBOARDS, CUSTOM MOCK, BOOKMARKS, PDFS, MODALS)
                    ===================================================================== */
@@ -11908,6 +11908,7 @@ renderSaAppCustomMockCard();
                     filter: none !important;
                 }
 
+                /* Convert all dark nested boxes & progress tracks into clean light surfaces */
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090d17"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background: #090d17"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090e1a"],
@@ -11915,20 +11916,46 @@ renderSaAppCustomMockCard();
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090d16"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0b0f1a"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#080b12"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#080d17"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0d1527"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0d1322"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background:#1c1c24"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="background: #1c1c24"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#161d2f"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#13131a"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="rgba(13,21,39"],
+                body.mcqs-mobile-web-mode #dynamic-content .cw-multi-grid,
                 body.mcqs-mobile-web-mode #dynamic-content .ad-kpi-mini-pill {
                     background: #f8fafc !important;
+                    background-image: none !important;
                     border-color: #e2e8f0 !important;
                     color: #0f172a !important;
                 }
+                /* Light-mode progress bar tracks & SVG rings */
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#161e31"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#141b2d"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#141c2e"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#162038"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #1c1c24; height: 6px"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#1c1c24; height:10px"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#333; height:8px"] {
+                    background: #e2e8f0 !important;
+                    border-color: #cbd5e1 !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content svg circle[stroke="#161f33"] {
+                    stroke: #e2e8f0 !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content svg line[stroke="rgba(255,255,255,0.07)"] {
+                    stroke: rgba(15, 23, 42, 0.12) !important;
+                }
+
+                /* High-contrast readable typography on white surfaces */
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:#fff"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color: #fff"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:#ffffff"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color: #ffffff"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:white"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color: white"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:#f8fafc"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:#f1f5f9"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:#e2e8f0"],
@@ -11937,6 +11964,8 @@ renderSaAppCustomMockCard();
                     color: #0f172a !important;
                 }
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:#94a3b8"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#aaa"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color: #aaa"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:var(--text-muted)"],
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color: var(--text-muted)"] {
                     color: #475569 !important;
@@ -11951,7 +11980,21 @@ renderSaAppCustomMockCard();
                 body.mcqs-mobile-web-mode #dynamic-content [style*="color:#10b981"] {
                     color: #047857 !important;
                 }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#c084fc"] {
+                    color: #7e22ce !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#d1fae5"] {
+                    color: #065f46 !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#fecaca"] {
+                    color: #991b1b !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content [style*="border-top:1px solid rgba(255,255,255"],
+                body.mcqs-mobile-web-mode #dynamic-content [style*="border-bottom:1px solid rgba(255,255,255"] {
+                    border-color: #e2e8f0 !important;
+                }
 
+                /* Breadcrumbs, Chips & Subtopic Search */
                 body.mcqs-mobile-web-mode .mcqs-crumb-pill {
                     background: #f1f5f9 !important;
                     border: 1px solid #cbd5e1 !important;
@@ -11980,7 +12023,11 @@ renderSaAppCustomMockCard();
                     border: 1px solid #cbd5e1 !important;
                     box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14) !important;
                 }
+                body.mcqs-mobile-web-mode .subtopic-sug-item {
+                    border-bottom: 1px solid #f1f5f9 !important;
+                }
 
+                /* Form Inputs, Checkboxes & Pills */
                 body.mcqs-mobile-web-mode .input-field,
                 body.mcqs-mobile-web-mode select.input-field,
                 body.mcqs-mobile-web-mode input[type="text"],
@@ -11993,9 +12040,10 @@ renderSaAppCustomMockCard();
                     border: 1.5px solid #cbd5e1 !important;
                 }
                 body.mcqs-mobile-web-mode .cw-check-card {
-                    background: #f8fafc !important;
+                    background: #ffffff !important;
                     border: 1.5px solid #e2e8f0 !important;
                     color: #0f172a !important;
+                    box-shadow: none !important;
                 }
                 body.mcqs-mobile-web-mode .cw-check-card.selected {
                     background: #eff6ff !important;
@@ -12036,7 +12084,9 @@ renderSaAppCustomMockCard();
                     border-bottom: 1px solid #f1f5f9 !important;
                 }
 
-                /* Active Quiz Screen (White Paper Style) */
+                /* =====================================================================
+                   ACTIVE QUIZ SCREEN (CRISP HIGH-CONTRAST WHITE PAPER & QUESTION PALETTE)
+                   ===================================================================== */
                 body.mcqs-mobile-web-mode .quiz-header {
                     background: #f8fafc !important;
                     border: 1px solid #e2e8f0 !important;
@@ -12051,15 +12101,48 @@ renderSaAppCustomMockCard();
                     color: #b45309 !important;
                     border: 1px solid #fde68a !important;
                 }
+
+                /* QUESTION PALETTE FIX (Crystal-clear numbers for Unanswered, Current & Answered) */
                 body.mcqs-mobile-web-mode .mcqs-palette-shell {
                     background: #f8fafc !important;
                     border: 1px solid #e2e8f0 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-palette-label {
+                    color: #475569 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-palette-pill {
+                    background: #dcfce7 !important;
+                    color: #047857 !important;
+                    border-color: #86efac !important;
                 }
                 body.mcqs-mobile-web-mode .mcqs-palette-toggle-btn {
                     background: #eff6ff !important;
                     color: #1d4ed8 !important;
                     border: 1px solid #bfdbfe !important;
                 }
+                /* Unanswered Question Number Buttons */
+                body.mcqs-mobile-web-mode .question-palette button {
+                    background: #ffffff !important;
+                    color: #1e293b !important;
+                    border: 1.5px solid #cbd5e1 !important;
+                    font-weight: 800 !important;
+                    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+                }
+                /* Answered Question Number Buttons */
+                body.mcqs-mobile-web-mode .question-palette button[style*="rgba(16, 185, 129"] {
+                    background: #dcfce7 !important;
+                    color: #047857 !important;
+                    border: 1.5px solid #10b981 !important;
+                }
+                /* Active / Current Question Number Button */
+                body.mcqs-mobile-web-mode .question-palette button[style*="var(--primary-yellow)"] {
+                    background: #2563eb !important;
+                    color: #ffffff !important;
+                    border: 1.5px solid #1d4ed8 !important;
+                    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.32) !important;
+                }
+
+                /* Question Stem, Diagrams & Options */
                 body.mcqs-mobile-web-mode .quiz-question-text,
                 body.mcqs-mobile-web-mode #qText {
                     background: #ffffff !important;
@@ -12069,6 +12152,24 @@ renderSaAppCustomMockCard();
                     box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
                     padding: 16px !important;
                     border-radius: 12px !important;
+                }
+                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-light,
+                body.mcqs-mobile-web-mode .mcq-question-text-img-wrap,
+                body.mcqs-mobile-web-mode .mcq-explanation-img-wrap {
+                    background: #ffffff !important;
+                    border: 1.5px solid #cbd5e1 !important;
+                    color: #334155 !important;
+                    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+                }
+                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-dark {
+                    background: #0f172a !important;
+                    border: 1.5px solid #334155 !important;
+                    color: #f8fafc !important;
+                    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14) !important;
+                }
+                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-dark .mcq-diagram-caption,
+                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-dark .mcq-diagram-caption * {
+                    color: #f8fafc !important;
                 }
                 body.mcqs-mobile-web-mode .quiz-option,
                 body.mcqs-mobile-web-mode .option-btn {
@@ -12120,6 +12221,7 @@ renderSaAppCustomMockCard();
                     border-color: #e2e8f0 !important;
                 }
 
+                /* Quiz Footer Command Deck (Active + Disabled States) */
                 body.mcqs-mobile-web-mode .mcqs-quiz-command-deck {
                     border-top: 1px solid #e2e8f0 !important;
                 }
@@ -12127,6 +12229,11 @@ renderSaAppCustomMockCard();
                     background: #eff6ff !important;
                     border-color: #bfdbfe !important;
                     color: #1d4ed8 !important;
+                }
+                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-save.bookmarked {
+                    background: #dbeafe !important;
+                    border-color: #2563eb !important;
+                    color: #1e3a8a !important;
                 }
                 body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-doubt {
                     background: #fffbeb !important;
@@ -12144,16 +12251,25 @@ renderSaAppCustomMockCard();
                     color: #0f172a !important;
                     box-shadow: none !important;
                 }
+                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-prev:disabled {
+                    background: #f8fafc !important;
+                    border: 1.5px solid #e2e8f0 !important;
+                    color: #94a3b8 !important;
+                    opacity: 0.8 !important;
+                }
                 body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-next {
                     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
                     color: #ffffff !important;
                     box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
                 }
-                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-submit {
+                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-submit,
+                body.mcqs-mobile-web-mode .btn-anytime-submit {
                     background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
                     color: #ffffff !important;
+                    border: none !important;
                 }
 
+                /* Solutions Review, Bookmarks & Results Polish */
                 body.mcqs-mobile-web-mode .review-tabs {
                     background: #f1f5f9 !important;
                     border-color: #e2e8f0 !important;
@@ -12166,26 +12282,70 @@ renderSaAppCustomMockCard();
                     border-color: #2563eb !important;
                     color: #1d4ed8 !important;
                 }
+                body.mcqs-mobile-web-mode .review-item [style*="rgba(255,255,255,0.03)"] {
+                    background: #f8fafc !important;
+                    border: 1px solid #e2e8f0 !important;
+                    color: #334155 !important;
+                }
+                body.mcqs-mobile-web-mode .review-item [style*="rgba(76, 175, 80, 0.15)"],
+                body.mcqs-mobile-web-mode .review-item [style*="rgba(16, 185, 129, 0.14)"] {
+                    background: #f0fdf4 !important;
+                    border: 1.5px solid #10b981 !important;
+                    color: #065f46 !important;
+                }
+                body.mcqs-mobile-web-mode .review-item [style*="rgba(244, 67, 54, 0.15)"] {
+                    background: #fef2f2 !important;
+                    border: 1.5px solid #ef4444 !important;
+                    color: #991b1b !important;
+                }
+                body.mcqs-mobile-web-mode .review-item [style*="rgba(255,255,255,0.07)"] {
+                    background: #e2e8f0 !important;
+                    color: #1e293b !important;
+                }
+                body.mcqs-mobile-web-mode .review-item button[onclick*="toggleViewAnswer"] {
+                    background: #eff6ff !important;
+                    color: #1d4ed8 !important;
+                    border: 1px solid #bfdbfe !important;
+                }
+
+                /* Protect crisp WHITE text on all solid dark/colored badges & buttons */
+                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:var(--correct-green)"],
+                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:var(--wrong-red)"],
+                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:#555"],
+                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:#ef4444"],
+                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:var(--wrong-red)"],
+                body.mcqs-mobile-web-mode #dynamic-content button[style*="background: var(--correct-green)"],
+                body.mcqs-mobile-web-mode #dynamic-content .mw-btn-primary,
+                body.mcqs-mobile-web-mode #dynamic-content .mw-install-cta-main,
+                body.mcqs-mobile-web-mode #dynamic-content .mw-portal-tab.active,
+                body.mcqs-mobile-web-mode #dynamic-content .mw-portal-tab.active .mw-portal-tab-name,
+                body.mcqs-mobile-web-mode #dynamic-content #btnStartNewSmartPractice,
+                body.mcqs-mobile-web-mode #dynamic-content #btnStartNewSmartPractice * {
+                    color: #ffffff !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:#555"] {
+                    background: #64748b !important;
+                }
+                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:rgba(255, 255, 255, 0.05)"] {
+                    background: #f1f5f9 !important;
+                    border: 1px solid #cbd5e1 !important;
+                    color: #475569 !important;
+                }
                 body.mcqs-mobile-web-mode .btn-exam {
                     background: #f1f5f9 !important;
                     color: #0f172a !important;
                     border: 1px solid #cbd5e1 !important;
                 }
                 body.mcqs-mobile-web-mode #dynamic-content .mcqs-btn-gold,
-                body.mcqs-mobile-web-mode #dynamic-content .btn-yellow-glow {
+                body.mcqs-mobile-web-mode #dynamic-content .btn-yellow-glow,
+                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:var(--primary-yellow)"],
+                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:#fdb813"] {
                     background: linear-gradient(135deg, #f59e0b 0%, #eab308 100%) !important;
                     color: #0f172a !important;
                     border: none !important;
                 }
-                body.mcqs-mobile-web-mode #dynamic-content .mw-btn-primary,
-                body.mcqs-mobile-web-mode #dynamic-content .mw-install-cta-main,
-                body.mcqs-mobile-web-mode #dynamic-content .mw-portal-tab.active,
-                body.mcqs-mobile-web-mode #dynamic-content .mw-portal-tab.active .mw-portal-tab-name,
-                body.mcqs-mobile-web-mode #dynamic-content #btnStartNewSmartPractice {
-                    color: #ffffff !important;
-                }
 
-                /* White Modals */
+                /* White Modals & Confirmations */
                 body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal),
                 body.mcqs-mobile-web-mode .mcqs-exit-confirm-card {
                     background: #ffffff !important;
@@ -12209,6 +12369,13 @@ renderSaAppCustomMockCard();
                     border-color: #e2e8f0 !important;
                     color: #0f172a !important;
                 }
+                body.mcqs-mobile-web-mode .modal-content .star-btn:not(.active) {
+                    color: #cbd5e1 !important;
+                }
+                body.mcqs-mobile-web-mode .modal-content button[style*="background:var(--wrong-red)"],
+                body.mcqs-mobile-web-mode .mcqs-exit-btn-confirm {
+                    color: #ffffff !important;
+                }
                 body.mcqs-mobile-web-mode .close-modal {
                     background: #f1f5f9 !important;
                     border: 1px solid #cbd5e1 !important;
@@ -12227,7 +12394,7 @@ renderSaAppCustomMockCard();
             }
         `;
         document.head.appendChild(st);
-    }
+    }           
 
     // ==========================================
     // SAFE FUTURE-PROOF PATH NAVIGATION HELPER (IMMUNE TO SPECIAL CHARACTERS)
