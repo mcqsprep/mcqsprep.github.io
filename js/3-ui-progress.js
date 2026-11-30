@@ -13160,8 +13160,8 @@ renderSaAppCustomMockCard();
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(() => {
             const nowMobWeb = syncMobileWebsiteModeState();
-            if (nowMobWeb !== lastMobWeb) {
-                lastMobWeb = nowMobWeb;
+            if (nowMobWeb !== lastMobWebState) {
+                lastMobWebState = nowMobWeb;
                 if (typeof _renderView === 'function') _renderView();
             }
         }, 180);
