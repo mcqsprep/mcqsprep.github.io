@@ -1692,44 +1692,71 @@ async function fetchLiveLeaderboard(category) {
     mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding:40px;"><h2 class="section-title" style="justify-content:center;">🏆 Verifying Eligibility & Loading ${cleanCategory} Ranks...</h2></div>`;
 
     try {
-        const snap = await db.collection("leaderboards").limit(500).get();
-        let statsByUser = {};
+        const CACHE_KEY = `mcqs_lb_cache_v2_${category}`;
+        const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+        let allProfiles = null;
+        let myProfile = null;
 
-        snap.forEach(doc => {
-            let d = doc.data();
-            let matchesCategory = (d.examCategory === category) ||
-                (d.quizPath && (d.quizPath.startsWith(category) || d.quizPath.startsWith("Daily Quiz Challenge > " + category)));
-            if (!matchesCategory) return;
+        // 1. Check 5-minute session cache first (0 Firestore reads on repeat tab visits)
+        try {
+            const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
+            if (cached && cached.savedAt && (Date.now() - cached.savedAt) < CACHE_TTL && Array.isArray(cached.profiles)) {
+                allProfiles = cached.profiles;
+                myProfile = cached.myProfile || allProfiles.find(u => u.userId === currentUser.uid) || null;
+            }
+        } catch (e) {}
 
-            let uid = d.userId;
-            if (!uid) return;
+        // 2. Query pre-aggregated leaderboard_profiles (1 read for self + max 50 reads for top performers)
+        if (!allProfiles) {
+            const myDocId = `${encodeURIComponent(category)}__${currentUser.uid}`;
+            try {
+                const myDocSnap = await db.collection('leaderboard_profiles').doc(myDocId).get();
+                if (myDocSnap.exists && myDocSnap.data()) {
+                    myProfile = myDocSnap.data();
+                }
+            } catch (e) {}
 
-            let attemptedInQuiz = d.attemptedQuestions !== undefined
-                ? Number(d.attemptedQuestions)
-                : ((Number(d.correctCount) || 0) + (Number(d.wrongCount) || 0));
+            let snap;
+            try {
+                snap = await db.collection('leaderboard_profiles')
+                    .where('examCategory', '==', category)
+                    .orderBy('totalScore', 'desc')
+                    .limit(50)
+                    .get();
+            } catch (idxErr) {
+                // Graceful fallback while composite index is building in Firebase Console
+                console.warn('Leaderboard index building, using fallback query:', idxErr.message);
+                snap = await db.collection('leaderboard_profiles')
+                    .where('examCategory', '==', category)
+                    .limit(120)
+                    .get();
+            }
 
-            if (!statsByUser[uid]) {
-                statsByUser[uid] = {
-                    userId: uid,
-                    userName: d.userName || "Student",
-                    totalScore: 0,
-                    bestScore: d.score || 0,
-                    totalAttempted: 0,
-                    totalCorrect: 0,
-                    quizzesPlayed: 0
+            allProfiles = [];
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (!d.userId) return;
+                const totalAttempted = Number(d.totalAttempted) || 0;
+                const totalCorrect = Number(d.totalCorrect) || 0;
+                const profileObj = {
+                    userId: d.userId,
+                    userName: d.userName || 'Student',
+                    totalScore: Number(d.totalScore) || 0,
+                    totalAttempted,
+                    totalCorrect,
+                    quizzesPlayed: Number(d.totalQuizzes) || 1,
+                    overallAccuracy: totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0
                 };
-            }
-            statsByUser[uid].totalScore += (Number(d.score) || 0);
-            statsByUser[uid].totalAttempted += attemptedInQuiz;
-            statsByUser[uid].totalCorrect += (Number(d.correctCount) || 0);
-            statsByUser[uid].quizzesPlayed += 1;
-            if ((Number(d.score) || 0) > statsByUser[uid].bestScore) {
-                statsByUser[uid].bestScore = Number(d.score) || 0;
-            }
-        });
+                allProfiles.push(profileObj);
+                if (d.userId === currentUser.uid) myProfile = profileObj;
+            });
 
-        let myStats = statsByUser[currentUser.uid] || { totalAttempted: 0, totalScore: 0 };
-        let myAttempted = myStats.totalAttempted || 0;
+            try {
+                sessionStorage.setItem(CACHE_KEY, JSON.stringify({ profiles: allProfiles, myProfile, savedAt: Date.now() }));
+            } catch (e) {}
+        }
+
+        const myAttempted = Number(myProfile?.totalAttempted) || 0;
 
         if (myAttempted < 100) {
             let remaining = Math.max(0, 100 - myAttempted);
@@ -1760,15 +1787,12 @@ async function fetchLiveLeaderboard(category) {
             return;
         }
 
-        let qualifiedRankings = Object.values(statsByUser)
+        let qualifiedRankings = allProfiles
             .filter(u => u.totalAttempted >= 100)
-            .map(u => ({
-                ...u,
-                overallAccuracy: u.totalAttempted > 0 ? Math.round((u.totalCorrect / u.totalAttempted) * 100) : 0
-            }))
-            .sort((a, b) => b.totalScore - a.totalScore || b.overallAccuracy - a.overallAccuracy);
+            .sort((a, b) => (b.totalScore - a.totalScore) || (b.overallAccuracy - a.overallAccuracy));
 
         let myRankIndex = qualifiedRankings.findIndex(u => u.userId === currentUser.uid);
+        let myRankLabel = myRankIndex >= 0 ? `#${myRankIndex + 1}` : 'Top 50+';
         let topRankings = qualifiedRankings.slice(0, 20);
 
         let rowsHtml = topRankings.map((r, idx) => {
@@ -1788,7 +1812,7 @@ async function fetchLiveLeaderboard(category) {
                 </div>
                 <div style="text-align:right;">
                     <div style="font-size:18px; font-weight:800; color:var(--correct-green);">${r.totalScore} pts</div>
-                    <div style="font-size:11px; color:var(--text-muted);">Best: ${r.bestScore}</div>
+                    <div style="font-size:11px; color:var(--text-muted);">${r.overallAccuracy}% Acc</div>
                 </div>
             </div>`;
         }).join('');
@@ -1797,13 +1821,13 @@ async function fetchLiveLeaderboard(category) {
         <div class="card page-transition">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:15px;">
                 <h2 class="section-title" style="margin:0;">🏆 ${cleanCategory} Top Performers</h2>
-                <span class="badge-path">Your Rank: #${myRankIndex + 1} (${myAttempted} MCQs Attempted)</span>
+                <span class="badge-path">Your Rank: ${myRankLabel} (${myAttempted} MCQs Attempted)</span>
             </div>
             <p style="color:var(--text-muted); font-size:13px; margin-bottom:20px;">Ranked by cumulative score among students with 100+ attempted MCQs in ${cleanCategory}.</p>
             <div>${rowsHtml}</div>
         </div>`;
     } catch (e) {
-        mc.innerHTML = `<div class="card"><h2 class="section-title">Error</h2><p style="color:var(--wrong-red);">${e.message}</p></div>`;
+        mc.innerHTML = `<div class="card"><h2 class="section-title">Error</h2><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(e.message) : e.message}</p></div>`;
     }
 }
 // ==========================================
@@ -2530,52 +2554,56 @@ function syncUserRatingUI(rating, feedbackText = "") {
     }
 }
 
-async function loadGlobalRating() {
+async function loadGlobalRating(forceRefresh = false) {
     const localR = Number(localStorage.getItem('mcqs_user_rating') || 0);
     const localFb = localStorage.getItem('mcqs_user_feedback') || '';
     if (localR >= 1 && localR <= 5) {
         syncUserRatingUI(localR, localFb);
     }
 
+    const CACHE_KEY = 'mcqs_global_rating_cache_v2';
+    const CACHE_TTL = 15 * 60 * 1000; // 15 minutes
+
+    const applyRating = (avgStr) => {
+        const el = document.getElementById('global-rating-display');
+        if (el && avgStr) el.innerText = avgStr;
+    };
+
+    if (!forceRefresh) {
+        try {
+            const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+            if (cached && cached.savedAt && (Date.now() - cached.savedAt) < CACHE_TTL && cached.avgStr) {
+                applyRating(cached.avgStr);
+                return;
+            }
+        } catch (e) {}
+    }
+
     try {
-        let ratingsMap = new Map();
-
-        try {
-            const pfSnap = await db.collection("platform_feedback").limit(200).get();
+        // Phase 2: 1 single read from settings/global_stats instead of 400 reads
+        let avgStr = '';
+        const statsDoc = await db.collection("settings").doc("global_stats").get();
+        if (statsDoc.exists && statsDoc.data()) {
+            const d = statsDoc.data();
+            const count = Number(d.ratingCount) || 0;
+            const sum = Number(d.ratingSum) || 0;
+            if (count > 0) avgStr = (sum / count).toFixed(1);
+        } else {
+            // Safe bounded fallback only until Admin runs Phase 2 Sync once
+            const pfSnap = await db.collection("platform_feedback").limit(50).get();
+            let sum = 0, count = 0;
             pfSnap.forEach(doc => {
-                let d = doc.data();
-                let uid = d.studentId || d.userId || doc.id;
-                let r = Number(d.rating);
-                if (r >= 1 && r <= 5) {
-                    ratingsMap.set(uid, r);
-                    if (currentUser && uid === currentUser.uid) {
-                        syncUserRatingUI(r, d.feedback || d.text || '');
-                    }
-                }
+                const r = Number(doc.data().rating);
+                if (r >= 1 && r <= 5) { sum += r; count++; }
             });
-        } catch (e) {}
+            if (count > 0) avgStr = (sum / count).toFixed(1);
+        }
 
-        try {
-            const usersSnap = await db.collection("users").limit(200).get();
-            usersSnap.forEach(doc => {
-                let d = doc.data();
-                let r = Number(d.rating);
-                if (r >= 1 && r <= 5) {
-                    ratingsMap.set(doc.id, r);
-                    if (currentUser && doc.id === currentUser.uid) {
-                        syncUserRatingUI(r, d.feedback || '');
-                    }
-                }
-            });
-        } catch (e) {}
-
-        let sum = 0;
-        ratingsMap.forEach(val => { sum += val; });
-        let count = ratingsMap.size;
-
-        if (count > 0) {
-            const el = document.getElementById('global-rating-display');
-            if (el) el.innerText = (sum / count).toFixed(1);
+        if (avgStr) {
+            applyRating(avgStr);
+            try {
+                localStorage.setItem(CACHE_KEY, JSON.stringify({ avgStr, savedAt: Date.now() }));
+            } catch (e) {}
         }
     } catch (e) {}
 }
@@ -2620,6 +2648,7 @@ async function submitPlatformFeedback() {
     try {
         let activeUser = currentUser || window.currentUser;
         let uid = activeUser ? activeUser.uid : ('guest_' + Date.now());
+        const prevRating = Number(savedUserRating || localStorage.getItem('mcqs_user_rating') || 0);
 
         await db.collection("platform_feedback").doc(uid).set({
             rating: currentRating,
@@ -2639,8 +2668,21 @@ async function submitPlatformFeedback() {
             }, { merge: true });
         }
 
+        // Phase 2: Atomically increment settings/global_stats (handles new votes & edited ratings)
+        try {
+            const hasPrev = prevRating >= 1 && prevRating <= 5;
+            const ratingDelta = hasPrev ? (currentRating - prevRating) : currentRating;
+            const countDelta = hasPrev ? 0 : 1;
+            await db.collection("settings").doc("global_stats").update({
+                ratingSum: firebase.firestore.FieldValue.increment(ratingDelta),
+                ratingCount: firebase.firestore.FieldValue.increment(countDelta),
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            localStorage.removeItem('mcqs_global_rating_cache_v2');
+        } catch (statsErr) {}
+
         syncUserRatingUI(currentRating, text);
-        await loadGlobalRating();
+        await loadGlobalRating(true);
 
         showNotification("✅ Thank you! Your rating & feedback have been saved.");
         closeFeedbackModal();
@@ -2801,87 +2843,110 @@ function delayCloseSearch() {
         }
     }, 250);
 }
-async function handleLiveSearch() {
-    const rawQuery = document.getElementById('searchInput').value.trim();
-    const suggestions = document.getElementById('searchSuggestions');
-    if(!suggestions) return;
+let _liveSearchDebounceTimer = null;
+const _liveSearchMemoCache = new Map();
 
-    if(rawQuery.length < 2) {
+function handleLiveSearch() {
+    const inputEl = document.getElementById('searchInput');
+    const suggestions = document.getElementById('searchSuggestions');
+    if (!inputEl || !suggestions) return;
+
+    const rawQuery = inputEl.value.trim();
+    if (rawQuery.length < 2) {
+        clearTimeout(_liveSearchDebounceTimer);
         suggestions.style.display = 'none';
         return;
     }
 
-    const qLower = rawQuery.toLowerCase();
-    let html = '';
+    clearTimeout(_liveSearchDebounceTimer);
+    _liveSearchDebounceTimer = setTimeout(async () => {
+        const qLower = rawQuery.toLowerCase();
 
-    let topicMatchesMap = new Map();
-    let deletedSet = new Set((topicOverrides && topicOverrides.deletedPaths) || []);
+        // 1. Return instant cached dropdown if searched earlier this session (0 reads)
+        if (_liveSearchMemoCache.has(qLower)) {
+            suggestions.innerHTML = _liveSearchMemoCache.get(qLower);
+            suggestions.style.display = 'block';
+            return;
+        }
 
-   function scanTopics(obj, pathArr = []) {
-        for (let k in obj) {
-            if (k === "Daily Quiz Challenge") continue;
-            let nextPath = [...pathArr, k];
-            let fullStr = nextPath.join(' > ');
-            if (deletedSet.has(fullStr)) continue;
-            let dispName = getTopicDisplayName(nextPath, k).toLowerCase();
-            if (k.toLowerCase().includes(qLower) || dispName.includes(qLower)) {
-                topicMatchesMap.set(fullStr, nextPath);
-            }
-            if (obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) {
-                scanTopics(obj[k], nextPath);
+        let html = '';
+        let topicMatchesMap = new Map();
+        let deletedSet = new Set((topicOverrides && topicOverrides.deletedPaths) || []);
+
+        function scanTopics(obj, pathArr = []) {
+            for (let k in obj) {
+                if (k === "Daily Quiz Challenge") continue;
+                let nextPath = [...pathArr, k];
+                let fullStr = nextPath.join(' > ');
+                if (deletedSet.has(fullStr)) continue;
+                let dispName = getTopicDisplayName(nextPath, k).toLowerCase();
+                if (k.toLowerCase().includes(qLower) || dispName.includes(qLower)) {
+                    topicMatchesMap.set(fullStr, nextPath);
+                }
+                if (obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) {
+                    scanTopics(obj[k], nextPath);
+                }
             }
         }
-    }
-    scanTopics(appData);
+        scanTopics(appData);
 
-    Object.keys(customTopicTypes).forEach(fullStr => {
-        if (deletedSet.has(fullStr) || fullStr.startsWith("Daily Quiz Challenge")) return;
-        let parts = fullStr.split(' > ').filter(Boolean);
-        let leafRaw = parts[parts.length - 1] || '';
-        let leafDisp = getTopicDisplayName(parts, leafRaw).toLowerCase();
-        if ((leafRaw.toLowerCase().includes(qLower) || leafDisp.includes(qLower)) && !topicMatchesMap.has(fullStr)) {
-            topicMatchesMap.set(fullStr, parts);
-        }
-    });
+        Object.keys(customTopicTypes).forEach(fullStr => {
+            if (deletedSet.has(fullStr) || fullStr.startsWith("Daily Quiz Challenge")) return;
+            let parts = fullStr.split(' > ').filter(Boolean);
+            let leafRaw = parts[parts.length - 1] || '';
+            let leafDisp = getTopicDisplayName(parts, leafRaw).toLowerCase();
+            if ((leafRaw.toLowerCase().includes(qLower) || leafDisp.includes(qLower)) && !topicMatchesMap.has(fullStr)) {
+                topicMatchesMap.set(fullStr, parts);
+            }
+        });
 
-    Array.from(topicMatchesMap.values()).slice(0, 6).forEach((pathArr) => {
-        let fullStr = pathArr.join(' > ');
-        let leaf = getTopicDisplayName(pathArr);
-        let customIcon = getTopicDisplayIcon(pathArr);
-        let smartIcon = (customIcon && customIcon !== 'NONE') ? customIcon : getAutomaticIconForName(leaf, null, fullStr);
-        let encodedPath = pathArr.map(encodeURIComponent).join('/');
-        html += `<div class="search-result-item" onmousedown="window.location.hash='#/path/${encodedPath}'; closeSearch();">
-            <div style="font-size:13px; color:var(--primary-yellow); font-weight:700; margin-bottom:2px;">${smartIcon} ${leaf}</div>
-            <div style="font-size:11px; color:var(--text-muted);">${getTopicDisplayTrail(pathArr, ' > ')}</div>
-        </div>`;
-    }); 
-    try {
-        const snap = await db.collection("content")
-            .where("question", ">=", rawQuery)
-            .where("question", "<=", rawQuery + "\uf8ff")
-            .limit(8)
-            .get();
-
-        snap.forEach(doc => {
-            const data = doc.data();
-            if (!data.path || !data.question) return;
-            const cleanPath = formatCleanTopicTitle(data.path.split(' > ').pop());
-            const encodedPath = data.path.split(' > ').map(encodeURIComponent).join('/');
+        Array.from(topicMatchesMap.values()).slice(0, 6).forEach((pathArr) => {
+            let fullStr = pathArr.join(' > ');
+            let leaf = getTopicDisplayName(pathArr);
+            let customIcon = getTopicDisplayIcon(pathArr);
+            let smartIcon = (customIcon && customIcon !== 'NONE') ? customIcon : getAutomaticIconForName(leaf, null, fullStr);
+            let encodedPath = pathArr.map(encodeURIComponent).join('/');
+            let safeLeaf = window.escapeHtml ? window.escapeHtml(leaf) : leaf;
+            let safeTrail = window.escapeHtml ? window.escapeHtml(getTopicDisplayTrail(pathArr, ' > ')) : getTopicDisplayTrail(pathArr, ' > ');
             html += `<div class="search-result-item" onmousedown="window.location.hash='#/path/${encodedPath}'; closeSearch();">
-                <div style="font-size:13px; color:#fff; margin-bottom:4px;">📝 ${data.question.substring(0, 65)}${data.question.length > 65 ? '...' : ''}</div>
-                <div style="font-size:11px; color:var(--text-muted);">${cleanPath}</div>
+                <div style="font-size:13px; color:var(--primary-yellow); font-weight:700; margin-bottom:2px;">${smartIcon} ${safeLeaf}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${safeTrail}</div>
             </div>`;
         });
-    } catch(e) {
-        console.error("Search error:", e);
-    }
 
-    if (!html) {
-        html = `<div style="padding:14px 18px; color:var(--text-muted); font-size:13px;">No matching chapters or questions found.</div>`;
-    }
+        // 2. Search IndexedDB / search_packs question index (0 reads after first load, never queries per keystroke)
+        if (rawQuery.length >= 3 && typeof window.ensureAIQuestionsCacheLoaded === 'function') {
+            try {
+                const qPool = await window.ensureAIQuestionsCacheLoaded();
+                if (Array.isArray(qPool) && qPool.length > 0) {
+                    const tokens = qLower.split(/\s+/).filter(Boolean);
+                    const qMatches = qPool.filter(item =>
+                        item.path && item.cleanQuestion && tokens.every(t => (item.searchBlob || '').includes(t))
+                    ).slice(0, 6);
 
-    suggestions.innerHTML = html;
-    suggestions.style.display = 'block';
+                    qMatches.forEach(item => {
+                        const cleanPath = formatCleanTopicTitle(item.path.split(' > ').pop());
+                        const encodedPath = item.path.split(' > ').map(encodeURIComponent).join('/');
+                        const snippet = item.cleanQuestion.substring(0, 68) + (item.cleanQuestion.length > 68 ? '...' : '');
+                        const safeSnippet = window.escapeHtml ? window.escapeHtml(snippet) : snippet;
+                        const safeCleanPath = window.escapeHtml ? window.escapeHtml(cleanPath) : cleanPath;
+                        html += `<div class="search-result-item" onmousedown="window.location.hash='#/path/${encodedPath}'; closeSearch();">
+                            <div style="font-size:13px; color:#fff; margin-bottom:4px;">📝 ${safeSnippet}</div>
+                            <div style="font-size:11px; color:var(--text-muted);">${safeCleanPath}</div>
+                        </div>`;
+                    });
+                }
+            } catch (e) {}
+        }
+
+        if (!html) {
+            html = `<div style="padding:14px 18px; color:var(--text-muted); font-size:13px;">No matching chapters or questions found.</div>`;
+        }
+
+        _liveSearchMemoCache.set(qLower, html);
+        suggestions.innerHTML = html;
+        suggestions.style.display = 'block';
+    }, 350);
 }
 
 // ==========================================
@@ -7065,49 +7130,113 @@ async function handleLiveSearch() {
 
     async function ensureAIQuestionsCacheLoaded() {
         if (typeof db === 'undefined') return aiUploadedQuestionsCache.items;
-        const now = Date.now();
-        if (aiUploadedQuestionsCache.loaded && (now - aiUploadedQuestionsCache.lastFetchTime) < 180000 && aiUploadedQuestionsCache.items.length > 0) {
+        if (aiUploadedQuestionsCache.loaded && aiUploadedQuestionsCache.items.length > 0) {
             return aiUploadedQuestionsCache.items;
         }
-        if (aiUploadedQuestionsCache.loading) return aiUploadedQuestionsCache.items;
+        if (aiUploadedQuestionsCache.loadingPromise) {
+            return aiUploadedQuestionsCache.loadingPromise;
+        }
+
         aiUploadedQuestionsCache.loading = true;
+        aiUploadedQuestionsCache.loadingPromise = (async () => {
+            try {
+                const versions = typeof window.getLiveCacheVersions === 'function'
+                    ? await window.getLiveCacheVersions()
+                    : { contentVersion: 1, packsBuiltVersion: 0 };
+                const targetVer = versions.packsBuiltVersion || versions.contentVersion || 1;
+                const CACHE_KEY = 'ai_search_index_v2';
+                const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-        try {
-            const snap = await db.collection('content').limit(1500).get();
-            const list = [];
-            snap.forEach(doc => {
-                const d = doc.data();
-                if (d.type && d.type !== 'mcq') return;
-                const cleanQ = stripHtmlToCleanQuestionText(d.rawQuestionText || d.question || '');
-                if (!cleanQ || cleanQ.length < 4) return;
+                // 1. Check IndexedDB first (0 Firestore reads, <10ms)
+                if (window.McqsFastCache) {
+                    const cached = await window.McqsFastCache.get(CACHE_KEY);
+                    if (cached && Array.isArray(cached.data) && cached.data.length > 0) {
+                        const isFresh = cached.version === targetVer && (Date.now() - cached.savedAt) < MAX_AGE_MS;
+                        if (isFresh) {
+                            aiUploadedQuestionsCache.items = cached.data;
+                            aiUploadedQuestionsCache.loaded = true;
+                            aiUploadedQuestionsCache.lastFetchTime = Date.now();
+                            return aiUploadedQuestionsCache.items;
+                        }
+                    }
+                }
 
-                const opts = d.options || {};
-                const cleanA = stripHtmlToCleanQuestionText(opts.A || '');
-                const cleanB = stripHtmlToCleanQuestionText(opts.B || '');
-                const cleanC = stripHtmlToCleanQuestionText(opts.C || '');
-                const cleanD = stripHtmlToCleanQuestionText(opts.D || '');
+                // 2. Load packed search index from search_packs (1–2 Firestore reads instead of 1,500)
+                const packedList = [];
+                try {
+                    const packSnap = await db.collection('search_packs').get();
+                    packSnap.forEach(doc => {
+                        const items = doc.data()?.items;
+                        if (Array.isArray(items)) {
+                            items.forEach(it => {
+                                const cleanQ = stripHtmlToCleanQuestionText(it?.q || '');
+                                if (!cleanQ || cleanQ.length < 4) return;
+                                packedList.push({
+                                    id: it.id,
+                                    cleanQuestion: cleanQ,
+                                    searchBlob: cleanQ.toLowerCase(),
+                                    fullPromptForAI: cleanQ,
+                                    path: it.p || ''
+                                });
+                            });
+                        }
+                    });
+                } catch (packErr) {}
 
-                const fullPrompt = cleanA
-                    ? `${cleanQ}\nA) ${cleanA}\nB) ${cleanB}\nC) ${cleanC}\nD) ${cleanD}`
-                    : cleanQ;
+                if (packedList.length > 0) {
+                    aiUploadedQuestionsCache.items = packedList;
+                    aiUploadedQuestionsCache.loaded = true;
+                    aiUploadedQuestionsCache.lastFetchTime = Date.now();
+                    if (window.McqsFastCache) await window.McqsFastCache.set(CACHE_KEY, packedList, targetVer);
+                    return aiUploadedQuestionsCache.items;
+                }
 
-                list.push({
-                    id: doc.id,
-                    cleanQuestion: cleanQ,
-                    searchBlob: `${cleanQ} ${cleanA} ${cleanB} ${cleanC} ${cleanD}`.toLowerCase(),
-                    fullPromptForAI: fullPrompt.trim()
+                // 3. Safe bounded fallback (150 docs instead of 1,500) only until Admin clicks Sync once
+                const snap = await db.collection('content').limit(150).get();
+                const list = [];
+                snap.forEach(doc => {
+                    const d = doc.data();
+                    if (d.type && d.type !== 'mcq') return;
+                    const cleanQ = stripHtmlToCleanQuestionText(d.rawQuestionText || d.question || '');
+                    if (!cleanQ || cleanQ.length < 4) return;
+
+                    const opts = d.options || {};
+                    const cleanA = stripHtmlToCleanQuestionText(opts.A || '');
+                    const cleanB = stripHtmlToCleanQuestionText(opts.B || '');
+                    const cleanC = stripHtmlToCleanQuestionText(opts.C || '');
+                    const cleanD = stripHtmlToCleanQuestionText(opts.D || '');
+
+                    const fullPrompt = cleanA
+                        ? `${cleanQ}\nA) ${cleanA}\nB) ${cleanB}\nC) ${cleanC}\nD) ${cleanD}`
+                        : cleanQ;
+
+                    list.push({
+                        id: doc.id,
+                        cleanQuestion: cleanQ,
+                        searchBlob: `${cleanQ} ${cleanA} ${cleanB} ${cleanC} ${cleanD}`.toLowerCase(),
+                        fullPromptForAI: fullPrompt.trim(),
+                        path: d.path || ''
+                    });
                 });
-            });
 
-            aiUploadedQuestionsCache.items = list;
-            aiUploadedQuestionsCache.loaded = true;
-            aiUploadedQuestionsCache.lastFetchTime = Date.now();
-        } catch (e) {}
+                aiUploadedQuestionsCache.items = list;
+                aiUploadedQuestionsCache.loaded = true;
+                aiUploadedQuestionsCache.lastFetchTime = Date.now();
+                if (window.McqsFastCache && list.length > 0) {
+                    await window.McqsFastCache.set(CACHE_KEY, list, targetVer);
+                }
+                return aiUploadedQuestionsCache.items;
+            } catch (e) {
+                return aiUploadedQuestionsCache.items;
+            } finally {
+                aiUploadedQuestionsCache.loading = false;
+                aiUploadedQuestionsCache.loadingPromise = null;
+            }
+        })();
 
-        aiUploadedQuestionsCache.loading = false;
-        return aiUploadedQuestionsCache.items;
+        return aiUploadedQuestionsCache.loadingPromise;
     }
-
+    window.ensureAIQuestionsCacheLoaded = ensureAIQuestionsCacheLoaded;
     var _currentAIFuzzyMatchedPrompts = [];
 
     window.selectAIUploadedQuestionSuggestion = function(idx) {
