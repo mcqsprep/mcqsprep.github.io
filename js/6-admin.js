@@ -114,40 +114,102 @@ const adminStyles = `
 </style>
 `;
 
-function _renderAdminLogin() { 
-    document.getElementById('breadcrumb-text').innerText = "Security / Admin Login"; 
+function waitForFirebaseAuthUser(timeoutMs = 2500) {
+    return new Promise((resolve) => {
+        if (typeof auth !== 'undefined' && auth.currentUser) {
+            resolve(auth.currentUser);
+            return;
+        }
+        let settled = false;
+        const done = (user) => {
+            if (settled) return;
+            settled = true;
+            if (unsub) unsub();
+            resolve(user || null);
+        };
+        const timer = setTimeout(() => done(auth?.currentUser || null), timeoutMs);
+        const unsub = (typeof auth !== 'undefined')
+            ? auth.onAuthStateChanged((u) => { clearTimeout(timer); done(u); })
+            : null;
+    });
+}
+
+function _renderAdminLogin() {
+    document.getElementById('breadcrumb-text').innerText = "Security / Admin Access";
+
+    if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
+        window.location.hash = '#/admin-panel';
+        return;
+    }
+
+    const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+    const isSignedInNonAdmin = Boolean(activeUser && !window.isCurrentUserAdmin());
+
     document.getElementById('dynamic-content').innerHTML = `
-    <div class="card page-transition" style="max-width: 400px; margin: 40px auto; text-align: center; padding: 40px 20px; border-top: 4px solid var(--primary-yellow);">
-        <div style="font-size: 40px; margin-bottom: 15px;">🔐</div>
-        <h2 style="margin-top: 0;">Restricted Access</h2>
-        <p style="color: var(--text-muted); margin-bottom: 25px; font-size: 14px;">Please enter the master password to access the MCQsPrep Control Center.</p>
-        <input type="password" id="adminPassInput" class="input-field" style="margin: 0 auto 20px auto; text-align: center; font-size: 18px; letter-spacing: 2px;" placeholder="••••••••" onkeydown="if(event.key==='Enter') verifyAdmin()">
-        <button id="loginBtn" class="btn-exam btn-yellow-glow" onclick="verifyAdmin()" style="width: 100%; max-width: 300px; font-size: 16px;">Authenticate</button>
-    </div>`; 
+    <div class="card page-transition" style="max-width: 430px; margin: 40px auto; text-align: center; padding: 36px 22px; border-top: 4px solid var(--primary-yellow);">
+        <div style="font-size: 42px; margin-bottom: 12px;">${isSignedInNonAdmin ? '⛔' : '🔐'}</div>
+        <h2 style="margin-top: 0;">${isSignedInNonAdmin ? 'Admin Access Denied' : 'Admin Authentication'}</h2>
+        ${isSignedInNonAdmin
+            ? `<p style="color: var(--text-muted); margin-bottom: 18px; font-size: 13.5px; line-height: 1.6;">
+                   Signed in as <b style="color:#fff;">${window.escapeHtml(activeUser.email || 'Unknown')}</b>, which is not authorized as an Admin.<br>
+                   Sign out and sign in with your verified Admin Google account.
+               </p>
+               <div style="display:flex; flex-direction:column; gap:10px; max-width:300px; margin:0 auto;">
+                   <button id="loginBtn" class="btn-exam btn-yellow-glow" onclick="switchToAdminGoogleAccount()" style="width:100%; font-size:14.5px;">🔄 Switch Google Account</button>
+                   <button class="btn-exam" onclick="goHome()" style="width:100%; background:#1c1c24; border:1px solid #333;">🏠 Return Home</button>
+               </div>`
+            : `<p style="color: var(--text-muted); margin-bottom: 24px; font-size: 13.5px; line-height: 1.6;">
+                   Admin access is protected by Firebase Authentication &amp; Firestore Security Rules. Sign in with your authorized Admin Google account.
+               </p>
+               <button id="loginBtn" class="btn-exam btn-yellow-glow" onclick="verifyAdmin()" style="width: 100%; max-width: 300px; font-size: 15px; display:inline-flex; align-items:center; justify-content:center; gap:10px;">
+                   <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="G" style="width:18px; background:#fff; border-radius:50%; padding:2px;">
+                   <span>Sign In as Admin</span>
+               </button>`
+        }
+    </div>`;
 }
 
 async function verifyAdmin() {
-    const inputPass = document.getElementById('adminPassInput').value; 
-    const btn = document.getElementById('loginBtn'); 
-    btn.innerText = "Verifying..."; btn.disabled = true;
-    try { 
-        const doc = await db.collection("settings").doc("admin_auth").get(); 
-        let correctPass = "mcqs2026"; 
-        if (doc.exists && doc.data().password) correctPass = doc.data().password;
-        if (inputPass === correctPass) { 
-            sessionStorage.setItem('admin_verified', 'true'); 
-            window.location.hash = '#/admin-panel'; 
-            showNotification("✅ Admin Access Granted"); 
-        } else { 
-            showNotification("❌ Incorrect Password"); 
+    const btn = document.getElementById('loginBtn');
+    if (btn) { btn.innerText = "Verifying with Firebase Auth..."; btn.disabled = true; }
+    try {
+        let user = (typeof auth !== 'undefined' && auth.currentUser) || null;
+        if (!user) {
+            const cred = await auth.signInWithPopup(provider);
+            user = cred.user;
         }
-    } catch (e) { showNotification("❌ Verification error: " + e.message); }
-    if (btn) { btn.innerText = "Authenticate"; btn.disabled = false; }
+        if (user && typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
+            window.location.hash = '#/admin-panel';
+            showNotification("✅ Verified Admin Access Granted");
+        } else {
+            showNotification("⛔ Access Denied: This Google account is not an Admin.");
+            _renderAdminLogin();
+        }
+    } catch (e) {
+        showNotification("❌ Auth Error: " + e.message);
+        if (btn) { btn.innerText = "Sign In as Admin"; btn.disabled = false; }
+    }
+}
+
+async function switchToAdminGoogleAccount() {
+    try {
+        await auth.signOut();
+        const cred = await auth.signInWithPopup(provider);
+        if (cred.user && window.isCurrentUserAdmin()) {
+            window.location.hash = '#/admin-panel';
+            showNotification("✅ Verified Admin Access Granted");
+        } else {
+            showNotification("⛔ Access Denied: Not an Admin account.");
+            _renderAdminLogin();
+        }
+    } catch (e) {
+        showNotification("❌ Auth Error: " + e.message);
+    }
 }
 
 function logoutAdmin() {
     sessionStorage.removeItem('admin_verified');
-    showNotification("🔒 Admin session locked");
+    showNotification("🔒 Exited Admin Workspace");
     goHome();
 }
 
@@ -347,7 +409,17 @@ function parseQuickPasteMCQ() {
 }
 
 async function _renderAdminPanel() {
-    if (!sessionStorage.getItem('admin_verified')) { window.location.hash = '#/admin'; return; }
+    const mcCheck = document.getElementById('dynamic-content');
+    if (typeof window.isCurrentUserAdmin !== 'function' || !window.isCurrentUserAdmin()) {
+        if (mcCheck) {
+            mcCheck.innerHTML = `<div class="card" style="text-align:center; padding:45px;"><p style="color:var(--primary-yellow); font-weight:700;">🔐 Verifying Admin Credentials...</p></div>`;
+        }
+        await waitForFirebaseAuthUser(2500);
+        if (typeof window.isCurrentUserAdmin !== 'function' || !window.isCurrentUserAdmin()) {
+            window.location.hash = '#/admin';
+            return;
+        }
+    }
     document.getElementById('breadcrumb-text').innerText = "Admin Workspace";
     
     const mc = document.getElementById('dynamic-content');
@@ -1022,13 +1094,15 @@ async function _renderAdminPanel() {
             <!-- 11. SETTINGS TAB -->
             <div id="admin-settings-view" style="display:${adminCurrentTab === 'settings' ? 'block' : 'none'};">
                 <div class="admin-grid-2">
-                    <div class="admin-panel-card" style="margin-bottom: 0;">
-                        <h3 class="admin-section-header">🔐 Admin Password</h3>
-                        <label class="admin-label">New Password (Min 6 chars)</label>
-                        <input type="password" id="newAdminPass" class="input-field">
-                        <label class="admin-label">Confirm Password</label>
-                        <input type="password" id="confirmAdminPass" class="input-field">
-                        <button class="btn-exam btn-yellow-glow" onclick="changeAdminPassword()" style="width:100%; margin-top: 10px;">Update Password</button>
+                    <div class="admin-panel-card" style="margin-bottom: 0; border-color: rgba(56, 189, 248, 0.4);">
+                        <h3 class="admin-section-header" style="color:#38bdf8;">🛡️ Firebase Auth Admin Security</h3>
+                        <p style="color:var(--text-muted); font-size:13px; line-height:1.6; margin-bottom:14px;">
+                            Password login has been retired. Admin writes are now enforced directly by <b>Firebase Authentication</b> and <b>Firestore Security Rules</b>.
+                        </p>
+                        <div style="background:#111522; border:1px solid #2b354f; border-radius:8px; padding:10px 12px; font-size:12px; color:#cbd5e1; word-break:break-all;">
+                            <div><b>Active Admin:</b> ${window.escapeHtml(auth.currentUser?.email || '')}</div>
+                            <div style="margin-top:4px; color:#94a3b8;"><b>UID:</b> ${window.escapeHtml(auth.currentUser?.uid || '')}</div>
+                        </div>
                     </div>
 
                     <div class="admin-panel-card" style="margin-bottom: 0; border-color: rgba(76, 175, 80, 0.4);">
@@ -2712,16 +2786,15 @@ function getNormalizedItemDiagrams(item) {
 
 function buildSingleDiagramCardHtml(url, caption, bgMode, isPreview = false) {
     if (!url) return '';
-    const safeUrl = String(url).replace(/'/g, "\\'");
-    const safeCap = String(caption || '').replace(/'/g, "\\'");
+    const safeCapAttr = window.escapeHtml(caption || 'Diagram');
+    const safeCapText = window.escapeHtml(caption || '');
     const bgClass = bgMode === 'dark' ? 'bg-dark' : 'bg-light';
     const maxH = isPreview ? '160px' : '230px';
     const capHtml = caption
-        ? `<div class="mcq-diagram-caption">📐 ${caption}${isPreview ? '' : ' <span style="font-size:10.5px; opacity:0.7;">(Tap to zoom)</span>'}</div>`
+        ? `<div class="mcq-diagram-caption">📐 ${safeCapText}${isPreview ? '' : ' <span style="font-size:10.5px; opacity:0.7;">(Tap to zoom)</span>'}</div>`
         : (isPreview ? '' : `<div class="mcq-diagram-caption" style="font-size:11px; opacity:0.7;">🔍 Tap diagram to zoom</div>`);
-    return `<div class="mcq-diagram-card ${bgClass}"><img src="${url}" alt="Diagram" style="max-height:${maxH};" onclick="openStudentDiagramLightbox('${safeUrl}', '${safeCap}')">${capHtml}</div>`;
+    return `<div class="mcq-diagram-card ${bgClass}"><img src="${window.escapeHtml(url)}" alt="${safeCapAttr}" data-zoom-caption="${safeCapAttr}" style="max-height:${maxH};">${capHtml}</div>`;
 }
-
 function buildMultiDiagramsHtmlFromList(diagList, isPreview = false) {
     if (!Array.isArray(diagList)) return '';
     const cards = diagList
@@ -5954,10 +6027,10 @@ async function loadAdminReports() {
         snap.forEach(doc => {
             const d = doc.data();
             html += `<div class="admin-panel-card" style="border-left:4px solid var(--wrong-red); padding:20px;">
-                <span class="badge-path">${d.path || 'Unknown'}</span>
-                <p style="color:var(--wrong-red); font-weight:bold;">Issue: ${d.reason || 'Reported'}</p>
-                <p style="color:#ccc; font-size:13.5px;">${d.description || ''}</p>
-                <div style="background:#131318; padding:12px; border-radius:8px; margin:10px 0;">${d.questionText || ''}</div>
+                <span class="badge-path">${window.escapeHtml(d.path || 'Unknown')}</span>
+                <p style="color:var(--wrong-red); font-weight:bold;">Issue: ${window.escapeHtml(d.reason || 'Reported')}</p>
+                <p style="color:#ccc; font-size:13.5px;">${window.escapeHtml(d.description || '')}</p>
+                <div style="background:#131318; padding:12px; border-radius:8px; margin:10px 0;">${window.sanitizeHtml(d.questionText || '')}</div>
                 <div style="display:flex; gap:10px;">
                     <button class="btn-exam" onclick="openEditModalFromReport('${d.questionId}')" style="background:rgba(33,150,243,0.15); color:#38bdf8; padding:8px 14px;">✏️ Edit MCQ</button>
                     <button class="btn-exam" onclick="resolveReport('${doc.id}')" style="background:rgba(76,175,80,0.15); color:var(--correct-green); padding:8px 14px;" ${d.status === 'resolved' ? 'disabled' : ''}>✅ Resolve</button>
@@ -6056,8 +6129,8 @@ function renderAdminRegisteredStudentsTableOnly() {
         return `
             <tr style="border-bottom:1px solid #232738;">
                 <td style="padding:12px 14px; color:#64748b; font-weight:700; font-size:12px;">#${idx + 1}</td>
-                <td style="padding:12px 14px; font-weight:700; color:#fff;">${u.displayName || 'User'}</td>
-                <td style="padding:12px 14px; color:#94a3b8; font-size:13px;">${u.email || '-'}</td>
+                <td style="padding:12px 14px; font-weight:700; color:#fff;">${window.escapeHtml(u.displayName || 'User')}</td>
+                <td style="padding:12px 14px; color:#94a3b8; font-size:13px;">${window.escapeHtml(u.email || '-')}</td>
                 <td style="padding:12px 14px; white-space:nowrap;">
                     <span style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:${devColor}; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:700;">${devIcon}${devLabel}</span>${pwaBadge}
                 </td>
@@ -6521,9 +6594,9 @@ async function loadAdminDoubts() {
     snap.forEach(doc => {
         const d = doc.data();
         html += `<div class="admin-panel-card" style="padding:20px;">
-            <span class="badge-path">${d.path || 'General'}</span>
-            <p style="color:var(--primary-yellow);"><b>Student:</b> ${d.studentName || 'Student'}</p>
-            <div style="background:#131318; padding:12px; border-radius:8px; margin:10px 0;">${d.questionText || ''}</div>
+            <span class="badge-path">${window.escapeHtml(d.path || 'General')}</span>
+            <p style="color:var(--primary-yellow);"><b>Student:</b> ${window.escapeHtml(d.studentName || 'Student')}</p>
+            <div style="background:#131318; padding:12px; border-radius:8px; margin:10px 0;">${window.sanitizeHtml(d.questionText || '')}</div> 
             <button class="btn-exam" onclick="resolveDoubt('${doc.id}')" style="background:rgba(76,175,80,0.15); color:var(--correct-green); padding:8px 14px;" ${d.status === 'resolved' ? 'disabled' : ''}>✅ Mark Reviewed</button>
         </div>`;
     });
