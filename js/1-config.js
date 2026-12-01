@@ -1110,3 +1110,135 @@ function showNotification(message) {
     if (notifTimer) clearTimeout(notifTimer);
     notifTimer = setTimeout(() => { notif.style.display = 'none'; }, 4000); 
 }
+
+// ==========================================
+// PHASE 2 PERFORMANCE: INDEXEDDB CACHE ENGINE & VERSIONED INVALIDATION
+// ==========================================
+window.McqsFastCache = (function() {
+    const DB_NAME = 'mcqs_fast_cache_db_v1';
+    const STORE_NAME = 'kv';
+    const memFallback = new Map();
+    let dbPromise = null;
+
+    function openDB() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+            if (typeof indexedDB === 'undefined') { resolve(null); return; }
+            try {
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const idb = e.target.result;
+                    if (!idb.objectStoreNames.contains(STORE_NAME)) {
+                        idb.createObjectStore(STORE_NAME, { keyPath: 'key' });
+                    }
+                };
+                req.onsuccess = (e) => resolve(e.target.result);
+                req.onerror = () => resolve(null);
+            } catch (err) {
+                resolve(null);
+            }
+        });
+        return dbPromise;
+    }
+
+    async function get(key) {
+        if (memFallback.has(key)) return memFallback.get(key);
+        const idb = await openDB();
+        if (!idb) return null;
+        return new Promise((resolve) => {
+            try {
+                const tx = idb.transaction(STORE_NAME, 'readonly');
+                const req = tx.objectStore(STORE_NAME).get(key);
+                req.onsuccess = () => {
+                    const rec = req.result || null;
+                    if (rec) memFallback.set(key, rec);
+                    resolve(rec);
+                };
+                req.onerror = () => resolve(null);
+            } catch (e) { resolve(null); }
+        });
+    }
+
+    async function set(key, data, version = 1) {
+        const record = { key, data, version, savedAt: Date.now() };
+        memFallback.set(key, record);
+        const idb = await openDB();
+        if (!idb) return false;
+        return new Promise((resolve) => {
+            try {
+                const tx = idb.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).put(record);
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => resolve(false);
+            } catch (e) { resolve(false); }
+        });
+    }
+
+    async function remove(key) {
+        memFallback.delete(key);
+        const idb = await openDB();
+        if (!idb) return;
+        try {
+            const tx = idb.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(key);
+        } catch (e) {}
+    }
+
+    async function clearAll() {
+        memFallback.clear();
+        const idb = await openDB();
+        if (!idb) return;
+        try {
+            const tx = idb.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).clear();
+        } catch (e) {}
+    }
+
+    return { get, set, remove, clearAll };
+})();
+
+window.getLiveCacheVersions = async function(forceRefresh = false) {
+    const SESSION_KEY = 'mcqs_cache_versions_v2';
+    const SESSION_TTL_MS = 10 * 60 * 1000; // Check Firestore at most once per 10 minutes (1 read)
+
+    if (!forceRefresh) {
+        try {
+            const raw = sessionStorage.getItem(SESSION_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.fetchedAt && (Date.now() - parsed.fetchedAt) < SESSION_TTL_MS) {
+                    return parsed.versions;
+                }
+            }
+        } catch (e) {}
+    }
+
+    let versions = { contentVersion: 1, topicsVersion: 1, packsBuiltVersion: 0 };
+    try {
+        const docSnap = await db.collection('settings').doc('cache_versions').get();
+        if (docSnap.exists && docSnap.data()) {
+            const d = docSnap.data();
+            versions = {
+                contentVersion: Number(d.contentVersion) || 1,
+                topicsVersion: Number(d.topicsVersion) || 1,
+                packsBuiltVersion: Number(d.packsBuiltVersion) || 0
+            };
+        }
+    } catch (e) {}
+
+    try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ versions, fetchedAt: Date.now() }));
+    } catch (e) {}
+    return versions;
+};
+
+window.bumpContentCacheVersion = async function() {
+    if (typeof window.isCurrentUserAdmin !== 'function' || !window.isCurrentUserAdmin()) return;
+    try {
+        await db.collection('settings').doc('cache_versions').set({
+            contentVersion: firebase.firestore.FieldValue.increment(1),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        sessionStorage.removeItem('mcqs_cache_versions_v2');
+    } catch (e) {}
+};
