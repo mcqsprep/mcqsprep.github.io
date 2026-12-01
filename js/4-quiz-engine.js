@@ -655,7 +655,7 @@ function renderQuizInterface() {
 
         <div class="question-palette">${paletteHtml}</div>
 
-        <div class="quiz-question-text" id="qText">${q.question}</div>
+        <div class="quiz-question-text" id="qText">${window.sanitizeHtml(q.question)}</div>
         ${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="window.open(this.src, '_blank')">` : ''}
         
         <div id="options-container">
@@ -668,7 +668,7 @@ function renderQuizInterface() {
                 
                 return `<div class="${btnClass}" onclick="selectOption('${opt}')">
                     <span style="background: rgba(255,255,255,0.1); width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; margin-right: 12px; font-weight: bold; font-size: 13px;">${opt}</span>
-                    <span id="optText_${opt}" style="flex:1;">${text}</span>
+                    <span id="optText_${opt}" style="flex:1;">${window.sanitizeHtml(text)}</span>
                 </div>`;
             }).join('')}
         </div>
@@ -979,7 +979,7 @@ function _renderQuizReview(filterMode) {
                 <span style="color:var(--text-muted); font-size:12px; font-weight:bold;">Q${index + 1}</span>
                 ${badge}
             </div>
-            <div style="font-weight:500; font-size:15px; margin-bottom:15px; color:#fff;" id="revQ_${q.id}">${q.question}</div>
+            <div style="font-weight:500; font-size:15px; margin-bottom:15px; color:#fff;" id="revQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
             ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid #333;">` : ''}
             
             <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:15px;">
@@ -994,7 +994,7 @@ function _renderQuizReview(filterMode) {
                     else if (isUserSelect && !isTrueCorrect) { bg = "rgba(244, 67, 54, 0.15)"; border = "var(--wrong-red)"; color = "#fff"; }
                     
                     return `<div style="background:${bg}; border:1px solid ${border}; color:${color}; padding:10px 14px; border-radius:6px; font-size:14px; display:flex; align-items:center; gap:10px;" id="revOpt_${q.id}_${opt}">
-                        <span style="font-weight:bold; font-size:12px; opacity:0.8;">${opt}</span>${text}
+                        <span style="font-weight:bold; font-size:12px; opacity:0.8;">${opt}</span>${window.sanitizeHtml(text)}
                     </div>`;
                 }).join('')}
             </div>
@@ -1010,7 +1010,7 @@ function _renderQuizReview(filterMode) {
             
             <div id="sol_${q.id}" class="quiz-explanation">
                 <strong style="color:var(--primary-yellow); display:block; margin-bottom:8px;">Explanation:</strong>
-                <span id="revExp_${q.id}">${q.explanation || "No detailed explanation provided by the author."}</span>
+                <span id="revExp_${q.id}">${window.sanitizeHtml(q.explanation || "No detailed explanation provided by the author.")}</span>
             </div>
         </div>`;
     });
