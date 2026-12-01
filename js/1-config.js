@@ -58,8 +58,21 @@ window.isSafeHttpUrl = function(url) {
 window.sanitizeHtml = function(dirtyHtml) {
     if (dirtyHtml === null || dirtyHtml === undefined) return '';
     const raw = String(dirtyHtml);
+
+    // Shield LaTeX math blocks so inequalities ($pH < 7$, $a < b > c$) are never stripped as HTML tags
+    const mathTokens = [];
+    const protectedRaw = raw.replace(/(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$(?:\\.|[^$\n])+\$|\\\([\s\S]*?\\\))/g, function(match) {
+        const safeMath = match
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        mathTokens.push(safeMath);
+        return `@@SAFE_MATH_${mathTokens.length - 1}@@`;
+    });
+
+    let clean = '';
     if (typeof window.DOMPurify !== 'undefined' && typeof window.DOMPurify.sanitize === 'function') {
-        return window.DOMPurify.sanitize(raw, {
+        clean = window.DOMPurify.sanitize(protectedRaw, {
             ALLOWED_TAGS: [
                 'b', 'strong', 'i', 'em', 'u', 's', 'sub', 'sup', 'br', 'p', 'div', 'span',
                 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
@@ -73,11 +86,17 @@ window.sanitizeHtml = function(dirtyHtml) {
             FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'svg', 'math'],
             FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onmouseenter']
         });
+    } else {
+        clean = protectedRaw
+            .replace(/<\s*(script|iframe|object|embed|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+            .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+            .replace(/javascript:/gi, '');
     }
-    return raw
-        .replace(/<\s*(script|iframe|object|embed|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-        .replace(/javascript:/gi, '');
+
+    mathTokens.forEach((token, idx) => {
+        clean = clean.replace(`@@SAFE_MATH_${idx}@@`, () => token);
+    });
+    return clean;
 };
 
 // Delegated Diagram Zoom Listener (Replaces unsafe inline onclick attributes stripped by DOMPurify)
