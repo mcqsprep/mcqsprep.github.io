@@ -331,41 +331,53 @@ function appendChatBubble(role, htmlContent, rawText = "") {
 }
 
 async function handleAISend() {
+    const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || currentUser || window.currentUser;
+    if (!activeUser) {
+        showNotification("🔒 Please sign in with Google to use the AI Tutor.");
+        if (typeof showAuthModal === 'function') showAuthModal();
+        return;
+    }
+
     const inputEl = document.getElementById('aiTextInput');
     let text = inputEl.value.trim();
-    
-    if (!text && !pendingBase64Image) return; 
+
+    if (!text && !pendingBase64Image) return;
     if (!text && pendingBase64Image) text = "Please solve the question in this image.";
-    
+
     inputEl.value = '';
     autoExpandTextarea(inputEl);
     document.getElementById('ai-fuzzy-box').style.display = 'none';
     document.getElementById('ai-idle-view').style.display = 'none';
-    
-    let displayHtml = text;
+
+    const safeUserTextHtml = window.escapeHtml ? window.escapeHtml(text).replace(/\n/g, '<br>') : text;
+    let displayHtml = safeUserTextHtml;
     if (pendingBase64Image) {
-        displayHtml = `<img src="data:image/jpeg;base64,${pendingBase64Image}" style="max-height:120px; border-radius:8px; margin-bottom:10px; display:block; border:1px solid #444;">` + text;
+        displayHtml = `<img src="data:image/jpeg;base64,${pendingBase64Image}" style="max-height:120px; border-radius:8px; margin-bottom:10px; display:block; border:1px solid #444;">` + safeUserTextHtml;
     }
-    
+
     appendChatBubble('user', displayHtml, text);
-    
+
     let isVision = !!pendingBase64Image;
     let currentImg = pendingBase64Image;
-    clearPendingImage(); 
-    
+    clearPendingImage();
+
     if (aiChatHistory.length === 0 || isVision) {
         if (!isVision) {
             try {
-                const cacheSnap = await db.collection("ai_doubt_diary").where("questionText", "==", text).limit(1).get();
+                const cacheSnap = await db.collection("ai_doubt_diary")
+                    .where("userId", "==", activeUser.uid)
+                    .where("questionText", "==", text)
+                    .limit(1)
+                    .get();
                 if (!cacheSnap.empty) {
                     const cachedData = cacheSnap.docs[0].data();
                     const syntheticPayload = { extractedQuestion: cachedData.questionText, subject: cachedData.subject, solution: cachedData.solution, searchKeywords: [] };
-                    renderAISolution(syntheticPayload, true); 
-                    return; 
+                    renderAISolution(syntheticPayload, true);
+                    return;
                 }
-            } catch(e) {}
+            } catch (e) {}
         }
-        
+
         let payload = isVision ? { mode: 'solve', text: text, image: currentImg, mimeType: 'image/jpeg' } : { mode: 'solve', text: text };
         await callAIWorker(payload, 3, text);
     } else {
@@ -375,54 +387,85 @@ async function handleAISend() {
 }
 
 async function callAIWorker(payload, retries = 3, originalUserText = "") {
+    const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || null;
+    if (!activeUser) {
+        showNotification("🔒 Session expired. Please sign in again.");
+        if (typeof showAuthModal === 'function') showAuthModal();
+        return;
+    }
+
     appendChatBubble('loading', 'Analyzing your query...');
-    
+
+    let idToken = '';
+    try {
+        idToken = await activeUser.getIdToken();
+    } catch (tokenErr) {
+        const indicator = document.getElementById('ai-typing-indicator');
+        if (indicator) indicator.remove();
+        showNotification("❌ Auth token error. Please refresh and sign in again.");
+        return;
+    }
+
     for (let attempt = 1; attempt <= retries; attempt++) {
         try {
-            if(attempt > 1) {
+            if (attempt > 1) {
                 const indicatorText = document.getElementById('loading-text-msg');
                 if (indicatorText) indicatorText.innerHTML = `<span style="color:var(--wrong-red);">High demand, retrying... (${attempt}/${retries})</span>`;
             }
 
-            const res = await fetch(AI_WORKER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-            const data = await res.json(); 
-            if(data.error) throw new Error(data.error);
+            const res = await fetch(AI_WORKER_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + idToken
+                },
+                body: JSON.stringify(payload)
+            });
 
-            if (payload.mode === 'solve') { 
-                renderAISolution(data, false); 
+            if (res.status === 401) {
+                throw new Error("Unauthorized: Please sign in with Google to use AI Tutor.");
+            }
+            if (res.status === 429) {
+                throw new Error("Daily AI Tutor limit reached. Please try again tomorrow!");
+            }
+
+            const data = await res.json();
+            if (!res.ok || data.error) throw new Error(data.error || `Request failed (${res.status})`);
+
+            if (payload.mode === 'solve') {
+                renderAISolution(data, false);
             } else {
                 const indicator = document.getElementById('ai-typing-indicator');
                 if (indicator) indicator.remove();
-                
-                aiChatHistory.push({ role: 'model', text: data.reply }); 
-                
+
+                aiChatHistory.push({ role: 'model', text: data.reply });
+
                 let bubbleId = 'msg_' + Date.now();
                 window.chatDoubts = window.chatDoubts || {};
                 window.chatDoubts[bubbleId] = { q: originalUserText, a: data.reply };
-                
+
                 let parsedHTML = formatTextWithMath(data.reply);
                 let saveBtnHTML = `<div style="margin-top:12px;"><button onclick="saveChatDoubt('${bubbleId}', this)" style="background:rgba(253, 184, 19, 0.1); color:var(--primary-yellow); padding: 7px 14px; border: 1px solid rgba(253,184,19,0.4); border-radius:20px; cursor:pointer; font-size:12px;">📔 Save Explanation to Diary</button></div>`;
-                
+
                 appendChatBubble('model', parsedHTML + saveBtnHTML);
             }
-            return; 
-        } catch(e) {
+            return;
+        } catch (e) {
             let errorMsg = (e.message || "").toLowerCase();
-            let isHighDemand = errorMsg.includes("high demand") || errorMsg.includes("overloaded") || errorMsg.includes("503") || errorMsg.includes("429");
-            
+            let isHighDemand = errorMsg.includes("high demand") || errorMsg.includes("overloaded") || errorMsg.includes("503");
+
             if (isHighDemand && attempt < retries) {
                 await new Promise(resolve => setTimeout(resolve, 2500));
             } else {
                 const indicator = document.getElementById('ai-typing-indicator');
                 if (indicator) indicator.remove();
-                showNotification("❌ AI Error: " + e.message); 
-                appendChatBubble('model', `<div style="background: rgba(244, 67, 54, 0.1); border-left: 4px solid var(--wrong-red); padding: 10px; border-radius: 4px;"><span style="color:var(--wrong-red); font-size: 13px;">❌ AI Error: ${e.message}</span></div>`);
-                return; 
+                showNotification("❌ AI Error: " + e.message);
+                appendChatBubble('model', `<div style="background: rgba(244, 67, 54, 0.1); border-left: 4px solid var(--wrong-red); padding: 10px; border-radius: 4px;"><span style="color:var(--wrong-red); font-size: 13px;">❌ AI Error: ${window.escapeHtml(e.message)}</span></div>`);
+                return;
             }
         }
     }
 }
-
 async function renderAISolution(data, isCached = false) {
     const typingIndicator = document.getElementById('ai-typing-indicator');
     if (typingIndicator) typingIndicator.remove();
