@@ -2,23 +2,105 @@
 // 1. SYSTEM INITIALIZATION, SEAMLESS 3D SPLASH & CONFIGURATION
 // ==========================================
 
-// Global synchronization gate so the 3D splash screen only exits AFTER 100% of app content is loaded & rendered
-let _resolveAppReady;
-window.appContentReadyPromise = new Promise((resolve) => {
-    _resolveAppReady = resolve;
-});
-window.markAppContentReady = function() {
-    if (_resolveAppReady) {
-        _resolveAppReady();
-        _resolveAppReady = null;
+// Global synchronization gate (preserves the 0ms Promise created in index.html so the splash never stalls)
+if (!window.appContentReadyPromise) {
+    let _resolveAppReady;
+    window.appContentReadyPromise = new Promise((resolve) => {
+        _resolveAppReady = resolve;
+    });
+    window.markAppContentReady = function() {
+        if (_resolveAppReady) {
+            _resolveAppReady();
+            _resolveAppReady = null;
+        }
+    };
+}
+if (typeof window.updateSplashProgress !== 'function') {
+    window.updateSplashProgress = function(pct, statusLabel) {
+        const bar = document.getElementById('splash-loader-bar');
+        const txt = document.getElementById('splash-status-text');
+        if (bar && typeof pct === 'number') bar.style.width = pct + '%';
+        if (txt && statusLabel) txt.innerText = statusLabel;
+    };
+}
+
+// ==========================================
+// PHASE 1 SECURITY: ADMIN AUTH ALLOWLIST, XSS SANITIZER & SAFE DIAGRAM ZOOM
+// ==========================================
+const ADMIN_UIDS = [
+    'YwLZdAIGLhNafJfZo3v8L6zj5LL2'
+];
+
+window.isCurrentUserAdmin = function() {
+    const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+    return Boolean(u && ADMIN_UIDS.includes(u.uid));
+};
+
+window.escapeHtml = function(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+window.isSafeHttpUrl = function(url) {
+    if (!url || typeof url !== 'string') return false;
+    try {
+        const parsed = new URL(url.trim(), window.location.origin);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch (e) {
+        return false;
     }
 };
-window.updateSplashProgress = function(pct, statusLabel) {
-    const bar = document.getElementById('splash-loader-bar');
-    const txt = document.getElementById('splash-status-text');
-    if (bar && typeof pct === 'number') bar.style.width = pct + '%';
-    if (txt && statusLabel) txt.innerText = statusLabel;
+
+window.sanitizeHtml = function(dirtyHtml) {
+    if (dirtyHtml === null || dirtyHtml === undefined) return '';
+    const raw = String(dirtyHtml);
+    if (typeof window.DOMPurify !== 'undefined' && typeof window.DOMPurify.sanitize === 'function') {
+        return window.DOMPurify.sanitize(raw, {
+            ALLOWED_TAGS: [
+                'b', 'strong', 'i', 'em', 'u', 's', 'sub', 'sup', 'br', 'p', 'div', 'span',
+                'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+                'img', 'ul', 'ol', 'li', 'code', 'pre', 'blockquote', 'hr', 'h1', 'h2', 'h3', 'h4', 'a'
+            ],
+            ALLOWED_ATTR: [
+                'class', 'src', 'alt', 'title', 'href', 'target', 'rel',
+                'colspan', 'rowspan', 'data-zoom-caption', 'style'
+            ],
+            ALLOW_DATA_ATTR: false,
+            FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'svg', 'math'],
+            FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onmouseenter']
+        });
+    }
+    return raw
+        .replace(/<\s*(script|iframe|object|embed|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/javascript:/gi, '');
 };
+
+// Delegated Diagram Zoom Listener (Replaces unsafe inline onclick attributes stripped by DOMPurify)
+if (!window._mcqsDelegatedDiagramZoomBound) {
+    window._mcqsDelegatedDiagramZoomBound = true;
+    document.addEventListener('click', function(e) {
+        const img = e.target && e.target.closest
+            ? e.target.closest('.mcq-diagram-card img, .mcq-question-text-img-wrap img, .mcq-explanation-img-wrap img')
+            : null;
+        if (!img || !img.src) return;
+        let caption = img.getAttribute('data-zoom-caption') || img.getAttribute('alt') || '';
+        const card = img.closest('.mcq-diagram-card');
+        if (!caption && card) {
+            const capEl = card.querySelector('.mcq-diagram-caption');
+            if (capEl) caption = capEl.textContent.replace(/\(Tap to zoom\)|Tap diagram to zoom/gi, '').trim();
+        }
+        if (typeof openStudentDiagramLightbox === 'function') {
+            openStudentDiagramLightbox(img.src, caption);
+        } else {
+            window.open(img.src, '_blank', 'noopener,noreferrer');
+        }
+    });
+}
 
 let deferredPrompt = null;
 window.__mcqsAppAlreadyInstalled = false;
@@ -926,7 +1008,7 @@ function formatTextWithMath(text) {
     mathSnippets.forEach((snippet, i) => {
         html = html.replace(`@@MATH_SPAWN_${i}@@`, () => snippet);
     });
-    return html;
+    return typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(html) : html;
 }
 
 const firebaseConfig = { 
