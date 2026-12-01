@@ -1782,7 +1782,7 @@ async function fetchLiveLeaderboard(category) {
                 <div style="display:flex; align-items:center; gap:14px;">
                     <span style="font-size:18px; font-weight:800; min-width:32px; text-align:center; color:var(--primary-yellow);">${rankBadge}</span>
                     <div>
-                        <div style="font-weight:700; color:#fff; font-size:15px;">${r.userName} ${isMe ? '<span style="font-size:11px; color:var(--primary-yellow);">(You)</span>' : ''}</div>
+                        <div style="font-weight:700; color:#fff; font-size:15px;">${window.escapeHtml(r.userName)} ${isMe ? '<span style="font-size:11px; color:var(--primary-yellow);">(You)</span>' : ''}</div>
                         <div style="font-size:11px; color:var(--text-muted);">${r.totalAttempted} MCQs • ${r.quizzesPlayed} Quiz${r.quizzesPlayed > 1 ? 'zes' : ''} • Accuracy: ${r.overallAccuracy}%</div>
                     </div>
                 </div>
@@ -2745,8 +2745,8 @@ async function openUserReportsModal() {
                     <span style="font-size:11px; color:var(--text-muted);">${r.path || 'General'}</span>
                     ${statusBadge}
                 </div>
-                <div style="font-size:13px; color:#fff; font-weight:600; margin-bottom:6px;">${r.questionText || 'Reported Question'}</div>
-                <div style="font-size:12px; color:var(--wrong-red);">Issue: ${r.reason} ${r.description ? `— ${r.description}` : ''}</div>
+             <div style="font-size:13px; color:#fff; font-weight:600; margin-bottom:6px;">${window.sanitizeHtml(r.questionText || 'Reported Question')}</div>
+                <div style="font-size:12px; color:var(--wrong-red);">Issue: ${window.escapeHtml(r.reason)} ${r.description ? `— ${window.escapeHtml(r.description)}` : ''}</div>
             </div>`;
         }).join('');
 
@@ -10741,7 +10741,7 @@ renderSaAppCustomMockCard();
                             <span style="background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid rgba(168,85,247,0.4); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">#${idx + 1} • ${topicLbl}</span>
                             <button onclick="removeBookmark('${q.id}')" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#ef4444; border-radius:8px; padding:4px 10px; cursor:pointer; font-size:11.5px; font-weight:800;">✕ Remove</button>
                         </div>
-                        <div style="font-weight:600; font-size:15px; line-height:1.6; margin-bottom:14px; color:#fff;" id="bmQ_${q.id}">${q.question}</div>
+                        <div style="font-weight:600; font-size:15px; line-height:1.6; margin-bottom:14px; color:#fff;" id="bmQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
                         ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:180px; max-width:100%; border-radius:10px; margin-bottom:14px; display:block; border:1px solid rgba(255,255,255,0.12);">` : ''}
 
                         <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:14px;">
@@ -10754,7 +10754,7 @@ renderSaAppCustomMockCard();
                                 const col = isCorr ? '#ffffff' : '#94a3b8';
                                 return `<div style="background:${bg}; border:1px solid ${border}; color:${col}; padding:10px 14px; border-radius:10px; font-size:13.5px; display:flex; align-items:center; gap:10px;" id="bmOpt_${q.id}_${opt}">
                                     <span style="width:24px; height:24px; border-radius:6px; background:${isCorr ? '#10b981' : 'rgba(255,255,255,0.07)'}; color:${isCorr ? '#000' : '#cbd5e1'}; display:inline-flex; align-items:center; justify-content:center; font-weight:900; font-size:11.5px; flex-shrink:0;">${opt}</span>
-                                    <span style="flex:1;">${text}</span>
+                                    <span style="flex:1;">${window.sanitizeHtml(text)}</span>
                                     ${isCorr ? '<span style="color:#10b981; font-weight:900; font-size:12px;">✔ Correct</span>' : ''}
                                 </div>`;
                             }).join('')}
@@ -10764,7 +10764,7 @@ renderSaAppCustomMockCard();
 
                         <div id="bmSol_${q.id}" class="quiz-explanation">
                             <strong style="color:#fdb813; display:block; margin-bottom:6px;">Explanation:</strong>
-                            <span id="bmExp_${q.id}">${q.explanation || 'No detailed explanation provided by the author.'}</span>
+                            <span id="bmExp_${q.id}">${window.sanitizeHtml(q.explanation || 'No detailed explanation provided by the author.')}</span>
                         </div>
                     </div>`;
             }).join('');
