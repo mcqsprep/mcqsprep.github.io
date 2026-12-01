@@ -12,7 +12,7 @@ const QUIZ_MATH_DELIMS = [
     {left: '$$', right: '$$', display: true},
     {left: '$', right: '$', display: false},
     {left: '\\(', right: '\\)', display: false},
-    {left: '[', right: ']', display: true}
+    {left: '\\[', right: '\\]', display: true}
 ];
 
 function _renderDailyQuizLockedScreen(mc, displayLabel, dailyState, cycleInfo) {
@@ -237,23 +237,69 @@ async function _initiateQuizEngine() {
                 return;
             }
 
-            // 2. Fetch all uploaded MCQs under this exam
-            const snapshot = await db.collection("content")
-                .where("path", ">=", dailyExamKey)
-                .where("path", "<=", dailyExamKey + "\uf8ff")
-                .get();
-
+            // 2. Phase 2 Fast Loader: IndexedDB (0 reads) -> quiz_packs (1-3 reads) -> Safe bounded fallback
+            const versions = typeof window.getLiveCacheVersions === 'function'
+                ? await window.getLiveCacheVersions()
+                : { contentVersion: 1, packsBuiltVersion: 0 };
+            const examCacheKey = `exam_pool_v2::${dailyExamKey}`;
             const rawDocs = [];
             const docById = new Map();
-            snapshot.forEach(doc => {
-                const d = doc.data();
-                const docPath = String(d.path || "").trim();
+
+            let loadedItems = null;
+
+            // Layer 1: IndexedDB local cache (0 Firestore reads, <15ms)
+            if (window.McqsFastCache) {
+                const cached = await window.McqsFastCache.get(examCacheKey);
+                if (cached && Array.isArray(cached.data) && cached.data.length > 0 && cached.version === versions.contentVersion) {
+                    loadedItems = cached.data;
+                }
+            }
+
+            // Layer 2: Pre-packed quiz_packs chunks (1-3 reads instead of 1,000+)
+            if (!loadedItems && versions.packsBuiltVersion >= versions.contentVersion && versions.packsBuiltVersion > 0) {
+                try {
+                    const packSnap = await db.collection('quiz_packs')
+                        .where('examKey', '==', dailyExamKey)
+                        .get();
+                    const unpacked = [];
+                    packSnap.forEach(doc => {
+                        const items = doc.data()?.items;
+                        if (Array.isArray(items)) unpacked.push(...items);
+                    });
+                    if (unpacked.length > 0) loadedItems = unpacked;
+                } catch (packErr) {}
+            }
+
+            // Layer 3: Safe bounded Firestore fallback (until Admin clicks Sync once)
+            if (!loadedItems) {
+                const snapshot = await db.collection("content")
+                    .where("path", ">=", dailyExamKey)
+                    .where("path", "<=", dailyExamKey + "\uf8ff")
+                    .limit(1200)
+                    .get();
+                loadedItems = [];
+                snapshot.forEach(doc => {
+                    const d = doc.data();
+                    const docPath = String(d.path || "").trim();
+                    const belongsToExam = (docPath === dailyExamKey) || docPath.startsWith(dailyExamKey + " > ");
+                    const isValidMcq = (!d.type || d.type === "mcq") && !d.fileUrl && (d.question || d.imageUrl) && d.options && d.options.A && d.options.B;
+                    if (belongsToExam && isValidMcq) {
+                        loadedItems.push({ id: doc.id, ...d });
+                    }
+                });
+            }
+
+            if (window.McqsFastCache && loadedItems.length > 0) {
+                await window.McqsFastCache.set(examCacheKey, loadedItems, versions.contentVersion);
+            }
+
+            loadedItems.forEach(item => {
+                const docPath = String(item.path || "").trim();
                 const belongsToExam = (docPath === dailyExamKey) || docPath.startsWith(dailyExamKey + " > ");
-                const isValidMcq = (!d.type || d.type === "mcq") && !d.fileUrl && (d.question || d.imageUrl) && d.options && d.options.A && d.options.B;
+                const isValidMcq = (!item.type || item.type === "mcq") && !item.fileUrl && (item.question || item.imageUrl) && item.options && item.options.A && item.options.B;
                 if (belongsToExam && isValidMcq) {
-                    const item = { id: doc.id, ...d };
                     rawDocs.push(item);
-                    docById.set(doc.id, item);
+                    docById.set(item.id, item);
                 }
             });
 
@@ -538,20 +584,57 @@ async function _initiateQuizEngine() {
             return;
         }
 
-        // Standard (non-Daily) Quiz Engine
-        let snapshot = await db.collection("content")
-            .where("path", ">=", targetPath)
-            .where("path", "<=", targetPath + "\uf8ff")
-            .limit(350)
-            .get();
-
+        // Standard (non-Daily) Quiz Engine with Phase 2 IndexedDB Cache (0 reads on repeat visits)
+        const stdVersions = typeof window.getLiveCacheVersions === 'function'
+            ? await window.getLiveCacheVersions()
+            : { contentVersion: 1, packsBuiltVersion: 0 };
+        const chapterCacheKey = `chapter_pool_v2::${targetPath}`;
         let allDocs = [];
-        snapshot.forEach(doc => {
-            let d = doc.data();
-            if (!d.type || d.type === "mcq") {
-                allDocs.push({ id: doc.id, ...d });
+
+        // Layer 1: Direct chapter cache in IndexedDB (0 reads)
+        if (window.McqsFastCache) {
+            const cachedChap = await window.McqsFastCache.get(chapterCacheKey);
+            if (cachedChap && Array.isArray(cachedChap.data) && cachedChap.data.length > 0 && cachedChap.version === stdVersions.contentVersion) {
+                allDocs = [...cachedChap.data];
             }
-        });
+        }
+
+        // Layer 2: Reuse full packed exam cache in IndexedDB if already downloaded (0 reads)
+        if (allDocs.length === 0 && window.McqsFastCache && stdVersions.packsBuiltVersion >= stdVersions.contentVersion && stdVersions.packsBuiltVersion > 0) {
+            const rootExamKey = targetPath.split(' > ')[0];
+            const cachedExam = await window.McqsFastCache.get(`exam_pool_v2::${rootExamKey}`);
+            if (cachedExam && Array.isArray(cachedExam.data) && cachedExam.version === stdVersions.contentVersion) {
+                const matched = cachedExam.data.filter(d => {
+                    const dp = String(d.path || '').trim();
+                    return (dp === targetPath || dp.startsWith(targetPath + ' > ')) && (!d.type || d.type === 'mcq');
+                });
+                if (matched.length > 0) {
+                    allDocs = [...matched];
+                }
+            }
+        }
+
+        // Layer 3: Firestore bounded fetch + save to IndexedDB
+        if (allDocs.length === 0) {
+            let snapshot = await db.collection("content")
+                .where("path", ">=", targetPath)
+                .where("path", "<=", targetPath + "\uf8ff")
+                .limit(350)
+                .get();
+
+            snapshot.forEach(doc => {
+                let d = doc.data();
+                let docPath = String(d.path || '').trim();
+                let exactScope = (docPath === targetPath) || docPath.startsWith(targetPath + ' > ');
+                if (exactScope && (!d.type || d.type === "mcq")) {
+                    allDocs.push({ id: doc.id, ...d });
+                }
+            });
+
+            if (window.McqsFastCache && allDocs.length > 0) {
+                await window.McqsFastCache.set(chapterCacheKey, allDocs, stdVersions.contentVersion);
+            }
+        }
 
         if (allDocs.length === 0) {
             mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 40px 20px;">
@@ -866,6 +949,28 @@ async function submitQuiz() {
                 avgTimeCorrect: avgTimeCorrect, avgTimeWrong: avgTimeWrong,
                 subjectBreakdown: subjectBreakdown, timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
+
+            // Phase 2: Atomically update cumulative leaderboard profiles (Exam-specific + All-India Overall)
+            const attemptedNow = correctCount + wrongCount;
+            const profileTargets = Array.from(new Set([examCat, 'ALL']));
+            for (const catKey of profileTargets) {
+                const profDocId = `${encodeURIComponent(catKey)}__${activeUser.uid}`;
+                try {
+                    await db.collection('leaderboard_profiles').doc(profDocId).set({
+                        userId: activeUser.uid,
+                        userName: activeUser.displayName || activeUser.email || 'Student',
+                        examCategory: catKey,
+                        totalScore: firebase.firestore.FieldValue.increment(score),
+                        totalQuizzes: firebase.firestore.FieldValue.increment(1),
+                        totalCorrect: firebase.firestore.FieldValue.increment(correctCount),
+                        totalAttempted: firebase.firestore.FieldValue.increment(attemptedNow),
+                        lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: true });
+                    sessionStorage.removeItem(`mcqs_lb_cache_v2_${catKey}`);
+                } catch (profErr) {
+                    console.warn('Leaderboard profile sync skipped:', profErr.message);
+                }
+            }
         } catch (e) {
             console.error("Error saving quiz results:", e);
         }
