@@ -134,12 +134,20 @@ function waitForFirebaseAuthUser(timeoutMs = 2500) {
     });
 }
 
-function _renderAdminLogin() {
+async function _renderAdminLogin() {
     document.getElementById('breadcrumb-text').innerText = "Security / Admin Access";
 
     if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
         window.location.hash = '#/admin-panel';
         return;
+    }
+
+    if (typeof auth !== 'undefined' && !auth.currentUser) {
+        await waitForFirebaseAuthUser(1800);
+        if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
+            window.location.hash = '#/admin-panel';
+            return;
+        }
     }
 
     const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
