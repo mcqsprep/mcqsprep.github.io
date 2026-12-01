@@ -174,8 +174,11 @@ async function loadCustomTopics() {
 // ==========================================
 function openInAppMaterialViewer(encodedUrl, encodedTitle) {
     const fileUrl = decodeURIComponent(encodedUrl);
-    const title = decodeURIComponent(encodedTitle || "Study Material");
-
+    if (typeof window.isSafeHttpUrl === 'function' && !window.isSafeHttpUrl(fileUrl)) {
+        showNotification("❌ Blocked unsafe file link.");
+        return;
+    }
+    const title = window.escapeHtml ? window.escapeHtml(decodeURIComponent(encodedTitle || "Study Material")) : decodeURIComponent(encodedTitle || "Study Material");
     let existingModal = document.getElementById('inAppPdfViewerModal');
     if (existingModal) existingModal.remove();
 
