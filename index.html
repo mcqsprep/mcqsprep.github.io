@@ -385,7 +385,7 @@
         <div class="search-wrapper" id="searchWrapper">
             <button class="search-icon-btn" onclick="openSearch()">🔍<span class="hide-on-mobile" style="margin-left:5px;">Search</span></button>
             <div class="search-input-container">
-                <input type="text" id="searchInput" placeholder="Search MCQs, chapters..." oninput="handleLiveSearch()" onblur="delayCloseSearch()">
+                <input type="text" id="searchInput" placeholder="Search exams, subjects, chapters..." oninput="handleLiveSearch()" onkeydown="handleLiveSearchKeydown(event)" onblur="delayCloseSearch()">
                 <button class="search-close-btn" onclick="closeSearch()" onmousedown="closeSearch()">✕</button>
                 <div class="suggestions-dropdown" id="searchSuggestions"></div>
             </div>
@@ -562,10 +562,10 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="js/1-config.js?v=110"></script>
-    <script defer src="js/2-auth-router.js?v=110"></script>
-    <script defer src="js/3-ui-progress.js?v=110"></script>
-    <script defer src="js/4-quiz-engine.js?v=110"></script>
-    <script defer src="js/5-ai-tutor.js?v=110"></script>
+    <script defer src="js/1-config.js?v=111"></script>
+    <script defer src="js/2-auth-router.js?v=111"></script>
+    <script defer src="js/3-ui-progress.js?v=111"></script>
+    <script defer src="js/4-quiz-engine.js?v=111"></script>
+    <script defer src="js/5-ai-tutor.js?v=111"></script>
 </body>
 </html>
