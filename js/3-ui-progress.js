@@ -1198,10 +1198,6 @@ function _renderBaseViewFallback() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch(err) { console.error("Render View Error:", err); }
 }
-mc.innerHTML = `<div class="page-transition">${h}</div>`;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch(err) { console.error("Render View Error:", err); }
-}
 
 // ==========================================
 // PHASE 3.2: SINGLE CLEAN VIEW DISPATCHER (PC / MOBILE-APP / MOBILE-WEB)
