@@ -1,5 +1,5 @@
 // ==========================================
-// 5. CUSTOM QUIZ ENGINE
+// 5. CUSTOM QUIZ ENGINE (PHASE 1 + 2 + 3.1 COMPLETE)
 // ==========================================
 let currentQuizPath = "";
 let currentQuestions = [];
@@ -9,15 +9,14 @@ let currentTimer = null;
 let timeSpent = {};
 
 const QUIZ_MATH_DELIMS = [
-    {left: '$$', right: '$$', display: true},
-    {left: '$', right: '$', display: false},
-    {left: '\\(', right: '\\)', display: false},
-    {left: '\\[', right: '\\]', display: true}
+    { left: '$$', right: '$$', display: true },
+    { left: '$', right: '$', display: false },
+    { left: '\\(', right: '\\)', display: false },
+    { left: '\\[', right: '\\]', display: true }
 ];
 
 // ==========================================
-// PHASE 3.1: STUDENT DIAGRAM/TABLE STYLES, LIGHTBOX & MASTERY/RESUME HELPERS
-// (Moved cleanly out of js/6-admin.js so students never download admin code)
+// STUDENT DIAGRAM/TABLE STYLES, LIGHTBOX & MASTERY/RESUME HELPERS
 // ==========================================
 (function injectStudentQuizMediaStyles() {
     if (document.getElementById('mcqs-diagram-qimg-styles')) return;
@@ -423,7 +422,6 @@ function _computeExamWeightedQuotas(examDisplayName, detectedSubjects, totalQuot
     const cleanExam = String(examDisplayName || '').toLowerCase();
     const dateSeed = String(cycleDateStr || '2026-01-01').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
 
-    // Helper to allocate integer quotas summing exactly to totalQuota via Largest Remainder Method
     const allocateByWeights = (groups, total) => {
         if (!groups.length || total <= 0) return [];
         const weightSum = groups.reduce((s, g) => s + g.weight, 0) || 1;
@@ -442,14 +440,12 @@ function _computeExamWeightedQuotas(examDisplayName, detectedSubjects, totalQuot
     let groupDefs = null;
 
     if (/\bneet\b/i.test(cleanExam)) {
-        // Official NEET-UG format: Biology 50% (Botany 25% + Zoology 25%), Physics 25%, Chemistry 25%
         groupDefs = [
             { id: 'biology', weight: 0.50, match: s => /botany|zoology|biology|life\s*science/i.test(s) },
             { id: 'physics', weight: 0.25, match: s => /physics/i.test(s) },
             { id: 'chemistry', weight: 0.25, match: s => /chemistry/i.test(s) }
         ];
     } else if (/\bjee\b/i.test(cleanExam)) {
-        // Official JEE format: Physics 33.3%, Chemistry 33.3%, Mathematics 33.3%
         groupDefs = [
             { id: 'physics', weight: 1 / 3, match: s => /physics/i.test(s) },
             { id: 'chemistry', weight: 1 / 3, match: s => /chemistry/i.test(s) },
@@ -478,7 +474,6 @@ function _computeExamWeightedQuotas(examDisplayName, detectedSubjects, totalQuot
         }
     }
 
-    // General Knowledge & all other exams: balanced equal % weightage across every uploaded subject
     const equalGroups = detectedSubjects.map(s => ({ id: s, weight: 1, subjects: [s] }));
     return allocateByWeights(equalGroups, totalQuota);
 }
@@ -491,6 +486,7 @@ async function _initiateQuizEngine(optionalPathString) {
     let targetPath = (typeof optionalPathString === 'string' && optionalPathString.trim())
         ? optionalPathString.trim()
         : currentPath.join(" > ");
+
     if (!targetPath) {
         mc.innerHTML = "<div class='card'><p>Invalid quiz path.</p><button class='btn-exam' onclick='goBack()'>Go Back</button></div>";
         return;
@@ -500,9 +496,11 @@ async function _initiateQuizEngine(optionalPathString) {
     let originalPath = targetPath;
     let dailyExamKey = "";
     let cleanExamName = "";
-    if (currentPath[0] === "Daily Quiz Challenge" && currentPath.length > 1) {
+
+    const pathSegments = targetPath.split(" > ").filter(Boolean);
+    if (pathSegments[0] === "Daily Quiz Challenge" && pathSegments.length > 1) {
         isDailyQuiz = true;
-        dailyExamKey = currentPath[1];
+        dailyExamKey = pathSegments[1];
         targetPath = dailyExamKey;
         originalPath = `Daily Quiz Challenge > ${dailyExamKey}`;
 
@@ -526,7 +524,7 @@ async function _initiateQuizEngine(optionalPathString) {
 
     mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 50px 20px;">
         <h2 class="section-title" style="justify-content:center;">⚙️ Preparing Practice Session...</h2>
-        <p style="color:var(--text-muted);">Building 20 weighted questions across all subjects &amp; difficulty levels for ${displayLabel}...</p>
+        <p style="color:var(--text-muted);">Loading questions for ${window.escapeHtml ? window.escapeHtml(displayLabel) : displayLabel}...</p>
     </div>`;
 
     try {
@@ -548,13 +546,13 @@ async function _initiateQuizEngine(optionalPathString) {
                 ? await getDailyQuizState(originalPath)
                 : { correctIds: [], wrongIds: [], skippedIds: [], lastCompletedCycle: '', assignedCycle: '', assignedIds: [] };
 
-            // 1. Check 12:01 AM daily lock — if today's 20-question set is already finished, show countdown until 12:01 AM
+            // 1. Check 12:01 AM daily lock
             if (dailyState.lastCompletedCycle === cycleInfo.cycleDate) {
                 _renderDailyQuizLockedScreen(mc, displayLabel, dailyState, cycleInfo);
                 return;
             }
 
-            // 2. Phase 2 Fast Loader: IndexedDB (0 reads) -> quiz_packs (1-3 reads) -> Safe bounded fallback
+            // 2. Phase 2 Fast Loader: IndexedDB (0 reads) -> quiz_packs (1-3 reads) -> Bounded Fallback
             const versions = typeof window.getLiveCacheVersions === 'function'
                 ? await window.getLiveCacheVersions()
                 : { contentVersion: 1, packsBuiltVersion: 0 };
@@ -564,7 +562,6 @@ async function _initiateQuizEngine(optionalPathString) {
 
             let loadedItems = null;
 
-            // Layer 1: IndexedDB local cache (0 Firestore reads, <15ms)
             if (window.McqsFastCache) {
                 const cached = await window.McqsFastCache.get(examCacheKey);
                 if (cached && Array.isArray(cached.data) && cached.data.length > 0 && cached.version === versions.contentVersion) {
@@ -572,7 +569,6 @@ async function _initiateQuizEngine(optionalPathString) {
                 }
             }
 
-            // Layer 2: Pre-packed quiz_packs chunks (1-3 reads instead of 1,000+)
             if (!loadedItems && versions.packsBuiltVersion >= versions.contentVersion && versions.packsBuiltVersion > 0) {
                 try {
                     const packSnap = await db.collection('quiz_packs')
@@ -587,7 +583,6 @@ async function _initiateQuizEngine(optionalPathString) {
                 } catch (packErr) {}
             }
 
-            // Layer 3: Safe bounded Firestore fallback (until Admin clicks Sync once)
             if (!loadedItems) {
                 const snapshot = await db.collection("content")
                     .where("path", ">=", dailyExamKey)
@@ -629,7 +624,7 @@ async function _initiateQuizEngine(optionalPathString) {
                 return;
             }
 
-            // 3. If today's 20 questions were already generated earlier today (user exited before finishing), restore the exact same set
+            // 3. Restore today's already-assigned set if exited early
             if (dailyState.assignedCycle === cycleInfo.cycleDate && Array.isArray(dailyState.assignedIds) && dailyState.assignedIds.length > 0) {
                 const restored = dailyState.assignedIds.map(id => docById.get(id)).filter(Boolean);
                 if (restored.length > 0) {
@@ -644,7 +639,7 @@ async function _initiateQuizEngine(optionalPathString) {
                 }
             }
 
-            // 4. Build mastered (correct) vs retry (wrong + skipped) sets across Daily Quiz & regular practice history
+            // 4. Build mastered vs retry sets
             const getQuestionSig = (q) => {
                 const qText = String(q.rawQuestionText || q.question || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
                 const optA = String(q.options?.A || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -656,7 +651,6 @@ async function _initiateQuizEngine(optionalPathString) {
             const wrongSet = new Set(dailyState.wrongIds || []);
             const skippedSet = new Set(dailyState.skippedIds || []);
 
-            // Also include previously wrong/skipped questions from regular chapter practice under this exam
             try {
                 const uid = ((typeof currentUser !== 'undefined' && currentUser) || window.currentUser)?.uid || 'guest';
                 const topicProgMap = JSON.parse(localStorage.getItem(`mcqsprep_topic_progress_v2_${uid}`) || '{}');
@@ -693,7 +687,7 @@ async function _initiateQuizEngine(optionalPathString) {
             // 5. Deduplicate & bucket by Subject -> Retry/Fresh -> Difficulty
             const seenSig = new Set();
             const uniqueTotalDocs = [];
-            const subjectPools = {}; // subject -> { retry: {easy, medium, hard, mixed}, fresh: {easy, medium, hard, mixed} }
+            const subjectPools = {};
             let totalAvailableEligible = 0;
 
             rawDocs.forEach(q => {
@@ -702,7 +696,6 @@ async function _initiateQuizEngine(optionalPathString) {
                 seenSig.add(sig);
                 uniqueTotalDocs.push(q);
 
-                // Never repeat already-correct (mastered) questions
                 if (correctSet.has(q.id) || correctSigSet.has(sig)) return;
 
                 const parts = String(q.path || '').split(' > ').map(s => s.trim()).filter(Boolean);
@@ -756,7 +749,6 @@ async function _initiateQuizEngine(optionalPathString) {
                 return;
             }
 
-            // Shuffle every internal bucket so difficulty & topics are always randomized
             const diffKeys = ['easy', 'medium', 'hard', 'mixed'];
             const allSubjects = Object.keys(subjectPools);
             allSubjects.forEach(s => {
@@ -767,7 +759,6 @@ async function _initiateQuizEngine(optionalPathString) {
                 });
             });
 
-            // 6. Compute exact Exam-Format % Weightage Quotas totaling 20
             const weightedGroups = _computeExamWeightedQuotas(cleanExamName, allSubjects, DAILY_LIMIT, cycleInfo.cycleDate);
             const diffCycle = shuffleInPlace(['easy', 'medium', 'hard', 'mixed']);
 
@@ -791,9 +782,8 @@ async function _initiateQuizEngine(optionalPathString) {
 
             const selected = [];
             let globalRetriesPicked = 0;
-            const GLOBAL_SOFT_RETRY_CAP = 7; // Up to ~35% (7 of 20) retries when plenty of fresh questions exist
+            const GLOBAL_SOFT_RETRY_CAP = 7;
 
-            // Pass A: Fill each weighted group according to exam % weightage (mixing previously wrong/skipped + fresh)
             weightedGroups.forEach((grp, gIdx) => {
                 const subjs = shuffleInPlace([...grp.subjects]);
                 const quota = grp.quota;
@@ -806,7 +796,6 @@ async function _initiateQuizEngine(optionalPathString) {
                     quota > 0 ? Math.max(1, Math.round(quota * 0.35)) : 0
                 );
 
-                // A1: Pick previously Wrong (priority) then Skipped questions for this exam group
                 let retryRound = 0;
                 let pickedRetriesHere = 0;
                 while (pickedRetriesHere < groupRetryTarget && pickedForGroup < quota) {
@@ -826,7 +815,6 @@ async function _initiateQuizEngine(optionalPathString) {
                     retryRound++;
                 }
 
-                // A2: Fill remaining quota of this group with brand-new Fresh questions across all sub-subjects & difficulties
                 let freshRound = 0;
                 while (pickedForGroup < quota) {
                     let added = false;
@@ -842,7 +830,6 @@ async function _initiateQuizEngine(optionalPathString) {
                     freshRound++;
                 }
 
-                // A3: If this group ran out of fresh questions before meeting its quota, pull additional retries from this group
                 let extraRetryRound = 0;
                 while (pickedForGroup < quota) {
                     let added = false;
@@ -861,7 +848,6 @@ async function _initiateQuizEngine(optionalPathString) {
                 }
             });
 
-            // Pass B: If any subject had fewer uploaded questions than its quota, redistribute shortfall across remaining available subjects
             const shuffledSubjsAll = shuffleInPlace([...allSubjects]);
             let fillRound = 0;
             while (selected.length < DAILY_LIMIT) {
@@ -882,7 +868,6 @@ async function _initiateQuizEngine(optionalPathString) {
 
             const finalDailySet = shuffleInPlace(selected);
 
-            // Persist today's 20-question set so re-entering before submitting keeps today's exact quiz
             if (typeof saveDailyQuizState === 'function') {
                 await saveDailyQuizState(originalPath, {
                     assignedCycle: cycleInfo.cycleDate,
@@ -1120,6 +1105,10 @@ async function _initiateQuizEngine(optionalPathString) {
             _qeWriteAllTopicsProgressMap(map);
             _qeLaunchSession(targetPath, shuffleArrayNonSerial(allDocs), null);
         };
+    } catch (err) {
+        mc.innerHTML = `<div class="card"><h2 class="section-title" style="color:var(--wrong-red); justify-content:center;">Error</h2><p style="text-align:center;">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><div style="text-align:center;"><button class="btn-exam" onclick="goBack()">Go Back</button></div></div>`;
+    }
+}
 
 function jumpToQuestion(idx) {
     if (idx < 0 || idx >= currentQuestions.length || idx === currentIndex) return;
@@ -1156,12 +1145,17 @@ function renderQuizInterface() {
 
     const mc = document.getElementById('dynamic-content');
     let q = currentQuestions[currentIndex];
-    if(!q) return;
+    if (!q) return;
+
+    if (typeof window.saveLiveQuizSessionProgress === 'function') {
+        window.saveLiveQuizSessionProgress();
+    }
 
     let total = currentQuestions.length;
     let progressPct = ((currentIndex + 1) / total) * 100;
     let savedAnswer = userAnswers[q.id];
     let isBookmarked = Array.isArray(userBookmarks) && userBookmarks.includes(q.id);
+    let attemptedNow = Object.keys(userAnswers || {}).length;
 
     let paletteHtml = currentQuestions.map((item, idx) => {
         let isCurrent = idx === currentIndex;
@@ -1189,15 +1183,15 @@ function renderQuizInterface() {
         <div class="question-palette">${paletteHtml}</div>
 
         <div class="quiz-question-text" id="qText">${window.sanitizeHtml(q.question)}</div>
-        ${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="window.open(this.src, '_blank')">` : ''}
+        ${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
         
         <div id="options-container">
             ${['A', 'B', 'C', 'D'].map(opt => {
                 let text = q.options ? q.options[opt] : '';
-                if(!text) return '';
+                if (!text) return '';
                 
                 let btnClass = 'quiz-option';
-                if(savedAnswer === opt) btnClass += ' selected';
+                if (savedAnswer === opt) btnClass += ' selected';
                 
                 return `<div class="${btnClass}" onclick="selectOption('${opt}')">
                     <span style="background: rgba(255,255,255,0.1); width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; margin-right: 12px; font-weight: bold; font-size: 13px;">${opt}</span>
@@ -1212,38 +1206,39 @@ function renderQuizInterface() {
                 <button class="btn-exam ${isBookmarked ? 'bookmarked' : ''}" onclick="bookmarkQuestion('${q.id}')" style="background:rgba(255,255,255,0.05); color:var(--text-light); border: 1px solid rgba(255,255,255,0.1);">🔖 ${isBookmarked ? 'Saved' : 'Save'}</button>
                 <button class="btn-exam" onclick="flagQuestionDoubt('${q.id}')" style="background:rgba(253, 184, 19, 0.1); color:var(--primary-yellow); border: 1px solid rgba(253,184,19,0.3);" title="Flag for Doubt Review">🚩 Doubt</button>
                 <button class="btn-exam" onclick="openReportModal('${q.id}')" style="background:rgba(244, 67, 54, 0.1); color:var(--wrong-red); border: 1px solid rgba(244,67,54,0.3);">🚨 Report</button>
-                ${currentIndex === total - 1 
-                    ? `<button class="btn-exam" onclick="submitQuiz()" style="background: var(--correct-green); color: white; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);">Submit Quiz ✔</button>` 
-                    : `<button class="btn-exam" onclick="nextQuestion()" style="background: var(--primary-yellow); color: black; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(253, 184, 19, 0.3);">Next &rarr;</button><button type="button" class="btn-exam btn-anytime-submit" onclick="triggerAnytimeQuizSubmit()" title="Save and submit your attempted questions right now">✅ SUBMIT (${Object.keys(userAnswers || {}).length}/${total})</button>`}
+                ${currentIndex === total - 1
+                    ? `<button class="btn-exam" onclick="submitQuiz()" style="background: var(--correct-green); color: white; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);">Submit Quiz ✔</button>`
+                    : `<button class="btn-exam" onclick="nextQuestion()" style="background: var(--primary-yellow); color: black; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(253, 184, 19, 0.3);">Next &rarr;</button><button type="button" class="btn-exam btn-anytime-submit" onclick="triggerAnytimeQuizSubmit()" title="Save and submit your attempted questions right now">✅ SUBMIT (${attemptedNow}/${total})</button>`}
             </div>
         </div>
     </div>`;
 
     mc.innerHTML = html;
-    
+
     if (typeof renderMathInElement === 'function') {
         const qEl = document.getElementById('qText');
         if (qEl) renderMathInElement(qEl, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
-        ['A','B','C','D'].forEach(opt => {
-            let el = document.getElementById('optText_'+opt);
-            if(el) renderMathInElement(el, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
+        ['A', 'B', 'C', 'D'].forEach(opt => {
+            let el = document.getElementById('optText_' + opt);
+            if (el) renderMathInElement(el, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
         });
     }
 }
 
 function selectOption(opt) {
     let q = currentQuestions[currentIndex];
+    if (!q) return;
     if (userAnswers[q.id] === opt) {
         delete userAnswers[q.id];
     } else {
         userAnswers[q.id] = opt;
     }
-    if (typeof window.saveLiveQuizSessionProgress === 'function') window.saveLiveQuizSessionProgress();
     renderQuizInterface();
 }
+
 function nextQuestion() {
     stopQuestionTimer();
-    if(currentIndex < currentQuestions.length - 1) {
+    if (currentIndex < currentQuestions.length - 1) {
         currentIndex++;
         renderQuizInterface();
         startQuestionTimer();
@@ -1252,7 +1247,7 @@ function nextQuestion() {
 
 function prevQuestion() {
     stopQuestionTimer();
-    if(currentIndex > 0) {
+    if (currentIndex > 0) {
         currentIndex--;
         renderQuizInterface();
         startQuestionTimer();
@@ -1264,20 +1259,20 @@ function startQuestionTimer() {
     qStartTime = Date.now();
     if (!currentQuestions[currentIndex]) return;
     let qId = currentQuestions[currentIndex].id;
-    if(!timeSpent[qId]) timeSpent[qId] = 0;
-    
-    if(currentTimer) clearInterval(currentTimer);
+    if (!timeSpent[qId]) timeSpent[qId] = 0;
+
+    if (currentTimer) clearInterval(currentTimer);
     currentTimer = setInterval(() => {
         let totalS = Math.floor((timeSpent[qId] + (Date.now() - qStartTime)) / 1000);
         let m = String(Math.floor(totalS / 60)).padStart(2, '0');
         let s = String(totalS % 60).padStart(2, '0');
         let d = document.getElementById('qTimerDisplay');
-        if(d) d.innerText = `⏱ ${m}:${s}`;
+        if (d) d.innerText = `⏱ ${m}:${s}`;
     }, 1000);
 }
 
 function stopQuestionTimer() {
-    if(currentTimer) clearInterval(currentTimer);
+    if (currentTimer) clearInterval(currentTimer);
     if (!currentQuestions[currentIndex]) return;
     let qId = currentQuestions[currentIndex].id;
     timeSpent[qId] = (timeSpent[qId] || 0) + (Date.now() - qStartTime);
@@ -1285,8 +1280,13 @@ function stopQuestionTimer() {
 
 async function submitQuiz(skipConfirm = false) {
     stopQuestionTimer();
-    if (!skipConfirm && !confirm("Are you sure you want to submit your test?")) { startQuestionTimer(); return; }
-    if (typeof window.recordSubmittedQuizMastery === 'function') window.recordSubmittedQuizMastery();
+    if (!skipConfirm && !confirm("Are you sure you want to submit your test?")) {
+        startQuestionTimer();
+        return;
+    }
+    if (typeof window.recordSubmittedQuizMastery === 'function') {
+        window.recordSubmittedQuizMastery();
+    }
 
     const mc = document.getElementById('dynamic-content');
     mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 50px 20px;"><h2 class="section-title" style="justify-content:center;">📊 Calculating Results...</h2></div>`;
@@ -1304,7 +1304,7 @@ async function submitQuiz(skipConfirm = false) {
         let uAns = userAnswers[q.id];
         let isCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(uAns);
         let tSpent = Math.floor((timeSpent[q.id] || 0) / 1000);
-        
+
         let pathParts = (q.path || currentQuizPath).split(' > ').map(s => s.trim()).filter(Boolean);
         let subject = pathParts.length > 1 ? pathParts[1].replace(/^\d+\.\s*/, '') : 'General';
         let subjLower = subject.toLowerCase();
@@ -1325,7 +1325,7 @@ async function submitQuiz(skipConfirm = false) {
     let avgTimeCorrect = correctCount > 0 ? Math.round(totalTimeC / correctCount) : 0;
     let avgTimeWrong = wrongCount > 0 ? Math.round(totalTimeW / wrongCount) : 0;
     let totalTimeTaken = Math.floor(Object.values(timeSpent).reduce((a, b) => a + b, 0) / 1000);
-    
+
     let timeM = Math.floor(totalTimeTaken / 60); let timeS = totalTimeTaken % 60; let timeStr = `${timeM}m ${timeS}s`;
     let attemptedIds = currentQuestions.filter(q => !!userAnswers[q.id]).map(q => q.id);
     const isDailySubmission = String(currentQuizPath || '').startsWith('Daily Quiz Challenge > ');
@@ -1506,7 +1506,7 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
 
 function _renderQuizReview(filterMode) {
     const mc = document.getElementById('dynamic-content');
-    
+
     let tabsHtml = `
     <div class="review-tabs">
         <button class="review-tab-btn ${filterMode === 'all' ? 'active' : ''}" style="${filterMode === 'all' ? 'background:rgba(255,255,255,0.1); color:white; border-color:white;' : ''}" onclick="_renderQuizReview('all')">All (${currentQuestions.length})</button>
@@ -1515,18 +1515,18 @@ function _renderQuizReview(filterMode) {
     </div>`;
 
     let html = `<div class="card page-transition"><h2 class="section-title">Detailed Solutions</h2>${tabsHtml}<div id="review-list">`;
-    
+
     let count = 0;
     currentQuestions.forEach((q, index) => {
         let uAns = userAnswers[q.id];
         let isCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(uAns);
-        
+
         if (filterMode === 'wrong' && (isCorrect || !uAns)) return;
         if (filterMode === 'skipped' && uAns) return;
         count++;
 
-        let badge = isCorrect ? `<span style="background:var(--correct-green); color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">✅ Correct</span>` : 
-                    (!uAns ? `<span style="background:#555; color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">⏭ Skipped</span>` : 
+        let badge = isCorrect ? `<span style="background:var(--correct-green); color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">✅ Correct</span>` :
+                    (!uAns ? `<span style="background:#555; color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">⏭ Skipped</span>` :
                              `<span style="background:var(--wrong-red); color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">❌ Wrong</span>`);
 
         html += `
@@ -1536,19 +1536,19 @@ function _renderQuizReview(filterMode) {
                 ${badge}
             </div>
             <div style="font-weight:500; font-size:15px; margin-bottom:15px; color:#fff;" id="revQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
-            ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid #333;">` : ''}
+            ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid #333; cursor:zoom-in;" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
             
             <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:15px;">
-                ${['A','B','C','D'].map(opt => {
+                ${['A', 'B', 'C', 'D'].map(opt => {
                     let text = q.options ? q.options[opt] : '';
-                    if(!text) return '';
+                    if (!text) return '';
                     let isTrueCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(opt);
                     let isUserSelect = (uAns === opt);
-                    
+
                     let bg = "rgba(255,255,255,0.03)"; let border = "#333"; let color = "#aaa";
                     if (isTrueCorrect) { bg = "rgba(76, 175, 80, 0.15)"; border = "var(--correct-green)"; color = "#fff"; }
                     else if (isUserSelect && !isTrueCorrect) { bg = "rgba(244, 67, 54, 0.15)"; border = "var(--wrong-red)"; color = "#fff"; }
-                    
+
                     return `<div style="background:${bg}; border:1px solid ${border}; color:${color}; padding:10px 14px; border-radius:6px; font-size:14px; display:flex; align-items:center; gap:10px;" id="revOpt_${q.id}_${opt}">
                         <span style="font-weight:bold; font-size:12px; opacity:0.8;">${opt}</span>${window.sanitizeHtml(text)}
                     </div>`;
@@ -1571,18 +1571,18 @@ function _renderQuizReview(filterMode) {
         </div>`;
     });
 
-    if(count === 0) html += `<p style="text-align:center; color:var(--text-muted); padding:20px;">No questions match this filter.</p>`;
-    
+    if (count === 0) html += `<p style="text-align:center; color:var(--text-muted); padding:20px;">No questions match this filter.</p>`;
+
     html += `<button class="btn-exam" onclick="goBack()" style="width:100%; margin-top:20px; background:#1c1c24; border-color:#333;">&larr; Exit to Dashboard</button></div></div>`;
     mc.innerHTML = html;
-    
+
     if (typeof renderMathInElement === 'function') {
         currentQuestions.forEach(q => {
-            let elQ = document.getElementById('revQ_'+q.id); if(elQ) renderMathInElement(elQ, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
-            ['A','B','C','D'].forEach(opt => {
-                let elO = document.getElementById(`revOpt_${q.id}_${opt}`); if(elO) renderMathInElement(elO, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
+            let elQ = document.getElementById('revQ_' + q.id); if (elQ) renderMathInElement(elQ, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
+            ['A', 'B', 'C', 'D'].forEach(opt => {
+                let elO = document.getElementById(`revOpt_${q.id}_${opt}`); if (elO) renderMathInElement(elO, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
             });
-            let elE = document.getElementById('revExp_'+q.id); if(elE) renderMathInElement(elE, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
+            let elE = document.getElementById('revExp_' + q.id); if (elE) renderMathInElement(elE, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
         });
     }
 }
@@ -1590,7 +1590,7 @@ function _renderQuizReview(filterMode) {
 function toggleViewAnswer(id) {
     const el = document.getElementById(id);
     if (!el) return;
-    if(el.style.display === 'none' || el.style.display === '') el.style.display = 'block';
+    if (el.style.display === 'none' || el.style.display === '') el.style.display = 'block';
     else el.style.display = 'none';
 }
 
