@@ -3076,23 +3076,194 @@ function closeSearch() {
     if(suggestions) suggestions.style.display = 'none';
 }
 let searchTimeout;
+let _mcqsHoldSearchNotice = false;
+
 function delayCloseSearch() {
     clearTimeout(searchTimeout);
+    if (_mcqsHoldSearchNotice) return;
     searchTimeout = setTimeout(() => {
         const wrapper = document.getElementById('searchWrapper');
-        if(wrapper && !wrapper.contains(document.activeElement)) {
+        if (wrapper && !wrapper.contains(document.activeElement)) {
             closeSearch();
         }
     }, 250);
 }
+
 let _liveSearchDebounceTimer = null;
 const _liveSearchMemoCache = new Map();
+
+function _findMatchingTopicsForNavbar(qLower) {
+    const topicMatchesMap = new Map();
+    const deletedSet = new Set((topicOverrides && topicOverrides.deletedPaths) || []);
+
+    function scanTopics(obj, pathArr = []) {
+        for (let k in obj) {
+            if (k === "Daily Quiz Challenge") continue;
+            let nextPath = [...pathArr, k];
+            let fullStr = nextPath.join(' > ');
+            if (deletedSet.has(fullStr)) continue;
+            let dispName = getTopicDisplayName(nextPath, k).toLowerCase();
+            if (k.toLowerCase().includes(qLower) || dispName.includes(qLower)) {
+                topicMatchesMap.set(fullStr, nextPath);
+            }
+            if (obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) {
+                scanTopics(obj[k], nextPath);
+            }
+        }
+    }
+    scanTopics(appData);
+
+    Object.keys(customTopicTypes).forEach(fullStr => {
+        if (deletedSet.has(fullStr) || fullStr.startsWith("Daily Quiz Challenge")) return;
+        let parts = fullStr.split(' > ').filter(Boolean);
+        let leafRaw = parts[parts.length - 1] || '';
+        let leafDisp = getTopicDisplayName(parts, leafRaw).toLowerCase();
+        if ((leafRaw.toLowerCase().includes(qLower) || leafDisp.includes(qLower)) && !topicMatchesMap.has(fullStr)) {
+            topicMatchesMap.set(fullStr, parts);
+        }
+    });
+
+    return Array.from(topicMatchesMap.values());
+}
+
+function _isLikelyQuestionQuery(rawQuery, topicMatchCount = 0) {
+    const q = String(rawQuery || '').trim();
+    if (!q) return false;
+    const words = q.split(/\s+/).filter(Boolean);
+    const endsWithQMark = /\?\s*$/.test(q);
+    const startsWithQuestionWord = /^(?:what|why|how|which|when|where|who|whom|whose|can|could|does|do|did|is|are|was|were|will|would|should|define|explain|describe|state|calculate|find|derive|prove|solve|compare|distinguish|differentiate|name|list|give|write|identify|select|choose|observe|according\s+to|in\s+which|if\s+a|a\s+body|an\s+object|assertion|statement)\b/i.test(q);
+    const hasMcqOptions = /\([A-D]\)|\b[A-D]\)\s+/i.test(q);
+
+    if (endsWithQMark && words.length >= 2) return true;
+    if (hasMcqOptions) return true;
+    if (startsWithQuestionWord && words.length >= 3) return true;
+    if (topicMatchCount === 0 && (words.length >= 4 || q.length >= 26)) return true;
+    return false;
+}
+
+window.redirectSearchQueryToAskAI = function(encodedQuery) {
+    const query = decodeURIComponent(encodedQuery || '').trim();
+    _mcqsHoldSearchNotice = false;
+    const searchInp = document.getElementById('searchInput');
+    if (searchInp) searchInp.value = '';
+    closeSearch();
+
+    // On Mobile Website (browser), Ask AI is an Installed App exclusive
+    const isMobWeb = window.McqsViewDispatcher && window.McqsViewDispatcher.getMode() === 'mobile-web';
+    if (isMobWeb) {
+        if (typeof window.handleMobileWebUniversalInstall === 'function') {
+            window.handleMobileWebUniversalInstall();
+        } else if (typeof showNotification === 'function') {
+            showNotification('📲 Install the free MCQsPrep App to use Ask AI Tutor!');
+        }
+        return;
+    }
+
+    if (typeof window.openAIModal === 'function') {
+        window.openAIModal();
+        setTimeout(async () => {
+            const aiInput = document.getElementById('aiTextInput');
+            if (aiInput && query) {
+                aiInput.value = query;
+                if (typeof autoExpandTextarea === 'function') autoExpandTextarea(aiInput);
+                aiInput.focus();
+                if (typeof window.handleAIFuzzySuggestions === 'function') {
+                    await window.handleAIFuzzySuggestions();
+                }
+            }
+        }, 120);
+    }
+};
+
+function _showQuestionInAskAINotice(suggestionsEl, rawQuery) {
+    const isMobWeb = window.McqsViewDispatcher && window.McqsViewDispatcher.getMode() === 'mobile-web';
+    const safeQ = window.escapeHtml ? window.escapeHtml(rawQuery.length > 90 ? rawQuery.slice(0, 90) + '...' : rawQuery) : rawQuery;
+    const encodedQ = encodeURIComponent(rawQuery);
+
+    const cardBg = isMobWeb ? '#eff6ff' : 'rgba(253, 184, 19, 0.08)';
+    const cardBorder = isMobWeb ? '#bfdbfe' : 'rgba(253, 184, 19, 0.45)';
+    const titleColor = isMobWeb ? '#1d4ed8' : '#fdb813';
+    const textColor = isMobWeb ? '#334155' : '#cbd5e1';
+    const btnBg = isMobWeb ? 'linear-gradient(135deg, #2563eb, #1d4ed8)' : 'linear-gradient(135deg, #fdb813, #f59e0b)';
+    const btnColor = isMobWeb ? '#ffffff' : '#000000';
+    const btnLabel = isMobWeb ? '📲 Install App to Use Ask AI Tutor →' : '✨ Search Question in Ask AI Tutor →';
+
+    _mcqsHoldSearchNotice = true;
+    clearTimeout(searchTimeout);
+
+    suggestionsEl.innerHTML = `
+        <div style="padding:14px; background:${cardBg}; border-bottom:1px solid ${cardBorder};">
+            <div style="font-size:12.5px; font-weight:900; color:${titleColor}; margin-bottom:5px;">
+                ✨ Looking for a Question? Use Ask AI Tutor!
+            </div>
+            <div style="font-size:12px; color:${textColor}; line-height:1.45; margin-bottom:10px;">
+                This search bar is for finding <b>exams, subjects &amp; chapters</b> only. Search <i>"${safeQ}"</i> inside <b>Ask AI Tutor</b> for live question suggestions &amp; step-by-step answers.
+            </div>
+            <button type="button"
+                onmousedown="event.preventDefault(); redirectSearchQueryToAskAI('${encodedQ}')"
+                onclick="redirectSearchQueryToAskAI('${encodedQ}')"
+                style="width:100%; background:${btnBg}; color:${btnColor}; border:none; border-radius:9px; padding:10px 12px; font-size:12.5px; font-weight:900; cursor:pointer; font-family:inherit;">
+                ${btnLabel}
+            </button>
+        </div>
+    `;
+    suggestionsEl.style.display = 'block';
+
+    if (typeof showNotification === 'function') {
+        showNotification('✨ Topic search only — please search questions in Ask AI Tutor!');
+    }
+}
+
+window.handleLiveSearchKeydown = function(event) {
+    if (!event || (event.key !== 'Enter' && event.keyCode !== 13)) return;
+    event.preventDefault();
+
+    const inputEl = document.getElementById('searchInput');
+    const suggestions = document.getElementById('searchSuggestions');
+    if (!inputEl || !suggestions) return;
+
+    const rawQuery = inputEl.value.trim();
+    if (!rawQuery) return;
+
+    clearTimeout(_liveSearchDebounceTimer);
+    const topicMatches = _findMatchingTopicsForNavbar(rawQuery.toLowerCase());
+
+    if (_isLikelyQuestionQuery(rawQuery, topicMatches.length)) {
+        _showQuestionInAskAINotice(suggestions, rawQuery);
+        return;
+    }
+
+    if (topicMatches.length > 0) {
+        _mcqsHoldSearchNotice = false;
+        const encodedPath = topicMatches[0].map(encodeURIComponent).join('/');
+        window.location.hash = '#/path/' + encodedPath;
+        closeSearch();
+        return;
+    }
+
+    // No matching topic on Enter: gently guide user to Ask AI Tutor
+    _showQuestionInAskAINotice(suggestions, rawQuery);
+};
+
+// Close held Ask-AI search notice if user taps anywhere outside #searchWrapper
+if (!window._mcqsSearchOutsideClickBound) {
+    window._mcqsSearchOutsideClickBound = true;
+    document.addEventListener('click', (e) => {
+        if (!_mcqsHoldSearchNotice) return;
+        const wrapper = document.getElementById('searchWrapper');
+        if (wrapper && !wrapper.contains(e.target)) {
+            _mcqsHoldSearchNotice = false;
+            closeSearch();
+        }
+    });
+}
 
 function handleLiveSearch() {
     const inputEl = document.getElementById('searchInput');
     const suggestions = document.getElementById('searchSuggestions');
     if (!inputEl || !suggestions) return;
 
+    _mcqsHoldSearchNotice = false;
     const rawQuery = inputEl.value.trim();
     if (rawQuery.length < 2) {
         clearTimeout(_liveSearchDebounceTimer);
@@ -3101,48 +3272,20 @@ function handleLiveSearch() {
     }
 
     clearTimeout(_liveSearchDebounceTimer);
-    _liveSearchDebounceTimer = setTimeout(async () => {
+    _liveSearchDebounceTimer = setTimeout(() => {
         const qLower = rawQuery.toLowerCase();
 
-        // 1. Return instant cached dropdown if searched earlier this session (0 reads)
         if (_liveSearchMemoCache.has(qLower)) {
             suggestions.innerHTML = _liveSearchMemoCache.get(qLower);
             suggestions.style.display = 'block';
             return;
         }
 
+        // Strict Topic/Chapter-Only Live Suggestions (0 questions, 0 Firestore reads)
+        const topicMatches = _findMatchingTopicsForNavbar(qLower);
         let html = '';
-        let topicMatchesMap = new Map();
-        let deletedSet = new Set((topicOverrides && topicOverrides.deletedPaths) || []);
 
-        function scanTopics(obj, pathArr = []) {
-            for (let k in obj) {
-                if (k === "Daily Quiz Challenge") continue;
-                let nextPath = [...pathArr, k];
-                let fullStr = nextPath.join(' > ');
-                if (deletedSet.has(fullStr)) continue;
-                let dispName = getTopicDisplayName(nextPath, k).toLowerCase();
-                if (k.toLowerCase().includes(qLower) || dispName.includes(qLower)) {
-                    topicMatchesMap.set(fullStr, nextPath);
-                }
-                if (obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) {
-                    scanTopics(obj[k], nextPath);
-                }
-            }
-        }
-        scanTopics(appData);
-
-        Object.keys(customTopicTypes).forEach(fullStr => {
-            if (deletedSet.has(fullStr) || fullStr.startsWith("Daily Quiz Challenge")) return;
-            let parts = fullStr.split(' > ').filter(Boolean);
-            let leafRaw = parts[parts.length - 1] || '';
-            let leafDisp = getTopicDisplayName(parts, leafRaw).toLowerCase();
-            if ((leafRaw.toLowerCase().includes(qLower) || leafDisp.includes(qLower)) && !topicMatchesMap.has(fullStr)) {
-                topicMatchesMap.set(fullStr, parts);
-            }
-        });
-
-        Array.from(topicMatchesMap.values()).slice(0, 6).forEach((pathArr) => {
+        topicMatches.slice(0, 8).forEach((pathArr) => {
             let fullStr = pathArr.join(' > ');
             let leaf = getTopicDisplayName(pathArr);
             let customIcon = getTopicDisplayIcon(pathArr);
@@ -3156,39 +3299,17 @@ function handleLiveSearch() {
             </div>`;
         });
 
-        // 2. Search IndexedDB / search_packs question index (0 reads after first load, never queries per keystroke)
-        if (rawQuery.length >= 3 && typeof window.ensureAIQuestionsCacheLoaded === 'function') {
-            try {
-                const qPool = await window.ensureAIQuestionsCacheLoaded();
-                if (Array.isArray(qPool) && qPool.length > 0) {
-                    const tokens = qLower.split(/\s+/).filter(Boolean);
-                    const qMatches = qPool.filter(item =>
-                        item.path && item.cleanQuestion && tokens.every(t => (item.searchBlob || '').includes(t))
-                    ).slice(0, 6);
-
-                    qMatches.forEach(item => {
-                        const cleanPath = formatCleanTopicTitle(item.path.split(' > ').pop());
-                        const encodedPath = item.path.split(' > ').map(encodeURIComponent).join('/');
-                        const snippet = item.cleanQuestion.substring(0, 68) + (item.cleanQuestion.length > 68 ? '...' : '');
-                        const safeSnippet = window.escapeHtml ? window.escapeHtml(snippet) : snippet;
-                        const safeCleanPath = window.escapeHtml ? window.escapeHtml(cleanPath) : cleanPath;
-                        html += `<div class="search-result-item" onmousedown="window.location.hash='#/path/${encodedPath}'; closeSearch();">
-                            <div style="font-size:13px; color:#fff; margin-bottom:4px;">📝 ${safeSnippet}</div>
-                            <div style="font-size:11px; color:var(--text-muted);">${safeCleanPath}</div>
-                        </div>`;
-                    });
-                }
-            } catch (e) {}
-        }
-
         if (!html) {
-            html = `<div style="padding:14px 18px; color:var(--text-muted); font-size:13px;">No matching chapters or questions found.</div>`;
+            html = `<div style="padding:14px 16px; color:var(--text-muted); font-size:12.5px; line-height:1.45;">
+                No matching topics or chapters found.<br>
+                <span style="font-size:11.5px; opacity:0.85;">Searching a question? Press <b>Enter</b> to open in <b>✨ Ask AI Tutor</b>.</span>
+            </div>`;
         }
 
         _liveSearchMemoCache.set(qLower, html);
         suggestions.innerHTML = html;
         suggestions.style.display = 'block';
-    }, 350);
+    }, 220);
 }
 
 // ==========================================
