@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mcqsprep-cache-v109';
+const CACHE_NAME = 'mcqsprep-cache-v110';
 const ASSETS = [
   '/',
   '/index.html',
@@ -6,11 +6,11 @@ const ASSETS = [
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
-  '/js/1-config.js?v=109',
-  '/js/2-auth-router.js?v=109',
-  '/js/3-ui-progress.js?v=109',
-  '/js/4-quiz-engine.js?v=109',
-  '/js/5-ai-tutor.js?v=109'
+  '/js/1-config.js?v=110',
+  '/js/2-auth-router.js?v=110',
+  '/js/3-ui-progress.js?v=110',
+  '/js/4-quiz-engine.js?v=110',
+  '/js/5-ai-tutor.js?v=110'
 ];
 self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
