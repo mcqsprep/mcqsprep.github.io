@@ -1012,9 +1012,9 @@ async function _renderPdfResources(checkPath, niceTitle) {
     }
 }
 
-function _renderView() {
+function _renderBaseViewFallback() {
     try {
-        const mc = document.getElementById('dynamic-content'); 
+        const mc = document.getElementById('dynamic-content');
         if(!mc) return;
         const bc = document.getElementById('breadcrumb-text');
         if(bc) bc.innerText = currentPath.length === 0 ? "Home" : "Home / " + currentPath.map(s => formatCleanTopicTitle(s)).join(" / "); 
@@ -1197,6 +1197,172 @@ function _renderView() {
         mc.innerHTML = `<div class="page-transition">${h}</div>`;
         window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch(err) { console.error("Render View Error:", err); }
+}
+mc.innerHTML = `<div class="page-transition">${h}</div>`;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch(err) { console.error("Render View Error:", err); }
+}
+
+// ==========================================
+// PHASE 3.2: SINGLE CLEAN VIEW DISPATCHER (PC / MOBILE-APP / MOBILE-WEB)
+// Replaces 4 stacked _renderView wrappers with one explicit, predictable router
+// ==========================================
+window.McqsViewDispatcher = (function() {
+    const registry = {
+        home: {
+            'pc': null,
+            'mobile-app': null,
+            'mobile-web': null
+        },
+        innerFolder: null,
+        baseFallback: _renderBaseViewFallback,
+        upgradeEndpoint: null,
+        dailyAppExclusive: null,
+        beforeRender: [],
+        afterRender: []
+    };
+
+    let lastRenderedMode = null;
+    let resizeTimer = null;
+
+    function isStandalonePwa() {
+        return document.documentElement.classList.contains('is-standalone-pwa') ||
+               window.matchMedia('(display-mode: standalone)').matches ||
+               window.matchMedia('(display-mode: fullscreen)').matches ||
+               window.navigator.standalone === true ||
+               document.referrer.indexOf('android-app://') !== -1;
+    }
+
+    function isAdminRoute() {
+        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim().toLowerCase();
+        return rawHash === 'admin' || rawHash === 'admin-panel' || document.body.classList.contains('admin-mode');
+    }
+
+    function getMode() {
+        if (isAdminRoute()) return 'pc';
+        if (window.innerWidth <= 860) {
+            return isStandalonePwa() ? 'mobile-app' : 'mobile-web';
+        }
+        return 'pc';
+    }
+
+    function isRootHomeRoute() {
+        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
+        return (!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0);
+    }
+
+    function register(config) {
+        if (!config || typeof config !== 'object') return;
+        if (config.home) {
+            Object.keys(config.home).forEach(modeKey => {
+                if (typeof config.home[modeKey] === 'function') {
+                    registry.home[modeKey] = config.home[modeKey];
+                }
+            });
+        }
+        if (typeof config.innerFolder === 'function') registry.innerFolder = config.innerFolder;
+        if (typeof config.upgradeEndpoint === 'function') registry.upgradeEndpoint = config.upgradeEndpoint;
+        if (typeof config.dailyAppExclusive === 'function') registry.dailyAppExclusive = config.dailyAppExclusive;
+        if (typeof config.beforeRender === 'function') registry.beforeRender.push(config.beforeRender);
+        if (typeof config.afterRender === 'function') registry.afterRender.push(config.afterRender);
+    }
+
+    function render() {
+        try {
+            const mode = getMode();
+            const isRootHome = isRootHomeRoute();
+            const ctx = { mode, isRootHome, path: Array.isArray(currentPath) ? currentPath : [] };
+            lastRenderedMode = mode;
+
+            // 1. Pre-render lifecycle hooks (styles, mode sync, timer cleanup)
+            for (const hook of registry.beforeRender) {
+                try { hook(ctx); } catch (e) { console.error('View beforeRender error:', e); }
+            }
+
+            const bc = document.getElementById('breadcrumb-text');
+
+            // 2. Explicit Mode-Aware Route Dispatch
+            if (isRootHome) {
+                document.body.classList.add('mcqs-on-root-home');
+                document.body.classList.remove('mcqs-on-inner-path', 'mcqs-quiz-screen-active');
+                if (bc) bc.innerText = 'Home';
+
+                const homeRenderer = registry.home[mode] || registry.home['pc'] || registry.baseFallback;
+                if (typeof homeRenderer === 'function') {
+                    homeRenderer(ctx);
+                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else if (mode === 'mobile-web' && ctx.path[0] === 'Daily Quiz Challenge' && typeof registry.dailyAppExclusive === 'function') {
+                document.body.classList.remove('mcqs-on-root-home', 'mcqs-quiz-screen-active', 'mcqs-study-app-active');
+                if (bc) bc.innerText = 'Home / Daily Quiz Challenge';
+                registry.dailyAppExclusive(ctx);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+                document.body.classList.remove('mcqs-on-root-home');
+                document.body.classList.add('mcqs-on-inner-path');
+                if (bc) {
+                    bc.innerText = 'Home / ' + (typeof getTopicDisplayTrail === 'function'
+                        ? getTopicDisplayTrail(ctx.path, ' / ')
+                        : ctx.path.map(s => formatCleanTopicTitle(s)).join(' / '));
+                }
+
+                const handledInner = typeof registry.innerFolder === 'function' ? registry.innerFolder(ctx) : false;
+                if (handledInner) {
+                    document.body.classList.remove('mcqs-quiz-screen-active');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                    if (typeof registry.baseFallback === 'function') registry.baseFallback(ctx);
+                    if (typeof registry.upgradeEndpoint === 'function') registry.upgradeEndpoint(ctx);
+                }
+            }
+
+            // 3. Post-render lifecycle hooks (nav bars, dock, anti-cheat state)
+            for (const hook of registry.afterRender) {
+                try { hook(ctx); } catch (e) { console.error('View afterRender error:', e); }
+            }
+        } catch (err) {
+            console.error('McqsViewDispatcher render error:', err);
+        }
+    }
+
+    // Single centralized resize watcher: cleanly switches shell only when crossing pc <-> mobile-web <-> mobile-app
+    if (!window._mcqsDispatcherResizeBound) {
+        window._mcqsDispatcherResizeBound = true;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                const nextMode = getMode();
+                if (lastRenderedMode && nextMode !== lastRenderedMode) {
+                    const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
+                    const isViewRoute = !rawHash || rawHash === 'home' || rawHash.startsWith('path/');
+                    if (isViewRoute) {
+                        render();
+                    } else {
+                        const ctx = { mode: nextMode, isRootHome: false, path: Array.isArray(currentPath) ? currentPath : [] };
+                        lastRenderedMode = nextMode;
+                        for (const hook of registry.beforeRender) {
+                            try { hook(ctx); } catch (e) {}
+                        }
+                        for (const hook of registry.afterRender) {
+                            try { hook(ctx); } catch (e) {}
+                        }
+                    }
+                }
+            }, 180);
+        }, { passive: true });
+    }
+
+    return {
+        isStandalonePwa,
+        getMode,
+        isRootHomeRoute,
+        register,
+        render
+    };
+})();
+
+function _renderView() {
+    return window.McqsViewDispatcher.render();
 }
 
 // ==========================================
@@ -6641,42 +6807,28 @@ function handleLiveSearch() {
         syncRealStudentDiagnostics(false);
     }
 
-    const _origRenderViewV10 = _renderView;
-    _renderView = function() {
-        injectCompleteModernSuiteStyles();
-        syncWebsiteNavbarPills();
-        attachDynamicContentObserver();
-
-        const rawHash = window.location.hash.replace(/^#\/?/, '');
-        const isRootHome = (!rawHash || rawHash === 'home') && Array.isArray(currentPath) && currentPath.length === 0;
-
-        if (isRootHome) {
-            document.body.classList.add('mcqs-on-root-home');
-            document.body.classList.remove('mcqs-on-inner-path');
-            document.body.classList.remove('mcqs-quiz-screen-active');
-            const bc = document.getElementById('breadcrumb-text');
-            if (bc) bc.innerText = 'Home';
-            renderPriorityHomeWorkspace();
+    window.McqsViewDispatcher.register({
+        beforeRender: (ctx) => {
+            injectCompleteModernSuiteStyles();
+            syncWebsiteNavbarPills();
+            attachDynamicContentObserver();
+            if (!(ctx.mode === 'pc' && ctx.isRootHome) && _heroRotatorInterval) {
+                clearInterval(_heroRotatorInterval);
+                _heroRotatorInterval = null;
+            }
+        },
+        home: {
+            'pc': renderPriorityHomeWorkspace
+        },
+        innerFolder: renderModernizedInnerFolderView,
+        afterRender: (ctx) => {
             syncQuizScreenAndAntiCheatState();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            return;
+            if (!ctx.isRootHome) {
+                setTimeout(syncQuizScreenAndAntiCheatState, 60);
+                setTimeout(syncQuizScreenAndAntiCheatState, 350);
+            }
         }
-
-        document.body.classList.remove('mcqs-on-root-home');
-        document.body.classList.add('mcqs-on-inner-path');
-        const bc = document.getElementById('breadcrumb-text');
-        if (bc) bc.innerText = 'Home / ' + getTopicDisplayTrail(currentPath, ' / ');
-
-        const handledModernFolder = renderModernizedInnerFolderView();
-        if (!handledModernFolder) {
-            _origRenderViewV10();
-        } else {
-            document.body.classList.remove('mcqs-quiz-screen-active');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-        setTimeout(syncQuizScreenAndAntiCheatState, 60);
-        setTimeout(syncQuizScreenAndAntiCheatState, 400);
-    };
+    });
 
     if (typeof updateBottomNav === 'function' && !window._origUpdateBottomNavWrappedV10) {
         window._origUpdateBottomNavWrappedV10 = updateBottomNav;
@@ -6726,9 +6878,6 @@ function handleLiveSearch() {
             attachDynamicContentObserver();
             verifyAndSyncAccurateDailyStreak();
             syncQuizScreenAndAntiCheatState();
-            if (typeof _renderView === 'function' && (!window.location.hash || window.location.hash === '#/home' || window.location.hash.startsWith('#/path/'))) {
-                _renderView();
-            }
         }, 120);
     }
 })();
@@ -6744,14 +6893,9 @@ function handleLiveSearch() {
     const SVG_CHECK_GREEN = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
     const SVG_CROSS_RED = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
 
-    // Strictly detects Installed Standalone Mobile App (Never true on Mobile Website browser!)
+    // Strictly detects Installed Standalone Mobile App via single McqsViewDispatcher source of truth
     function isInstalledMobileAppMode() {
-        const isStandalone = document.documentElement.classList.contains('is-standalone-pwa') ||
-                             window.matchMedia('(display-mode: standalone)').matches ||
-                             window.matchMedia('(display-mode: fullscreen)').matches ||
-                             window.navigator.standalone === true ||
-                             document.referrer.indexOf('android-app://') !== -1;
-        return isStandalone && window.innerWidth <= 860;
+        return window.McqsViewDispatcher.getMode() === 'mobile-app';
     }
 
     // ==========================================
@@ -10041,31 +10185,30 @@ renderSaAppCustomMockCard();
         return true;
     }
 
-    const _origRenderViewBeforeStudyAppV6 = _renderView;
-    _renderView = function() {
-        injectStudyMobileAppStyles();
-        upgradeNavbarSearchButtonLogo();
-        repairAndEnhanceMobileAppDock();
-        attachGlobalObservers();
-        bindQuestionOnlyAISuggestions();
-
-        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
-        const isRootHome = (!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0);
-
-        if (isInstalledMobileAppMode() && isRootHome) {
-            renderStudyMobileAppHome();
+   window.McqsViewDispatcher.register({
+        beforeRender: (ctx) => {
+            injectStudyMobileAppStyles();
+            upgradeNavbarSearchButtonLogo();
+            repairAndEnhanceMobileAppDock();
+            attachGlobalObservers();
+            bindQuestionOnlyAISuggestions();
+            if (!(ctx.mode === 'mobile-app' && ctx.isRootHome)) {
+                document.body.classList.remove('mcqs-study-app-active');
+                if (saState.carouselTimer) {
+                    clearInterval(saState.carouselTimer);
+                    saState.carouselTimer = null;
+                }
+            }
+        },
+        home: {
+            'mobile-app': renderStudyMobileAppHome
+        },
+        afterRender: () => {
+            repairAndEnhanceMobileAppDock();
             enforceNavigationBarsVisibility();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            return;
+            setTimeout(modernizeQuizFooterCommandBar, 60);
         }
-
-        document.body.classList.remove('mcqs-study-app-active');
-        if (saState.carouselTimer) clearInterval(saState.carouselTimer);
-        _origRenderViewBeforeStudyAppV6();
-        repairAndEnhanceMobileAppDock();
-        enforceNavigationBarsVisibility();
-        setTimeout(modernizeQuizFooterCommandBar, 60);
-    };
+    });
 
     window.addEventListener('DOMContentLoaded', () => {
         injectStudyMobileAppStyles();
@@ -10091,16 +10234,9 @@ renderSaAppCustomMockCard();
             bindQuestionOnlyAISuggestions();
             enforceNavigationBarsVisibility();
             modernizeQuizFooterCommandBar();
-            if (isInstalledMobileAppMode()) {
-                const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
-                if ((!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0)) {
-                    _renderView();
-                }
-            }
         }, 140);
     }
 })();
-
 // ==========================================
 // 9. COMPLETE UI MODERNIZATION SUITE (PC + MOBILE)
 //    Modernizes: Custom Practice (Step 1 & 2), Start Quiz / Empty Folder Screens,
@@ -11230,12 +11366,10 @@ renderSaAppCustomMockCard();
                 </div>
             </div>`;
     }
-    const _origRenderViewBeforeModernizerV1 = _renderView;
-    _renderView = function() {
-        injectModernizedRemainingViewsCSS();
-        _origRenderViewBeforeModernizerV1();
-        upgradeOldEndpointCardIfRendered();
-    };
+    window.McqsViewDispatcher.register({
+        beforeRender: injectModernizedRemainingViewsCSS,
+        upgradeEndpoint: upgradeOldEndpointCardIfRendered
+    });
 
     // ==========================================
     // 6. MODERNIZED DOUBT DIARY (SAFE HOOK AFTER 5-AI-TUTOR.JS LOADS)
@@ -11367,20 +11501,11 @@ renderSaAppCustomMockCard();
     });
 
     function isStandaloneAppEnv() {
-        return document.documentElement.classList.contains('is-standalone-pwa') ||
-               window.matchMedia('(display-mode: standalone)').matches ||
-               window.matchMedia('(display-mode: fullscreen)').matches ||
-               window.navigator.standalone === true ||
-               document.referrer.indexOf('android-app://') !== -1;
+        return window.McqsViewDispatcher.isStandalonePwa();
     }
 
     function isMobileWebsiteMode() {
-        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim().toLowerCase();
-        if (rawHash === 'admin' || rawHash === 'admin-panel' || document.body.classList.contains('admin-mode')) {
-            return false;
-        }
-        if (isStandaloneAppEnv()) return false;
-        return window.innerWidth <= 860;
+        return window.McqsViewDispatcher.getMode() === 'mobile-web';
     }
 
     function escHtml(str) {
@@ -13516,52 +13641,19 @@ renderSaAppCustomMockCard();
         return active;
     }
 
-    if (typeof _renderView === 'function' && !window._origRenderViewBeforeMobileWebV2) {
-        window._origRenderViewBeforeMobileWebV2 = _renderView;
-        _renderView = function() {
+    window.McqsViewDispatcher.register({
+        beforeRender: () => {
             injectMobileWebsiteWhiteThemeCSS();
-            const inMobWeb = syncMobileWebsiteModeState();
-
-            const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
-            const isRootHome = (!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0);
-
-            if (inMobWeb && isRootHome) {
-                const bc = document.getElementById('breadcrumb-text');
-                if (bc) bc.innerText = 'Home';
-                document.body.classList.add('mcqs-on-root-home');
-                document.body.classList.remove('mcqs-on-inner-path', 'mcqs-quiz-screen-active', 'mcqs-study-app-active');
-                renderMobileWebsiteHome();
-                if (typeof window.__mcqsEnforceNavBars === 'function') window.__mcqsEnforceNavBars();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                return;
-            }
-
-            // If Daily Quiz route is accessed directly on mobile website, show App-Exclusive install prompt
-            if (inMobWeb && Array.isArray(currentPath) && currentPath[0] === 'Daily Quiz Challenge') {
-                document.body.classList.remove('mcqs-on-root-home', 'mcqs-quiz-screen-active', 'mcqs-study-app-active');
-                renderMobileWebDailyQuizAppExclusiveCard();
-                if (typeof window.__mcqsEnforceNavBars === 'function') window.__mcqsEnforceNavBars();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                return;
-            }
-
-            window._origRenderViewBeforeMobileWebV2();
             syncMobileWebsiteModeState();
-        };
-    }
-
-    let lastMobWebState = isMobileWebsiteMode();
-    let resizeTimer = null;
-    window.addEventListener('resize', () => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
-            const nowMobWeb = syncMobileWebsiteModeState();
-            if (nowMobWeb !== lastMobWebState) {
-                lastMobWebState = nowMobWeb;
-                if (typeof _renderView === 'function') _renderView();
-            }
-        }, 180);
-    }, { passive: true });
+        },
+        home: {
+            'mobile-web': renderMobileWebsiteHome
+        },
+        dailyAppExclusive: renderMobileWebDailyQuizAppExclusiveCard,
+        afterRender: () => {
+            syncMobileWebsiteModeState();
+        }
+    });
 
     window.addEventListener('hashchange', () => {
         syncMobileWebsiteModeState();
@@ -13569,10 +13661,4 @@ renderSaAppCustomMockCard();
 
     injectMobileWebsiteWhiteThemeCSS();
     syncMobileWebsiteModeState();
-    if (isMobileWebsiteMode()) {
-        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
-        if ((!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0)) {
-            setTimeout(() => { if (typeof _renderView === 'function') _renderView(); }, 50);
-        }
-    }
 })();
