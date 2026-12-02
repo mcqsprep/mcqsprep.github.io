@@ -15,6 +15,321 @@ const QUIZ_MATH_DELIMS = [
     {left: '\\[', right: '\\]', display: true}
 ];
 
+// ==========================================
+// PHASE 3.1: STUDENT DIAGRAM/TABLE STYLES, LIGHTBOX & MASTERY/RESUME HELPERS
+// (Moved cleanly out of js/6-admin.js so students never download admin code)
+// ==========================================
+(function injectStudentQuizMediaStyles() {
+    if (document.getElementById('mcqs-diagram-qimg-styles')) return;
+    const st = document.createElement('style');
+    st.id = 'mcqs-diagram-qimg-styles';
+    st.textContent = `
+        .mcq-question-text-img-wrap, .mcq-explanation-img-wrap {
+            margin: 10px 0 14px 0;
+            background: #ffffff;
+            border: 1.5px solid rgba(56, 189, 248, 0.45);
+            border-radius: 12px;
+            padding: 10px 14px;
+            text-align: center;
+            max-width: 100%;
+            box-sizing: border-box;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        }
+        .mcq-question-text-img-wrap img, .mcq-explanation-img-wrap img {
+            max-width: 100%;
+            max-height: 250px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            display: block;
+            margin: 0 auto;
+            border-radius: 6px;
+            cursor: zoom-in;
+        }
+        .mcq-diagrams-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 14px;
+            margin: 14px 0 16px 0;
+            width: 100%;
+            box-sizing: border-box;
+            align-items: stretch;
+        }
+        .mcq-diagram-card {
+            margin: 14px auto 16px auto;
+            border: 1.5px solid rgba(253, 184, 19, 0.45);
+            border-radius: 12px;
+            padding: 12px 14px;
+            text-align: center;
+            max-width: 540px;
+            width: 100%;
+            box-sizing: border-box;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            overflow: hidden;
+        }
+        .mcq-diagrams-row .mcq-diagram-card {
+            margin: 0;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .mcq-diagram-card.bg-light {
+            background: #ffffff;
+            color: #0f172a;
+        }
+        .mcq-diagram-card.bg-dark {
+            background: #0d1527;
+            color: #f8fafc;
+        }
+        .mcq-diagram-card img {
+            max-width: 100%;
+            max-height: 230px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            display: block;
+            margin: 0 auto;
+            border-radius: 6px;
+            cursor: zoom-in;
+        }
+        .mcq-diagram-caption {
+            margin-top: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            opacity: 0.88;
+        }
+        .mcq-match-table-wrap {
+            margin: 14px 0 16px 0;
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid #2b354f;
+            background: #141821;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            box-sizing: border-box;
+        }
+        .mcq-match-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 14.5px;
+            color: #f1f5f9;
+        }
+        .mcq-match-table th {
+            background: #1f2633;
+            color: #e2e8f0;
+            font-weight: 700;
+            padding: 12px 16px;
+            border-bottom: 1px solid #2e3846;
+            border-right: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .mcq-match-table th:last-child { border-right: none; }
+        .mcq-match-table td {
+            padding: 11px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+            vertical-align: top;
+            line-height: 1.5;
+        }
+        .mcq-match-table td:last-child { border-right: none; }
+        .mcq-match-table tr:last-child td { border-bottom: none; }
+        .btn-anytime-submit {
+            background: linear-gradient(135deg, #10b981, #059669) !important;
+            color: #ffffff !important;
+            border: 1px solid rgba(16, 185, 129, 0.6) !important;
+            font-weight: 800 !important;
+            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.28);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-anytime-submit:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(16, 185, 129, 0.4);
+        }
+    `;
+    document.head.appendChild(st);
+})();
+
+function shuffleArrayNonSerial(arr) {
+    const copy = [...arr];
+    for (let pass = 0; pass < 3; pass++) {
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+    }
+    return copy;
+}
+
+function openStudentDiagramLightbox(imgSrc, captionText = '') {
+    if (!imgSrc) return;
+    const isBlobOrData = imgSrc.startsWith('blob:') || imgSrc.startsWith('data:image/');
+    if (!isBlobOrData && typeof window.isSafeHttpUrl === 'function' && !window.isSafeHttpUrl(imgSrc)) {
+        return;
+    }
+    let modal = document.getElementById('studentDiagramZoomModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'studentDiagramZoomModal';
+        modal.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,17,0.94); z-index:99999; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px;';
+        modal.onclick = () => { modal.style.display = 'none'; };
+        document.body.appendChild(modal);
+    }
+    const safeSrc = window.escapeHtml ? window.escapeHtml(imgSrc) : imgSrc;
+    const safeCap = window.escapeHtml ? window.escapeHtml(captionText || '') : (captionText || '');
+    modal.innerHTML = `
+        <div style="max-width:95vw; max-height:85vh; background:#ffffff; padding:14px; border-radius:14px; box-shadow:0 15px 45px rgba(0,0,0,0.85); text-align:center;" onclick="event.stopPropagation()">
+            <img src="${safeSrc}" style="max-width:88vw; max-height:74vh; object-fit:contain; display:block; margin:0 auto; border-radius:6px;">
+            ${safeCap ? `<div style="color:#0f172a; font-weight:800; font-size:14px; margin-top:10px;">${safeCap}</div>` : ''}
+        </div>
+        <button type="button" style="margin-top:16px; background:#ef4444; color:#fff; border:none; padding:9px 22px; border-radius:30px; font-weight:800; cursor:pointer;">✕ Close Zoom</button>
+    `;
+    modal.style.display = 'flex';
+}
+
+function _qeGetProgressStorageKey() {
+    const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'guest';
+    return `mcqsprep_topic_progress_v2_${uid}`;
+}
+
+function _qeReadAllTopicsProgressMap() {
+    try {
+        const raw = localStorage.getItem(_qeGetProgressStorageKey());
+        return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function _qeWriteAllTopicsProgressMap(mapObj) {
+    try {
+        localStorage.setItem(_qeGetProgressStorageKey(), JSON.stringify(mapObj));
+    } catch (e) {}
+}
+
+function _qeGetTopicProgressRecord(pathStr) {
+    if (!pathStr) return { correctIds: [], wrongIds: [], skippedIds: [], inProgress: null };
+    const map = _qeReadAllTopicsProgressMap();
+    return map[pathStr] || { correctIds: [], wrongIds: [], skippedIds: [], inProgress: null };
+}
+
+function _qeIsAnsweredCorrectly(qObj, selectedVal) {
+    if (!qObj || !selectedVal) return false;
+    const correctArr = Array.isArray(qObj.correctAnswers) ? qObj.correctAnswers : [qObj.correctAnswer || 'A'];
+    const userArr = Array.isArray(selectedVal) ? selectedVal : [selectedVal];
+    if (userArr.length === 0) return false;
+    return userArr.every(ans => correctArr.includes(ans)) && correctArr.every(ans => userArr.includes(ans));
+}
+
+window.saveLiveQuizSessionProgress = function() {
+    if (!currentQuizPath || currentQuizPath === 'Daily Quiz Challenge' || currentQuizPath.startsWith('Daily Quiz Challenge > ')) return;
+    if (!Array.isArray(currentQuestions) || currentQuestions.length === 0) return;
+
+    const map = _qeReadAllTopicsProgressMap();
+    const rec = map[currentQuizPath] || { correctIds: [], wrongIds: [], skippedIds: [], inProgress: null };
+    const answeredCount = userAnswers ? Object.keys(userAnswers).length : 0;
+
+    if (answeredCount > 0) {
+        rec.inProgress = {
+            questionIds: currentQuestions.map(q => q.id),
+            currentIndex: typeof currentIndex === 'number' ? currentIndex : 0,
+            userAnswers: { ...(userAnswers || {}) },
+            timeSpent: { ...(timeSpent || {}) },
+            updatedAt: Date.now()
+        };
+        map[currentQuizPath] = rec;
+        _qeWriteAllTopicsProgressMap(map);
+    }
+};
+
+window.recordSubmittedQuizMastery = function() {
+    if (!currentQuizPath || currentQuizPath === 'Daily Quiz Challenge') return;
+    if (!Array.isArray(currentQuestions) || currentQuestions.length === 0) return;
+
+    const map = _qeReadAllTopicsProgressMap();
+    const rec = map[currentQuizPath] || { correctIds: [], wrongIds: [], skippedIds: [], inProgress: null };
+    const correctSet = new Set(rec.correctIds || []);
+    const wrongSet = new Set(rec.wrongIds || []);
+    const skippedSet = new Set(rec.skippedIds || []);
+
+    currentQuestions.forEach(q => {
+        if (!q || !q.id) return;
+        const ans = userAnswers ? userAnswers[q.id] : undefined;
+        const hasAns = ans !== undefined && ans !== null && (!Array.isArray(ans) || ans.length > 0);
+
+        if (!hasAns) {
+            if (!correctSet.has(q.id) && !wrongSet.has(q.id)) skippedSet.add(q.id);
+        } else if (_qeIsAnsweredCorrectly(q, ans)) {
+            correctSet.add(q.id);
+            wrongSet.delete(q.id);
+            skippedSet.delete(q.id);
+        } else {
+            wrongSet.add(q.id);
+            correctSet.delete(q.id);
+            skippedSet.delete(q.id);
+        }
+
+        if (q.path && q.path !== currentQuizPath) {
+            const subRec = map[q.path] || { correctIds: [], wrongIds: [], skippedIds: [], inProgress: null };
+            const sCorr = new Set(subRec.correctIds || []);
+            const sWrong = new Set(subRec.wrongIds || []);
+            const sSkip = new Set(subRec.skippedIds || []);
+            if (!hasAns) {
+                if (!sCorr.has(q.id) && !sWrong.has(q.id)) sSkip.add(q.id);
+            } else if (_qeIsAnsweredCorrectly(q, ans)) {
+                sCorr.add(q.id); sWrong.delete(q.id); sSkip.delete(q.id);
+            } else {
+                sWrong.add(q.id); sCorr.delete(q.id); sSkip.delete(q.id);
+            }
+            subRec.correctIds = Array.from(sCorr);
+            subRec.wrongIds = Array.from(sWrong);
+            subRec.skippedIds = Array.from(sSkip);
+            map[q.path] = subRec;
+        }
+    });
+
+    rec.correctIds = Array.from(correctSet);
+    rec.wrongIds = Array.from(wrongSet);
+    rec.skippedIds = Array.from(skippedSet);
+    rec.inProgress = null;
+    map[currentQuizPath] = rec;
+    _qeWriteAllTopicsProgressMap(map);
+};
+
+window.triggerAnytimeQuizSubmit = function() {
+    const total = Array.isArray(currentQuestions) ? currentQuestions.length : 0;
+    const attempted = userAnswers ? Object.keys(userAnswers).length : 0;
+    const msg = attempted < total
+        ? `You have attempted ${attempted} out of ${total} questions.\n\nDo you want to save and submit your attempted questions now?`
+        : `Submit your test (${attempted}/${total} attempted)?`;
+    if (confirm(msg)) {
+        submitQuiz(true);
+    }
+};
+
+function _qeLaunchSession(pathString, questionsList, restoredSession = null) {
+    currentQuizPath = pathString;
+    currentQuestions = questionsList;
+    if (typeof currentTimer !== 'undefined' && currentTimer) clearInterval(currentTimer);
+
+    if (restoredSession) {
+        currentIndex = Math.min(questionsList.length - 1, Math.max(0, restoredSession.currentIndex || 0));
+        userAnswers = { ...(restoredSession.userAnswers || {}) };
+        timeSpent = { ...(restoredSession.timeSpent || {}) };
+    } else {
+        currentIndex = 0;
+        userAnswers = {};
+        timeSpent = {};
+    }
+
+    renderQuizInterface();
+    if (typeof startQuestionTimer === 'function') startQuestionTimer();
+}
+
 function _renderDailyQuizLockedScreen(mc, displayLabel, dailyState, cycleInfo) {
     if (window._dailyQuizCountdownInterval) {
         clearInterval(window._dailyQuizCountdownInterval);
@@ -168,12 +483,14 @@ function _computeExamWeightedQuotas(examDisplayName, detectedSubjects, totalQuot
     return allocateByWeights(equalGroups, totalQuota);
 }
 
-async function _initiateQuizEngine() {
+async function _initiateQuizEngine(optionalPathString) {
     document.body.classList.add('hide-ai-btn');
     document.body.classList.add('hide-bottom-bar');
 
     const mc = document.getElementById('dynamic-content');
-    let targetPath = currentPath.join(" > ");
+    let targetPath = (typeof optionalPathString === 'string' && optionalPathString.trim())
+        ? optionalPathString.trim()
+        : currentPath.join(" > ");
     if (!targetPath) {
         mc.innerHTML = "<div class='card'><p>Invalid quiz path.</p><button class='btn-exam' onclick='goBack()'>Go Back</button></div>";
         return;
@@ -584,11 +901,26 @@ async function _initiateQuizEngine() {
             return;
         }
 
-        // Standard (non-Daily) Quiz Engine with Phase 2 IndexedDB Cache (0 reads on repeat visits)
+        // Standard (non-Daily) Quiz Engine: 4-Layer Phase 2 Fast Cache + Native Resume / Smart New Practice
         const stdVersions = typeof window.getLiveCacheVersions === 'function'
             ? await window.getLiveCacheVersions()
             : { contentVersion: 1, packsBuiltVersion: 0 };
         const chapterCacheKey = `chapter_pool_v2::${targetPath}`;
+        const rootExamKey = targetPath.split(' > ')[0];
+        const examCacheKey = `exam_pool_v2::${rootExamKey}`;
+
+        const splitExactAndChild = (itemsList) => {
+            const exact = [];
+            const child = [];
+            (itemsList || []).forEach(item => {
+                if (!item || (item.type && item.type !== 'mcq')) return;
+                const p = String(item.path || '').trim();
+                if (p === targetPath) exact.push(item);
+                else if (p.startsWith(targetPath + ' > ')) child.push(item);
+            });
+            return exact.length > 0 ? exact : child;
+        };
+
         let allDocs = [];
 
         // Layer 1: Direct chapter cache in IndexedDB (0 reads)
@@ -599,37 +931,48 @@ async function _initiateQuizEngine() {
             }
         }
 
-        // Layer 2: Reuse full packed exam cache in IndexedDB if already downloaded (0 reads)
+        // Layer 2: Reuse full exam pool already cached in IndexedDB (0 reads)
         if (allDocs.length === 0 && window.McqsFastCache && stdVersions.packsBuiltVersion >= stdVersions.contentVersion && stdVersions.packsBuiltVersion > 0) {
-            const rootExamKey = targetPath.split(' > ')[0];
-            const cachedExam = await window.McqsFastCache.get(`exam_pool_v2::${rootExamKey}`);
+            const cachedExam = await window.McqsFastCache.get(examCacheKey);
             if (cachedExam && Array.isArray(cachedExam.data) && cachedExam.version === stdVersions.contentVersion) {
-                const matched = cachedExam.data.filter(d => {
-                    const dp = String(d.path || '').trim();
-                    return (dp === targetPath || dp.startsWith(targetPath + ' > ')) && (!d.type || d.type === 'mcq');
-                });
-                if (matched.length > 0) {
-                    allDocs = [...matched];
-                }
+                allDocs = splitExactAndChild(cachedExam.data);
             }
         }
 
-        // Layer 3: Firestore bounded fetch + save to IndexedDB
+        // Layer 3: Download pre-packed exam chunks once (1-3 reads for ALL chapters of this exam)
+        if (allDocs.length === 0 && stdVersions.packsBuiltVersion >= stdVersions.contentVersion && stdVersions.packsBuiltVersion > 0) {
+            try {
+                const packSnap = await db.collection('quiz_packs')
+                    .where('examKey', '==', rootExamKey)
+                    .get();
+                const unpackedExam = [];
+                packSnap.forEach(doc => {
+                    const items = doc.data()?.items;
+                    if (Array.isArray(items)) unpackedExam.push(...items);
+                });
+                if (unpackedExam.length > 0) {
+                    if (window.McqsFastCache) {
+                        await window.McqsFastCache.set(examCacheKey, unpackedExam, stdVersions.contentVersion);
+                    }
+                    allDocs = splitExactAndChild(unpackedExam);
+                }
+            } catch (packErr) {}
+        }
+
+        // Layer 4: Safe bounded Firestore fallback
         if (allDocs.length === 0) {
-            let snapshot = await db.collection("content")
+            const snapshot = await db.collection("content")
                 .where("path", ">=", targetPath)
                 .where("path", "<=", targetPath + "\uf8ff")
                 .limit(350)
                 .get();
 
+            const fetched = [];
             snapshot.forEach(doc => {
-                let d = doc.data();
-                let docPath = String(d.path || '').trim();
-                let exactScope = (docPath === targetPath) || docPath.startsWith(targetPath + ' > ');
-                if (exactScope && (!d.type || d.type === "mcq")) {
-                    allDocs.push({ id: doc.id, ...d });
-                }
+                const d = doc.data();
+                if (!d.type || d.type === "mcq") fetched.push({ id: doc.id, ...d });
             });
+            allDocs = splitExactAndChild(fetched);
 
             if (window.McqsFastCache && allDocs.length > 0) {
                 await window.McqsFastCache.set(chapterCacheKey, allDocs, stdVersions.contentVersion);
@@ -639,37 +982,144 @@ async function _initiateQuizEngine() {
         if (allDocs.length === 0) {
             mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 40px 20px;">
                 <h2 class="section-title" style="justify-content:center;">No Questions Found</h2>
-                <p style="color:var(--text-muted); margin-bottom:25px;">No MCQs have been uploaded to <b>${targetPath}</b> yet.</p>
+                <p style="color:var(--text-muted); margin-bottom:25px;">No MCQs have been uploaded to <b>${window.escapeHtml ? window.escapeHtml(targetPath) : targetPath}</b> yet.</p>
                 <button class="btn-exam" onclick="goBack()" style="background:#0d1527; border:1px solid var(--border-color); width: 150px;">&larr; Go Back</button>
             </div>`;
             return;
         }
 
-        shuffleInPlace(allDocs);
+        const rec = _qeGetTopicProgressRecord(targetPath);
+        const inProg = rec.inProgress;
+        const savedCorrectSet = new Set(rec.correctIds || []);
+        const savedWrongSet = new Set(rec.wrongIds || []);
+        const savedSkippedSet = new Set(rec.skippedIds || []);
 
-        let limitCount = 50;
-        if (typeof getAttemptedIdsForPath === 'function') {
-            let attemptedIds = await getAttemptedIdsForPath(originalPath);
-            if (attemptedIds && attemptedIds.length > 0) {
-                let attemptedSet = new Set(attemptedIds);
-                let freshDocs = allDocs.filter(q => !attemptedSet.has(q.id));
-                let seenDocs = allDocs.filter(q => attemptedSet.has(q.id));
-                allDocs = [...freshDocs, ...seenDocs];
-            }
+        if (inProg && inProg.userAnswers) {
+            allDocs.forEach(q => {
+                const uAns = inProg.userAnswers[q.id];
+                if (uAns !== undefined && uAns !== null) {
+                    if (_qeIsAnsweredCorrectly(q, uAns)) {
+                        savedCorrectSet.add(q.id);
+                        savedWrongSet.delete(q.id);
+                    } else {
+                        savedWrongSet.add(q.id);
+                    }
+                }
+            });
         }
 
-        currentQuestions = allDocs.slice(0, limitCount);
-        currentQuizPath = originalPath;
-        currentIndex = 0;
-        userAnswers = {};
-        timeSpent = {};
+        const hasInProgress = Boolean(inProg && inProg.userAnswers && Object.keys(inProg.userAnswers).length > 0);
+        const hasPreviousHistory = savedCorrectSet.size > 0 || savedWrongSet.size > 0;
 
-        renderQuizInterface();
-        startQuestionTimer();
-    } catch (err) {
-        mc.innerHTML = `<div class="card"><h2 class="section-title" style="color:var(--wrong-red); justify-content:center;">Error</h2><p style="text-align:center;">${err.message}</p><div style="text-align:center;"><button class="btn-exam" onclick="goBack()">Go Back</button></div></div>`;
-    }
-}
+        if (!hasInProgress && !hasPreviousHistory) {
+            _qeLaunchSession(targetPath, shuffleArrayNonSerial(allDocs), null);
+            return;
+        }
+
+        const wrongAndSkippedAndUnattempted = allDocs.filter(q => !savedCorrectSet.has(q.id));
+        const wrongCount = allDocs.filter(q => savedWrongSet.has(q.id) && !savedCorrectSet.has(q.id)).length;
+        const skippedCount = allDocs.filter(q => savedSkippedSet.has(q.id) && !savedCorrectSet.has(q.id) && !savedWrongSet.has(q.id)).length;
+        const unattemptedCount = Math.max(0, wrongAndSkippedAndUnattempted.length - wrongCount - skippedCount);
+        const inProgAnsweredCount = hasInProgress ? Object.keys(inProg.userAnswers).length : 0;
+        const safeTargetPath = window.escapeHtml ? window.escapeHtml(targetPath) : targetPath;
+
+        mc.innerHTML = `
+            <div class="admin-panel-card" style="max-width:640px; margin:35px auto; padding:28px 24px; border:1.5px solid rgba(253,184,19,0.4); background:linear-gradient(145deg, #121624, #0d111d); border-radius:16px; box-shadow:0 15px 40px rgba(0,0,0,0.6);">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                    <span style="font-size:26px;">🎯</span>
+                    <div>
+                        <h2 style="margin:0; font-size:20px; color:#fff;">Welcome Back to This Topic!</h2>
+                        <div style="font-size:12.5px; color:#94a3b8; margin-top:2px;">${safeTargetPath} • Total Questions: <b style="color:#fdb813;">${allDocs.length}</b></div>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; margin:18px 0;">
+                    <div style="background:#090d16; border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:10px; text-align:center;">
+                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">✅ CORRECT</div>
+                        <div style="font-size:20px; font-weight:900; color:#10b981; margin-top:2px;">${savedCorrectSet.size}</div>
+                    </div>
+                    <div style="background:#090d16; border:1px solid rgba(244,63,94,0.35); border-radius:10px; padding:10px; text-align:center;">
+                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">❌ WRONG</div>
+                        <div style="font-size:20px; font-weight:900; color:#f43f5e; margin-top:2px;">${wrongCount}</div>
+                    </div>
+                    <div style="background:#090d16; border:1px solid rgba(234,179,8,0.35); border-radius:10px; padding:10px; text-align:center;">
+                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">⏭️ SKIPPED</div>
+                        <div style="font-size:20px; font-weight:900; color:#eab308; margin-top:2px;">${skippedCount}</div>
+                    </div>
+                    <div style="background:#090d16; border:1px solid rgba(56,189,248,0.35); border-radius:10px; padding:10px; text-align:center;">
+                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">🆕 UNATTEMPTED</div>
+                        <div style="font-size:20px; font-weight:900; color:#38bdf8; margin-top:2px;">${unattemptedCount}</div>
+                    </div>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:12px; margin-top:20px;">
+                    <button type="button" id="btnResumeTopicPractice" class="btn-exam btn-yellow-glow" style="padding:14px 18px; font-size:14.5px; font-weight:800; text-align:left; display:flex; justify-content:space-between; align-items:center; border-radius:12px;">
+                        <div>
+                            <div>▶️ Resume Practice</div>
+                            <div style="font-size:11.5px; font-weight:500; opacity:0.85; margin-top:2px;">
+                                ${hasInProgress
+                                    ? `Continue where you left off (${inProgAnsweredCount}/${allDocs.length} answered in current session)`
+                                    : `Continue practicing with your previous progress preserved`}
+                            </div>
+                        </div>
+                        <span style="font-size:18px;">&rarr;</span>
+                    </button>
+
+                    <button type="button" id="btnStartNewSmartPractice" class="btn-exam" style="background:linear-gradient(135deg, #10b981, #059669); color:#fff; border:none; padding:14px 18px; font-size:14.5px; font-weight:800; text-align:left; display:flex; justify-content:space-between; align-items:center; border-radius:12px; cursor:pointer;">
+                        <div>
+                            <div>🚀 Start New (${wrongAndSkippedAndUnattempted.length} Questions — Exclude Correct)</div>
+                            <div style="font-size:11.5px; font-weight:500; opacity:0.92; margin-top:2px;">
+                                Gives only Wrong (${wrongCount}), Skipped (${skippedCount}) &amp; Not Attempted (${unattemptedCount}) • Skips ${savedCorrectSet.size} Correct MCQs
+                            </div>
+                        </div>
+                        <span style="font-size:18px;">&rarr;</span>
+                    </button>
+
+                    <button type="button" id="btnResetAllPracticeFresh" class="btn-exam" style="background:#161d2f; color:#94a3b8; border:1px solid #2b3954; padding:10px 16px; font-size:12.5px; font-weight:700; border-radius:10px; cursor:pointer; text-align:center;">
+                        🔄 Reset Topic History &amp; Practice All ${allDocs.length} Questions from Scratch
+                    </button>
+                </div>
+            </div>
+        `;
+
+        document.getElementById('btnResumeTopicPractice').onclick = () => {
+            if (hasInProgress && Array.isArray(inProg.questionIds) && inProg.questionIds.length > 0) {
+                const docMap = new Map(allDocs.map(d => [d.id, d]));
+                const ordered = inProg.questionIds.map(id => docMap.get(id)).filter(Boolean);
+                const existingSet = new Set(ordered.map(d => d.id));
+                allDocs.forEach(d => { if (!existingSet.has(d.id)) ordered.push(d); });
+                _qeLaunchSession(targetPath, ordered, inProg);
+            } else {
+                const pool = wrongAndSkippedAndUnattempted.length > 0 ? wrongAndSkippedAndUnattempted : allDocs;
+                _qeLaunchSession(targetPath, pool, null);
+            }
+        };
+
+        document.getElementById('btnStartNewSmartPractice').onclick = () => {
+            if (wrongAndSkippedAndUnattempted.length === 0) {
+                alert(`🎉 You have already answered all ${allDocs.length} questions in this topic correctly! Clicking OK will reset history so you can practice all ${allDocs.length} questions again.`);
+                const map = _qeReadAllTopicsProgressMap();
+                delete map[targetPath];
+                _qeWriteAllTopicsProgressMap(map);
+                _qeLaunchSession(targetPath, shuffleArrayNonSerial(allDocs), null);
+                return;
+            }
+            const map = _qeReadAllTopicsProgressMap();
+            if (map[targetPath]) {
+                map[targetPath].correctIds = Array.from(savedCorrectSet);
+                map[targetPath].wrongIds = Array.from(savedWrongSet);
+                map[targetPath].inProgress = null;
+                _qeWriteAllTopicsProgressMap(map);
+            }
+            _qeLaunchSession(targetPath, shuffleArrayNonSerial(wrongAndSkippedAndUnattempted), null);
+        };
+
+        document.getElementById('btnResetAllPracticeFresh').onclick = () => {
+            const map = _qeReadAllTopicsProgressMap();
+            delete map[targetPath];
+            _qeWriteAllTopicsProgressMap(map);
+            _qeLaunchSession(targetPath, shuffleArrayNonSerial(allDocs), null);
+        };
 
 function jumpToQuestion(idx) {
     if (idx < 0 || idx >= currentQuestions.length || idx === currentIndex) return;
@@ -764,7 +1214,7 @@ function renderQuizInterface() {
                 <button class="btn-exam" onclick="openReportModal('${q.id}')" style="background:rgba(244, 67, 54, 0.1); color:var(--wrong-red); border: 1px solid rgba(244,67,54,0.3);">🚨 Report</button>
                 ${currentIndex === total - 1 
                     ? `<button class="btn-exam" onclick="submitQuiz()" style="background: var(--correct-green); color: white; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);">Submit Quiz ✔</button>` 
-                    : `<button class="btn-exam" onclick="nextQuestion()" style="background: var(--primary-yellow); color: black; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(253, 184, 19, 0.3);">Next &rarr;</button>`}
+                    : `<button class="btn-exam" onclick="nextQuestion()" style="background: var(--primary-yellow); color: black; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(253, 184, 19, 0.3);">Next &rarr;</button><button type="button" class="btn-exam btn-anytime-submit" onclick="triggerAnytimeQuizSubmit()" title="Save and submit your attempted questions right now">✅ SUBMIT (${Object.keys(userAnswers || {}).length}/${total})</button>`}
             </div>
         </div>
     </div>`;
@@ -788,9 +1238,9 @@ function selectOption(opt) {
     } else {
         userAnswers[q.id] = opt;
     }
+    if (typeof window.saveLiveQuizSessionProgress === 'function') window.saveLiveQuizSessionProgress();
     renderQuizInterface();
 }
-
 function nextQuestion() {
     stopQuestionTimer();
     if(currentIndex < currentQuestions.length - 1) {
@@ -833,9 +1283,10 @@ function stopQuestionTimer() {
     timeSpent[qId] = (timeSpent[qId] || 0) + (Date.now() - qStartTime);
 }
 
-async function submitQuiz() {
+async function submitQuiz(skipConfirm = false) {
     stopQuestionTimer();
-    if(!confirm("Are you sure you want to submit your test?")) { startQuestionTimer(); return; }
+    if (!skipConfirm && !confirm("Are you sure you want to submit your test?")) { startQuestionTimer(); return; }
+    if (typeof window.recordSubmittedQuizMastery === 'function') window.recordSubmittedQuizMastery();
 
     const mc = document.getElementById('dynamic-content');
     mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 50px 20px;"><h2 class="section-title" style="justify-content:center;">📊 Calculating Results...</h2></div>`;
@@ -1142,3 +1593,47 @@ function toggleViewAnswer(id) {
     if(el.style.display === 'none' || el.style.display === '') el.style.display = 'block';
     else el.style.display = 'none';
 }
+
+// Auto-Heal Watcher: If any leaf difficulty folder ever shows "no subtopics yet", launch its MCQs cleanly
+(function initLeafMcqAutoHeal() {
+    if (window._mcqsLeafAutoHealBound) return;
+    window._mcqsLeafAutoHealBound = true;
+    let lastChecked = '';
+
+    async function checkAndAutoLaunchLeafMcqFolder() {
+        if (!window.location.hash.startsWith('#/path/')) return;
+        const dyn = document.getElementById('dynamic-content');
+        if (!dyn || !(dyn.innerText || '').includes('no subtopics yet')) return;
+
+        const targetPath = (Array.isArray(currentPath) && currentPath.length > 0) ? currentPath.join(' > ') : '';
+        if (!targetPath || lastChecked === targetPath) return;
+        lastChecked = targetPath;
+
+        const leaf = currentPath[currentPath.length - 1].replace(/^\d+\.\s*/, '').trim().toLowerCase();
+        const isDifficultyLeaf = ['easy', 'medium', 'hard', 'mixed'].includes(leaf);
+
+        try {
+            if (isDifficultyLeaf) {
+                if (typeof customTopicTypes !== 'undefined') {
+                    customTopicTypes[targetPath] = { ...(customTopicTypes[targetPath] || {}), type: 'mcq' };
+                }
+                lastChecked = '';
+                _initiateQuizEngine(targetPath);
+                return;
+            }
+            const snap = await db.collection('content').where('path', '==', targetPath).limit(1).get();
+            if (!snap.empty) {
+                if (typeof customTopicTypes !== 'undefined') {
+                    customTopicTypes[targetPath] = { ...(customTopicTypes[targetPath] || {}), type: 'mcq' };
+                }
+                lastChecked = '';
+                _initiateQuizEngine(targetPath);
+            }
+        } catch (e) {}
+    }
+
+    window.addEventListener('hashchange', () => {
+        lastChecked = '';
+        setTimeout(checkAndAutoLaunchLeafMcqFolder, 200);
+    });
+})();
