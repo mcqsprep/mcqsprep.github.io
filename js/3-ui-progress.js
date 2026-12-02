@@ -18,40 +18,40 @@
         .subtopic-search-box {
             display: flex;
             align-items: center;
-            background: linear-gradient(145deg, rgba(15, 23, 42, 0.95), rgba(9, 14, 26, 0.98));
-            border: 1.5px solid rgba(253, 184, 19, 0.45);
+            background: var(--bg-inset);
+            border: 1.5px solid var(--accent-border);
             border-radius: 14px;
             padding: 10px 16px;
-            box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 15px rgba(253, 184, 19, 0.12);
+            box-shadow: var(--shadow-card);
             transition: all 0.2s ease;
         }
         .subtopic-search-box:focus-within {
-            border-color: #fdb813;
-            box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6), 0 0 20px rgba(253, 184, 19, 0.28);
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px var(--accent-soft);
         }
         .subtopic-search-icon {
             font-size: 18px;
             margin-right: 12px;
-            color: #fdb813;
+            color: var(--accent-primary);
             flex-shrink: 0;
         }
         .subtopic-search-input {
             width: 100%;
             background: transparent;
             border: none;
-            color: #ffffff;
+            color: var(--text-primary);
             font-size: 14.5px;
             font-weight: 500;
             outline: none;
             font-family: inherit;
         }
         .subtopic-search-input::placeholder {
-            color: #94a3b8;
+            color: var(--text-secondary);
         }
         .subtopic-search-clear {
-            background: rgba(239, 68, 68, 0.15);
-            color: #ef4444;
-            border: 1px solid rgba(239, 68, 68, 0.35);
+            background: var(--status-danger-bg);
+            color: var(--status-danger);
+            border: 1px solid var(--status-danger-border);
             border-radius: 50%;
             width: 26px;
             height: 26px;
@@ -70,13 +70,13 @@
             top: calc(100% + 8px);
             left: 0;
             right: 0;
-            background: #0d1527;
-            border: 1px solid rgba(253, 184, 19, 0.4);
+            background: var(--bg-card);
+            border: 1px solid var(--accent-border);
             border-radius: 14px;
             max-height: 320px;
             overflow-y: auto;
             z-index: 950;
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85);
+            box-shadow: var(--shadow-dropdown);
         }
         .subtopic-sug-item {
             display: flex;
@@ -84,7 +84,7 @@
             justify-content: space-between;
             gap: 12px;
             padding: 12px 16px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            border-bottom: 1px solid var(--border-subtle);
             cursor: pointer;
             transition: background 0.15s ease;
         }
@@ -92,7 +92,7 @@
             border-bottom: none;
         }
         .subtopic-sug-item:hover {
-            background: rgba(253, 184, 19, 0.12);
+            background: var(--accent-soft);
         }
     `;
     document.head.appendChild(st);
@@ -911,8 +911,8 @@ function handleSubtopicLiveSearch() {
             <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
                 <span style="width:34px; height:34px; border-radius:9px; background:${theme.bg}; border:1px solid${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">${theme.i}</span>
                 <div style="min-width:0; flex:1;">
-                    <div style="color:#fff; font-weight:700; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${m.label}</div>
-                    <div style="color:#94a3b8; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${currentFolderClean} ›${m.relativeBreadcrumb}</div>
+                    <div style="color:var(--text-primary); font-weight:700; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${m.label}</div>
+                    <div style="color:var(--text-secondary); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${currentFolderClean} › ${m.relativeBreadcrumb}</div>
                 </div>
             </div>
             <span style="font-size:10.5px; font-weight:700; color:${theme.c}; background:${theme.bg}; border:1px solid ${theme.border}; padding:3px 9px; border-radius:20px; white-space:nowrap;">${levelBadge} &rarr;</span>
@@ -1235,6 +1235,21 @@ window.McqsViewDispatcher = (function() {
     }
 
     function getMode() {
+        function syncDocumentTheme(modeOverride) {
+        const activeMode = modeOverride || getMode();
+        const theme = activeMode === 'mobile-web' ? 'light' : 'dark';
+        if (document.documentElement.getAttribute('data-theme') !== theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+        }
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+            if (!themeMeta.dataset.origColor) {
+                themeMeta.dataset.origColor = themeMeta.getAttribute('content') || '#000000';
+            }
+            themeMeta.setAttribute('content', theme === 'light' ? '#ffffff' : themeMeta.dataset.origColor);
+        }
+        return theme;
+    }
         if (isAdminRoute()) return 'pc';
         if (window.innerWidth <= 860) {
             return isStandalonePwa() ? 'mobile-app' : 'mobile-web';
@@ -1266,6 +1281,7 @@ window.McqsViewDispatcher = (function() {
     function render() {
         try {
             const mode = getMode();
+            syncDocumentTheme(mode);
             const isRootHome = isRootHomeRoute();
             const ctx = { mode, isRootHome, path: Array.isArray(currentPath) ? currentPath : [] };
             lastRenderedMode = mode;
@@ -1348,9 +1364,13 @@ window.McqsViewDispatcher = (function() {
         }, { passive: true });
     }
 
+    window.addEventListener('hashchange', () => syncDocumentTheme());
+    syncDocumentTheme();
+
     return {
         isStandalonePwa,
         getMode,
+        syncDocumentTheme,
         isRootHomeRoute,
         register,
         render
@@ -1932,13 +1952,13 @@ async function fetchLiveLeaderboard(category) {
                 <p style="color:var(--text-muted); font-size:14px; line-height:1.6; margin-bottom: 22px;">
                     To view your rank on the <b>${cleanCategory}</b> Leaderboard, you must attempt at least <b>100 MCQs</b> in this category.
                 </p>
-                <div style="background:#090e1a; border:1px solid var(--border-color); border-radius:12px; padding:18px; margin-bottom:24px; text-align:left;">
+                <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:12px; padding:18px; margin-bottom:24px; text-align:left;">
                     <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin-bottom:8px;">
-                        <span style="color:#fff;">Your Progress (${cleanCategory})</span>
-                        <span style="color:var(--primary-yellow);">${myAttempted} / 100 MCQs</span>
+                        <span style="color:var(--text-primary);">Your Progress (${cleanCategory})</span>
+                        <span style="color:var(--status-warning);">${myAttempted} / 100 MCQs</span>
                     </div>
-                    <div style="width:100%; background:#1c1c24; height:10px; border-radius:5px; overflow:hidden;">
-                        <div style="width:${pct}%; background:linear-gradient(90deg, var(--primary-yellow), var(--correct-green)); height:100%; transition:width 0.3s;"></div>
+                    <div style="width:100%; background:var(--bg-track); height:10px; border-radius:5px; overflow:hidden;">
+                        <div style="width:${pct}%; background:linear-gradient(90deg, var(--primary-yellow), var(--status-success)); height:100%; transition:width 0.3s;"></div>
                     </div>
                     <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
                         Attempt <b>${remaining} more MCQ${remaining === 1 ? '' : 's'}</b> in ${cleanCategory} to unlock your official rank!
@@ -1960,21 +1980,21 @@ async function fetchLiveLeaderboard(category) {
         let rowsHtml = topRankings.map((r, idx) => {
             let rankBadge = idx === 0 ? "🥇" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : `#${idx + 1}`));
             let isMe = r.userId === currentUser.uid;
-            let rowBg = isMe ? "rgba(253, 184, 19, 0.12)" : "#090e1a";
-            let rowBorder = isMe ? "var(--primary-yellow)" : "var(--border-color)";
+            let rowBg = isMe ? "var(--accent-soft)" : "var(--bg-elevated)";
+            let rowBorder = isMe ? "var(--accent-primary)" : "var(--border-subtle)";
 
             return `
             <div style="display:flex; align-items:center; justify-content:space-between; background:${rowBg}; border:1px solid ${rowBorder}; padding:14px 18px; border-radius:10px; margin-bottom:10px; gap:10px;">
                 <div style="display:flex; align-items:center; gap:14px;">
-                    <span style="font-size:18px; font-weight:800; min-width:32px; text-align:center; color:var(--primary-yellow);">${rankBadge}</span>
+                    <span style="font-size:18px; font-weight:800; min-width:32px; text-align:center; color:var(--status-warning);">${rankBadge}</span>
                     <div>
-                        <div style="font-weight:700; color:#fff; font-size:15px;">${window.escapeHtml(r.userName)} ${isMe ? '<span style="font-size:11px; color:var(--primary-yellow);">(You)</span>' : ''}</div>
-                        <div style="font-size:11px; color:var(--text-muted);">${r.totalAttempted} MCQs • ${r.quizzesPlayed} Quiz${r.quizzesPlayed > 1 ? 'zes' : ''} • Accuracy: ${r.overallAccuracy}%</div>
+                        <div style="font-weight:700; color:var(--text-primary); font-size:15px;">${window.escapeHtml(r.userName)} ${isMe ? '<span style="font-size:11px; color:var(--accent-primary);">(You)</span>' : ''}</div>
+                        <div style="font-size:11px; color:var(--text-secondary);">${r.totalAttempted} MCQs • ${r.quizzesPlayed} Quiz${r.quizzesPlayed > 1 ? 'zes' : ''} • Accuracy: ${r.overallAccuracy}%</div>
                     </div>
                 </div>
                 <div style="text-align:right;">
-                    <div style="font-size:18px; font-weight:800; color:var(--correct-green);">${r.totalScore} pts</div>
-                    <div style="font-size:11px; color:var(--text-muted);">${r.overallAccuracy}% Acc</div>
+                    <div style="font-size:18px; font-weight:800; color:var(--status-success);">${r.totalScore} pts</div>
+                    <div style="font-size:11px; color:var(--text-secondary);">${r.overallAccuracy}% Acc</div>
                 </div>
             </div>`;
         }).join('');
@@ -3024,13 +3044,13 @@ async function openUserReportsModal() {
                 ? `<span style="background:rgba(16,185,129,0.15); color:var(--correct-green); padding:3px 8px; border-radius:6px; font-size:11px; font-weight:bold;">✅ Resolved by Admin</span>`
                 : `<span style="background:rgba(253,184,19,0.15); color:var(--primary-yellow); padding:3px 8px; border-radius:6px; font-size:11px; font-weight:bold;">⏳ Under Review</span>`;
             return `
-            <div style="background:#090e1a; border:1px solid var(--border-color); border-radius:8px; padding:14px; margin-bottom:10px;">
+            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:14px; margin-bottom:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <span style="font-size:11px; color:var(--text-muted);">${r.path || 'General'}</span>
+                    <span style="font-size:11px; color:var(--text-secondary);">${r.path || 'General'}</span>
                     ${statusBadge}
                 </div>
-             <div style="font-size:13px; color:#fff; font-weight:600; margin-bottom:6px;">${window.sanitizeHtml(r.questionText || 'Reported Question')}</div>
-                <div style="font-size:12px; color:var(--wrong-red);">Issue: ${window.escapeHtml(r.reason)} ${r.description ? `— ${window.escapeHtml(r.description)}` : ''}</div>
+                <div style="font-size:13px; color:var(--text-primary); font-weight:600; margin-bottom:6px;">${window.sanitizeHtml(r.questionText || 'Reported Question')}</div>
+                <div style="font-size:12px; color:var(--status-danger);">Issue: ${window.escapeHtml(r.reason)} ${r.description ? `— ${window.escapeHtml(r.description)}` : ''}</div>
             </div>`;
         }).join('');
 
@@ -4146,19 +4166,23 @@ function handleLiveSearch() {
             }
 
             /* ==========================================
-               6. INNER FOLDER COMMAND HEADER & SUBTOPIC CARDS
+6. INNER FOLDER COMMAND HEADER & SUBTOPIC CARDS (TOKENIZED)
                ========================================== */
             .mcqs-inner-command-header {
+                background-color: var(--bg-card);
+                border: 1px solid var(--accent-border);
+                border-radius: 18px;
+                padding: 20px 24px;
+                margin-bottom: 18px;
+                box-shadow: var(--shadow-card);
+            }
+            :root[data-theme="dark"] .mcqs-inner-command-header {
                 background-color: #080b12;
                 background-image:
                     radial-gradient(circle at 85% 20%, rgba(253, 184, 19, 0.14) 0%, transparent 50%),
                     linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
                     linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
                 background-size: 100% 100%, 44px 44px, 44px 44px;
-                border: 1px solid rgba(253, 184, 19, 0.32);
-                border-radius: 18px;
-                padding: 20px 24px;
-                margin-bottom: 18px;
                 box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
             }
             .mcqs-crumb-bar {
@@ -4169,9 +4193,9 @@ function handleLiveSearch() {
                 margin-bottom: 12px;
             }
             .mcqs-crumb-pill {
-                background: rgba(255, 255, 255, 0.05);
-                border: 1px solid rgba(255, 255, 255, 0.11);
-                color: #cbd5e1;
+                background: var(--bg-inset);
+                border: 1px solid var(--border-strong);
+                color: var(--text-secondary);
                 padding: 4px 10px;
                 border-radius: 999px;
                 font-size: 11.5px;
@@ -4183,14 +4207,14 @@ function handleLiveSearch() {
                 gap: 5px;
             }
             .mcqs-crumb-pill:hover {
-                border-color: #fdb813;
-                color: #fdb813;
-                background: rgba(253, 184, 19, 0.12);
+                border-color: var(--accent-primary);
+                color: var(--accent-primary);
+                background: var(--accent-soft);
             }
             .mcqs-crumb-pill.active {
-                background: rgba(253, 184, 19, 0.16);
-                border-color: rgba(253, 184, 19, 0.55);
-                color: #fdb813;
+                background: var(--accent-soft);
+                border-color: var(--accent-border);
+                color: var(--accent-primary);
                 font-weight: 800;
             }
 
@@ -4201,81 +4225,96 @@ function handleLiveSearch() {
                 width: 100%;
             }
             .mcqs-modern-subtopic-card {
-                background: linear-gradient(155deg, rgba(20, 27, 45, 0.96) 0%, rgba(10, 14, 24, 0.99) 100%) !important;
-                border: 1.5px solid var(--topic-border, rgba(255, 255, 255, 0.12)) !important;
-                border-left: 5px solid var(--topic-color, #fdb813) !important;
-                border-radius: 16px !important;
-                padding: 16px 18px !important;
-                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-between !important;
-                align-items: stretch !important;
-                text-align: left !important;
-                cursor: pointer !important;
-                min-width: 0 !important;
-                width: 100% !important;
-                height: auto !important;
-                transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+                background: var(--bg-card);
+                border: 1.5px solid var(--border-subtle);
+                border-left: 5px solid var(--topic-color, var(--accent-primary));
+                border-radius: 16px;
+                padding: 16px 18px;
+                box-shadow: var(--shadow-card);
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                align-items: stretch;
+                text-align: left;
+                cursor: pointer;
+                min-width: 0;
+                width: 100%;
+                height: auto;
+                color: var(--text-primary);
+                transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+            }
+            :root[data-theme="dark"] .mcqs-modern-subtopic-card {
+                background: linear-gradient(155deg, rgba(20, 27, 45, 0.96) 0%, rgba(10, 14, 24, 0.99) 100%);
+                border-color: var(--topic-border, rgba(255, 255, 255, 0.12));
+                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
             }
             .mcqs-modern-subtopic-card:hover {
-                transform: translateY(-3px) !important;
-                box-shadow: 0 14px 32px var(--topic-glow, rgba(253, 184, 19, 0.25)) !important;
+                transform: translateY(-3px);
+                box-shadow: 0 14px 32px var(--topic-glow, var(--accent-glow));
+            }
+            :root[data-theme="light"] .mcqs-subfolder-chip {
+                background: var(--bg-elevated);
+                border: 1px solid var(--border-strong);
+                color: var(--text-primary);
             }
 
             /* ==========================================
-               7. MODERNIZED MCQ PRACTICE QUESTION PRESENTATION (#/quiz)
+7. MODERNIZED MCQ PRACTICE QUESTION PRESENTATION (#/quiz — TOKENIZED)
                ========================================== */
             .quiz-header {
-                background: #0b0f1a !important;
-                border: 1px solid rgba(253, 184, 19, 0.28) !important;
-                border-radius: 14px !important;
-                padding: 12px 16px !important;
-                margin-bottom: 14px !important;
-            }
-            .question-text, #question-text {
-                background: linear-gradient(155deg, #111728 0%, #0b0f1a 100%);
-                border: 1px solid rgba(255, 255, 255, 0.09);
-                border-left: 4px solid #fdb813;
+                background: var(--bg-elevated);
+                border: 1px solid var(--border-subtle);
                 border-radius: 14px;
-                padding: 18px 20px !important;
-                font-size: 16px !important;
-                line-height: 1.7 !important;
-                color: #f8fafc !important;
-                margin-bottom: 16px !important;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+                padding: 12px 16px;
+                margin-bottom: 14px;
+            }
+            .question-text, #question-text, .quiz-question-text {
+                background: var(--bg-card);
+                border: 1px solid var(--border-subtle);
+                border-left: 4px solid var(--accent-primary);
+                border-radius: 14px;
+                padding: 18px 20px;
+                font-size: 16px;
+                line-height: 1.7;
+                color: var(--text-primary);
+                margin-bottom: 16px;
+                box-shadow: var(--shadow-card);
+            }
+            :root[data-theme="dark"] .question-text,
+            :root[data-theme="dark"] #question-text,
+            :root[data-theme="dark"] .quiz-question-text {
+                background: linear-gradient(155deg, #111728 0%, #0b0f1a 100%);
             }
             .option-btn, .quiz-option {
-                background: linear-gradient(145deg, #131a2c, #0d1220) !important;
-                border: 1.5px solid rgba(255, 255, 255, 0.11) !important;
-                border-radius: 13px !important;
-                padding: 14px 16px !important;
-                margin-bottom: 10px !important;
-                font-size: 14.5px !important;
-                line-height: 1.55 !important;
-                color: #e2e8f0 !important;
-                transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease !important;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3) !important;
+                background: var(--bg-card);
+                border: 1.5px solid var(--border-strong);
+                border-radius: 13px;
+                padding: 14px 16px;
+                margin-bottom: 10px;
+                font-size: 14.5px;
+                line-height: 1.55;
+                color: var(--text-primary);
+                transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+                box-shadow: var(--shadow-card);
+            }
+            :root[data-theme="dark"] .option-btn,
+            :root[data-theme="dark"] .quiz-option {
+                background: linear-gradient(145deg, #131a2c, #0d1220);
             }
             @media (hover: hover) {
-                .option-btn:hover:not(:disabled):not(.selected), .quiz-option:hover:not(:disabled):not(.selected) {
-                    transform: translateX(4px) !important;
-                    border-color: rgba(253, 184, 19, 0.55) !important;
-                    box-shadow: 0 6px 20px rgba(253, 184, 19, 0.14) !important;
+                .option-btn:hover:not(:disabled):not(.selected),
+                .quiz-option:hover:not(:disabled):not(.selected) {
+                    transform: translateX(4px);
+                    border-color: var(--accent-primary);
+                    box-shadow: 0 6px 20px var(--accent-glow);
                 }
             }
             .option-btn.selected, .quiz-option.selected {
-                background: linear-gradient(145deg, rgba(253, 184, 19, 0.24), rgba(245, 158, 11, 0.11)) !important;
-                border: 2px solid #fdb813 !important;
-                color: #ffffff !important;
-                font-weight: 700 !important;
-                box-shadow: 0 0 0 1px rgba(253, 184, 19, 0.38), 0 8px 24px rgba(253, 184, 19, 0.24) !important;
-            }
-            .option-btn.selected > span:first-child, .quiz-option.selected > span:first-child {
-                background: #fdb813 !important;
-                color: #000000 !important;
-                font-weight: 900 !important;
-                box-shadow: 0 0 10px rgba(253, 184, 19, 0.55) !important;
+                background: var(--accent-soft);
+                border: 2px solid var(--accent-primary);
+                color: var(--text-primary);
+                font-weight: 700;
+                box-shadow: 0 0 0 1px var(--accent-border), 0 8px 24px var(--accent-glow);
             }
             .option-btn.selected::after, .quiz-option.selected::after {
                 content: '✓';
@@ -4283,8 +4322,8 @@ function handleLiveSearch() {
                 width: 24px;
                 height: 24px;
                 border-radius: 50%;
-                background: #fdb813;
-                color: #000000;
+                background: var(--accent-primary);
+                color: var(--accent-on-primary);
                 font-size: 13px;
                 font-weight: 900;
                 display: inline-flex;
@@ -4293,25 +4332,25 @@ function handleLiveSearch() {
                 flex-shrink: 0;
             }
             .option-btn.correct, .quiz-option.correct {
-                background: linear-gradient(145deg, rgba(16, 185, 129, 0.24), rgba(16, 185, 129, 0.1)) !important;
-                border: 2px solid #10b981 !important;
-                color: #ffffff !important;
+                background: var(--status-success-bg);
+                border: 2px solid var(--status-success);
+                color: var(--text-primary);
             }
             .option-btn.wrong, .quiz-option.wrong {
-                background: linear-gradient(145deg, rgba(239, 68, 68, 0.24), rgba(239, 68, 68, 0.1)) !important;
-                border: 2px solid #ef4444 !important;
-                color: #ffffff !important;
+                background: var(--status-danger-bg);
+                border: 2px solid var(--status-danger);
+                color: var(--text-primary);
             }
             .quiz-explanation {
-                background: linear-gradient(155deg, rgba(16, 185, 129, 0.08), rgba(11, 15, 26, 0.98)) !important;
-                border: 1.5px solid rgba(16, 185, 129, 0.4) !important;
-                border-left: 5px solid #10b981 !important;
-                border-radius: 14px !important;
-                padding: 16px 18px !important;
-                margin-top: 16px !important;
-                color: #e2e8f0 !important;
-                line-height: 1.65 !important;
-                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
+                background: var(--status-success-bg);
+                border: 1.5px solid var(--status-success-border);
+                border-left: 5px solid var(--status-success);
+                border-radius: 14px;
+                padding: 16px 18px;
+                margin-top: 16px;
+                color: var(--text-primary);
+                line-height: 1.65;
+                box-shadow: var(--shadow-card);
             }
 
             @keyframes mcqsPulseAnim {
@@ -6256,7 +6295,7 @@ function handleLiveSearch() {
             const placeholderText = getSubtopicSearchPlaceholder(checkPath, folderClean).replace(/"/g, '&quot;');
             subSearchHtml = `
                 <div class="subtopic-search-container" style="margin:14px 0 0 0;">
-                    <div class="subtopic-search-box" style="background:#0c111d; border-color:rgba(253,184,19,0.4);">
+                    <div class="subtopic-search-box">
                         <span class="subtopic-search-icon">🔍</span>
                         <input type="text" id="subtopicSearchInput" class="subtopic-search-input" placeholder="${placeholderText}" oninput="handleSubtopicLiveSearch()" onfocus="handleSubtopicLiveSearch()" onblur="setTimeout(() => { const d = document.getElementById('subtopicSearchDropdown'); if(d) d.style.display='none'; }, 220)">
                         <button type="button" id="subtopicSearchClearBtn" class="subtopic-search-clear" onclick="clearSubtopicLiveSearch()" title="Clear search">✕</button>
@@ -6293,7 +6332,7 @@ function handleLiveSearch() {
             const childStats = getRealStatsForPathPrefix(fullChildPath);
 
             const topRightBadge = childStats.solved > 0
-                ? `<span style="font-size:10.5px; font-weight:800; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.4); padding:3px 9px; border-radius:999px; white-space:nowrap;">🟢 ${childStats.solved} Solved • ${childStats.acc}%</span>`
+                ? `<span style="font-size:10.5px; font-weight:800; background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:3px 9px; border-radius:999px; white-space:nowrap;">🟢 ${childStats.solved} Solved • ${childStats.acc}%</span>`
                 : `<span style="font-size:10.5px; font-weight:800; background:${iconData.bg}; color:${iconData.c}; border:1px solid ${iconData.border}; padding:3px 9px; border-radius:999px; white-space:nowrap;">${info.badge}</span>`;
 
             let nestedChipsHtml = '';
@@ -6308,7 +6347,7 @@ function handleLiveSearch() {
                         const dCol = diffColors[cleanG.toLowerCase()] || '#38bdf8';
                         const safeGk = gk.replace(/'/g, "\\'");
                         return `
-                            <span onclick="event.stopPropagation(); jumpToSection([${currentTrailJs}, '${safeKey}', '${safeGk}'])" style="background:rgba(255,255,255,0.05); border:1px solid ${dCol}; color:#fff; padding:4px 9px; border-radius:7px; font-size:10.5px; font-weight:800; cursor:pointer;">
+                            <span onclick="event.stopPropagation(); jumpToSection([${currentTrailJs}, '${safeKey}', '${safeGk}'])" style="background:var(--bg-elevated); border:1px solid ${dCol}; color:var(--text-primary); padding:4px 9px; border-radius:7px; font-size:10.5px; font-weight:800; cursor:pointer;">
                                 ${cleanG} &rarr;
                             </span>
                         `;
@@ -6327,7 +6366,7 @@ function handleLiveSearch() {
                             </span>
                         `;
                     }).join('');
-                    const moreCount = grandChildren.length > 4 ? `<span style="font-size:10.5px; color:#94a3b8; align-self:center; font-weight:700;">+${grandChildren.length - 4} more</span>` : '';
+                    const moreCount = grandChildren.length > 4 ? `<span style="font-size:10.5px; color:var(--text-secondary); align-self:center; font-weight:700;">+${grandChildren.length - 4} more</span>` : '';
                     nestedChipsHtml = `<div class="mcqs-subfolder-chip-row" style="margin-top:10px;">${previewChips}${moreCount}</div>`;
                 }
             }
@@ -6337,10 +6376,10 @@ function handleLiveSearch() {
                     <div>
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px;">
                             <div style="display:flex; align-items:center; gap:11px; min-width:0;">
-                                ${iconData.i === 'NONE' ? '' : `<div style="width:42px; height:42px; border-radius:12px; background:${iconData.bg}; border:1px solid ${iconData.border}; color:${iconData.c}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0; box-shadow:0 0 12px ${iconData.glow};">${iconData.i}</div>`}
+                                ${iconData.i === 'NONE' ? '' : `<div style="width:42px; height:42px; border-radius:12px; background:${iconData.bg}; border:1px solid ${iconData.border}; color:${iconData.c}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0;">${iconData.i}</div>`}
                                 <div style="min-width:0;">
-                                    <div style="font-size:16px; font-weight:900; color:#ffffff; line-height:1.25;">${displayKey}</div>
-                                    <div style="font-size:11.5px; color:#94a3b8; margin-top:3px;">${info.desc}</div>
+                                    <div style="font-size:16px; font-weight:900; color:var(--text-primary); line-height:1.25;">${displayKey}</div>
+                                    <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${info.desc}</div>
                                 </div>
                             </div>
                             ${topRightBadge}
@@ -6348,8 +6387,8 @@ function handleLiveSearch() {
                         ${nestedChipsHtml}
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.06); padding-top:9px; margin-top:12px; font-size:12px; font-weight:800; color:${iconData.c};">
-                       <span>${isDailyChild ? (isDailyQuizDoneTodayLocally(`Daily Quiz Challenge > ${key}`) ? '✅ Done Today • Next at 12:01 AM' : '20 MCQs • Exam Weightage') : (grandChildren.length > 0 ? `${grandChildren.length} Modules Inside` : 'Open &amp; Practice')}</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border-subtle); padding-top:9px; margin-top:12px; font-size:12px; font-weight:800; color:${iconData.c};">
+                        <span>${isDailyChild ? (isDailyQuizDoneTodayLocally(`Daily Quiz Challenge > ${key}`) ? '✅ Done Today • Next at 12:01 AM' : '20 MCQs • Exam Weightage') : (grandChildren.length > 0 ? `${grandChildren.length} Modules Inside` : 'Open &amp; Practice')}</span>
                         <span>${isDailyChild ? (isDailyQuizDoneTodayLocally(`Daily Quiz Challenge > ${key}`) ? 'View Status &rarr;' : 'Start Quiz &rarr;') : 'Explore &rarr;'}</span>
                     </div>
                 </div>
@@ -6363,23 +6402,23 @@ function handleLiveSearch() {
 
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                         <div style="display:flex; align-items:center; gap:12px; min-width:0;">
-                            <div style="width:48px; height:48px; border-radius:14px; background:${folderTheme.bg}; border:1.5px solid ${folderTheme.border}; color:${folderTheme.c}; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; box-shadow:0 0 18px ${folderTheme.glow};">
+                            <div style="width:48px; height:48px; border-radius:14px; background:${folderTheme.bg}; border:1.5px solid ${folderTheme.border}; color:${folderTheme.c}; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0;">
                                 ${folderTheme.i === 'NONE' ? '📂' : folderTheme.i}
                             </div>
                             <div style="min-width:0;">
-                                <h1 style="margin:0; font-size:clamp(20px, 2.6vw, 28px); font-weight:900; color:#ffffff; line-height:1.15;">${folderClean}</h1>
-                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">
-                                    <b style="color:#fdb813;">${keysArr.length} Modules</b> available${pathStats.solved > 0 ? ` • Your Progress: <b style="color:#10b981;">✔ ${pathStats.solved} Solved (${pathStats.acc}% Accuracy)</b>` : ''}
+                                <h1 style="margin:0; font-size:clamp(20px, 2.6vw, 28px); font-weight:900; color:var(--text-primary); line-height:1.15;">${folderClean}</h1>
+                                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
+                                    <b style="color:var(--status-warning);">${keysArr.length} Modules</b> available${pathStats.solved > 0 ? ` • Your Progress: <b style="color:var(--status-success);">✔ ${pathStats.solved} Solved (${pathStats.acc}% Accuracy)</b>` : ''}
                                 </div>
                             </div>
                         </div>
 
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
                             ${rootExam !== 'Daily Quiz Challenge' ? `
-                                <button type="button" onclick="launchCustomStudioWithPreselection('${safeRootExamJs}')" style="background:linear-gradient(135deg, #fdb813, #f59e0b); color:#000; border:none; padding:8px 14px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 15px rgba(253,184,19,0.3);">
+                                <button type="button" onclick="launchCustomStudioWithPreselection('${safeRootExamJs}')" style="background:linear-gradient(135deg, #fdb813, #f59e0b); color:#000; border:none; padding:8px 14px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 15px rgba(253,184,19,0.28);">
                                     🎯 Custom ${cleanRootExam} Mock
                                 </button>
-                                <button type="button" onclick="window.location.hash='#/progress/${encodeURIComponent(rootExam)}'" style="background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.4); padding:8px 13px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
+                                <button type="button" onclick="window.location.hash='#/progress/${encodeURIComponent(rootExam)}'" style="background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:8px 13px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
                                     📊 ${cleanRootExam} Stats
                                 </button>
                             ` : ''}
@@ -6406,10 +6445,10 @@ function handleLiveSearch() {
 
         if (!currentUser) {
             mc.innerHTML = `
-                <div class="mcqs-arch-surface page-transition" style="text-align:center; max-width:540px; margin:20px auto;">
+                <div class="card page-transition" style="text-align:center; max-width:540px; margin:20px auto; padding:38px 24px;">
                     <div style="font-size:44px; margin-bottom:10px;">📊</div>
-                    <h2 style="margin:0 0 8px 0; color:#fff; font-size:22px; font-weight:900;">Sign In to View Personal Analytics</h2>
-                    <p style="color:#94a3b8; font-size:14px; line-height:1.6; margin-bottom:22px;">Track your subject-wise mastery, speed-vs-accuracy autopsy, and longitudinal score trajectory across all exams.</p>
+                    <h2 style="margin:0 0 8px 0; color:var(--text-primary); font-size:22px; font-weight:900;">Sign In to View Personal Analytics</h2>
+                    <p style="color:var(--text-secondary); font-size:14px; line-height:1.6; margin-bottom:22px;">Track your subject-wise mastery, speed-vs-accuracy autopsy, and longitudinal score trajectory across all exams.</p>
                     <button class="mcqs-btn-gold" onclick="showAuthModal()">🔑 Sign In with Google</button>
                 </div>`;
             return;
@@ -6434,28 +6473,28 @@ function handleLiveSearch() {
                     <div>
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
                             <div style="display:flex; align-items:center; gap:12px;">
-                                <div style="width:44px; height:44px; border-radius:12px; background:${th.bg}; border:1px solid ${th.border}; color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:22px; box-shadow:0 0 14px ${th.glow};">${th.i === 'NONE' ? '📊' : th.i}</div>
+                                <div style="width:44px; height:44px; border-radius:12px; background:${th.bg}; border:1px solid ${th.border}; color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:22px;">${th.i === 'NONE' ? '📊' : th.i}</div>
                                 <div>
-                                    <div style="font-size:17px; font-weight:900; color:#fff;">${cleanKey} Analytics</div>
-                                    <div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">${st.hasRealData ? `📋 ${st.quizzesPlayed} Quizzes • 📝 ${st.totalAttempted} MCQs` : '0 Quizzes Attempted Yet'}</div>
+                                    <div style="font-size:17px; font-weight:900; color:var(--text-primary);">${cleanKey} Analytics</div>
+                                    <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${st.hasRealData ? `📋 ${st.quizzesPlayed} Quizzes • 📝 ${st.totalAttempted} MCQs` : '0 Quizzes Attempted Yet'}</div>
                                 </div>
                             </div>
                             ${st.hasRealData
-                                ? `<span style="background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.4); font-size:11px; font-weight:900; padding:3px 10px; border-radius:999px;">🎯 ${st.overallAccuracy}% Acc</span>`
-                                : `<span style="background:rgba(255,255,255,0.06); color:#94a3b8; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px;">Ready to Activate</span>`
+                                ? `<span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); font-size:11px; font-weight:900; padding:3px 10px; border-radius:999px;">🎯 ${st.overallAccuracy}% Acc</span>`
+                                : `<span style="background:var(--bg-inset); color:var(--text-secondary); font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px;">Ready to Activate</span>`
                             }
                         </div>
 
                         ${st.hasRealData ? `
-                            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; background:#090d16; border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:8px; text-align:center;">
-                                <div><div style="font-size:14px; font-weight:900; color:#fdb813;">${st.totalScore} pts</div><div style="font-size:9.5px; color:#94a3b8;">Net Score</div></div>
-                                <div><div style="font-size:14px; font-weight:900; color:#10b981;">✔ ${st.correctCount}</div><div style="font-size:9.5px; color:#94a3b8;">Correct</div></div>
-                                <div><div style="font-size:14px; font-weight:900; color:#ef4444;">✖ ${st.wrongCount}</div><div style="font-size:9.5px; color:#94a3b8;">Wrong</div></div>
+                            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:8px; text-align:center;">
+                                <div><div style="font-size:14px; font-weight:900; color:var(--status-warning);">${st.totalScore} pts</div><div style="font-size:9.5px; color:var(--text-secondary);">Net Score</div></div>
+                                <div><div style="font-size:14px; font-weight:900; color:var(--status-success);">✔ ${st.correctCount}</div><div style="font-size:9.5px; color:var(--text-secondary);">Correct</div></div>
+                                <div><div style="font-size:14px; font-weight:900; color:var(--status-danger);">✖ ${st.wrongCount}</div><div style="font-size:9.5px; color:var(--text-secondary);">Wrong</div></div>
                             </div>
-                        ` : `<div style="font-size:12px; color:#94a3b8;">Complete 1 quiz in ${cleanKey} to unlock deep performance diagnostics.</div>`}
+                        ` : `<div style="font-size:12px; color:var(--text-secondary);">Complete 1 quiz in ${cleanKey} to unlock deep performance diagnostics.</div>`}
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.06); padding-top:10px; margin-top:12px; font-size:12px; font-weight:800; color:${th.c};">
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border-subtle); padding-top:10px; margin-top:12px; font-size:12px; font-weight:800; color:${th.c};">
                         <span>Open Diagnostic Report</span>
                         <span>&rarr;</span>
                     </div>
@@ -6468,11 +6507,11 @@ function handleLiveSearch() {
                 <div class="mcqs-inner-command-header">
                     <div class="mcqs-crumb-bar">
                         <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                        <span style="color:#475569;">›</span>
+                        <span style="color:var(--text-muted-soft);">›</span>
                         <span class="mcqs-crumb-pill active">📊 Analytics Command Center</span>
                     </div>
-                    <h1 style="margin:0; font-size:clamp(20px, 2.6vw, 28px); font-weight:900; color:#fff;">📊 Select Exam Analytics Dashboard</h1>
-                    <p style="margin:4px 0 0 0; font-size:13px; color:#94a3b8;">Choose an exam suite below to inspect your subject-wise mastery, weak-spot alerts (&lt;50%), speed autopsy, and accuracy trajectory.</p>
+                    <h1 style="margin:0; font-size:clamp(20px, 2.6vw, 28px); font-weight:900; color:var(--text-primary);">📊 Select Exam Analytics Dashboard</h1>
+                    <p style="margin:4px 0 0 0; font-size:13px; color:var(--text-secondary);">Choose an exam suite below to inspect your subject-wise mastery, weak-spot alerts (&lt;50%), speed autopsy, and accuracy trajectory.</p>
                 </div>
                 <div class="mcqs-inner-subtopics-grid">${cardsHtml}</div>
             </div>
@@ -6633,10 +6672,10 @@ function handleLiveSearch() {
 
         if (!currentUser) {
             mc.innerHTML = `
-                <div class="mcqs-arch-surface page-transition" style="text-align:center; max-width:520px; margin:20px auto; padding:42px 24px;">
+                <div class="card page-transition" style="text-align:center; max-width:520px; margin:20px auto; padding:42px 24px;">
                     <div style="font-size:44px; margin-bottom:10px;">🏆</div>
-                    <h2 style="margin:0 0 8px 0; color:#fff;">Sign In to View All-India Leaderboards</h2>
-                    <p style="color:#94a3b8; font-size:14px; line-height:1.6; margin-bottom:24px;">Only signed-in aspirants with at least <b>100 MCQs attempted</b> in an exam category can unlock official national rankings.</p>
+                    <h2 style="margin:0 0 8px 0; color:var(--text-primary);">Sign In to View All-India Leaderboards</h2>
+                    <p style="color:var(--text-secondary); font-size:14px; line-height:1.6; margin-bottom:24px;">Only signed-in aspirants with at least <b>100 MCQs attempted</b> in an exam category can unlock official national rankings.</p>
                     <button class="mcqs-btn-gold" onclick="showAuthModal()">🔑 Sign In with Google</button>
                 </div>`;
             return;
@@ -6664,28 +6703,28 @@ function handleLiveSearch() {
                             <div style="display:flex; align-items:center; gap:12px;">
                                 <div style="width:44px; height:44px; border-radius:12px; background:${th.bg}; border:1px solid ${th.border}; color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:22px;">${th.i === 'NONE' ? '🏆' : th.i}</div>
                                 <div>
-                                    <div style="font-size:17px; font-weight:900; color:#fff;">${cleanKey} Leaderboard</div>
-                                    <div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">100-MCQ Qualification Benchmark</div>
+                                    <div style="font-size:17px; font-weight:900; color:var(--text-primary);">${cleanKey} Leaderboard</div>
+                                    <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">100-MCQ Qualification Benchmark</div>
                                 </div>
                             </div>
                             ${unlocked
-                                ? `<span style="background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.4); font-size:10.5px; font-weight:900; padding:3px 9px; border-radius:999px;">🔓 Unlocked</span>`
-                                : `<span style="background:rgba(253,184,19,0.14); color:#fdb813; border:1px solid rgba(253,184,19,0.4); font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px;">🔒 ${attempted}/100 MCQs</span>`
+                                ? `<span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); font-size:10.5px; font-weight:900; padding:3px 9px; border-radius:999px;">🔓 Unlocked</span>`
+                                : `<span style="background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px;">🔒 ${attempted}/100 MCQs</span>`
                             }
                         </div>
 
-                        <div style="background:#090d16; border:1px solid rgba(255,255,255,0.06); border-radius:10px; padding:9px 11px;">
+                        <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:9px 11px;">
                             <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; margin-bottom:5px;">
-                                <span style="color:#cbd5e1;">Your Eligibility Progress</span>
-                                <span style="color:${unlocked ? '#10b981' : '#fdb813'};">${pct}%</span>
+                                <span style="color:var(--text-secondary);">Your Eligibility Progress</span>
+                                <span style="color:${unlocked ? 'var(--status-success)' : 'var(--status-warning)'};">${pct}%</span>
                             </div>
-                            <div style="width:100%; height:6px; background:#161e31; border-radius:3px; overflow:hidden;">
-                                <div style="width:${pct}%; height:100%; background:${unlocked ? '#10b981' : '#fdb813'};"></div>
+                            <div style="width:100%; height:6px; background:var(--bg-track); border-radius:3px; overflow:hidden;">
+                                <div style="width:${pct}%; height:100%; background:${unlocked ? 'var(--status-success)' : 'var(--accent-primary)'};"></div>
                             </div>
                         </div>
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.06); padding-top:10px; margin-top:12px; font-size:12px; font-weight:800; color:${th.c};">
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border-subtle); padding-top:10px; margin-top:12px; font-size:12px; font-weight:800; color:${th.c};">
                         <span>${unlocked ? 'View National Rankings' : `Solve ${Math.max(0, 100 - attempted)} More MCQs to Unlock`}</span>
                         <span>&rarr;</span>
                     </div>
@@ -6698,11 +6737,11 @@ function handleLiveSearch() {
                 <div class="mcqs-inner-command-header">
                     <div class="mcqs-crumb-bar">
                         <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                        <span style="color:#475569;">›</span>
+                        <span style="color:var(--text-muted-soft);">›</span>
                         <span class="mcqs-crumb-pill active">🏆 Global Leaderboards</span>
                     </div>
-                    <h1 style="margin:0; font-size:clamp(20px, 2.6vw, 28px); font-weight:900; color:#fff;">🏆 All-India Exam Leaderboards</h1>
-                    <p style="margin:4px 0 0 0; font-size:13px; color:#94a3b8;">Complete 100+ MCQs in any exam category to unlock your live national rank and compete with top performers.</p>
+                    <h1 style="margin:0; font-size:clamp(20px, 2.6vw, 28px); font-weight:900; color:var(--text-primary);">🏆 All-India Exam Leaderboards</h1>
+                    <p style="margin:4px 0 0 0; font-size:13px; color:var(--text-secondary);">Complete 100+ MCQs in any exam category to unlock your live national rank and compete with top performers.</p>
                 </div>
                 <div class="mcqs-inner-subtopics-grid">${cardsHtml}</div>
             </div>
@@ -6717,15 +6756,15 @@ function handleLiveSearch() {
         const cleanCategory = formatCleanTopicTitle(category);
         const card = mc.querySelector('.card');
         if (card && !card.querySelector('.mcqs-crumb-bar')) {
-            card.style.background = '#0b0f1a';
-            card.style.border = '1px solid rgba(253, 184, 19, 0.3)';
+            card.style.background = 'var(--bg-card)';
+            card.style.border = '1px solid var(--accent-border)';
             card.style.borderRadius = '18px';
             card.insertAdjacentHTML('afterbegin', `
                 <div class="mcqs-crumb-bar" style="margin-bottom:14px;">
                     <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                    <span style="color:#475569;">›</span>
+                    <span style="color:var(--text-muted-soft);">›</span>
                     <span class="mcqs-crumb-pill" onclick="window.location.hash='#/leaderboard'">🏆 Leaderboards</span>
-                    <span style="color:#475569;">›</span>
+                    <span style="color:var(--text-muted-soft);">›</span>
                     <span class="mcqs-crumb-pill active">${cleanCategory}</span>
                 </div>
             `);
@@ -7832,11 +7871,11 @@ function handleLiveSearch() {
                     padding: 0 12px !important;
                     gap: 6px !important;
                     z-index: 9900 !important;
-                    background: rgba(7, 10, 19, 0.96) !important;
+                    background: var(--bg-nav) !important;
                     backdrop-filter: blur(18px) !important;
                     -webkit-backdrop-filter: blur(18px) !important;
-                    border-bottom: 1px solid rgba(253, 184, 19, 0.24) !important;
-                    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.75) !important;
+                    border-bottom: 1px solid var(--border-subtle) !important;
+                    box-shadow: var(--shadow-card) !important;
                     box-sizing: border-box !important;
                 }
                 html body.mcqs-quiz-screen-active .navbar,
@@ -7852,22 +7891,25 @@ function handleLiveSearch() {
 
             /* Modernized Search Button & Zero-Bleed Mobile Search Bar */
             .navbar .search-icon-btn {
-                background: rgba(255, 255, 255, 0.06) !important;
-                border: 1.5px solid rgba(253, 184, 19, 0.38) !important;
-                color: #f8fafc !important;
+                background: var(--bg-inset) !important;
+                border: 1.5px solid var(--accent-border) !important;
+                color: var(--text-primary) !important;
                 border-radius: 999px !important;
                 padding: 7px 12px !important;
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
                 gap: 6px !important;
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
+                box-shadow: var(--shadow-card) !important;
                 cursor: pointer !important;
                 transition: all 0.18s ease !important;
             }
             .navbar .search-icon-btn:hover {
-                border-color: #fdb813 !important;
-                background: rgba(253, 184, 19, 0.12) !important;
+                border-color: var(--accent-primary) !important;
+                background: var(--accent-soft) !important;
+            }
+            .navbar .search-icon-btn svg {
+                stroke: var(--accent-primary) !important;
             }
 
             @media (max-width: 860px) {
@@ -7884,41 +7926,44 @@ function handleLiveSearch() {
                     right: 0 !important;
                     width: 100vw !important;
                     height: 56px !important;
-                    background: #080b12 !important;
+                    background: var(--bg-nav) !important;
                     padding: 8px 12px !important;
                     margin: 0 !important;
                     z-index: 99999 !important;
                     display: flex !important;
                     align-items: center !important;
-                    border-bottom: 1px solid rgba(253, 184, 19, 0.35) !important;
-                    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.85) !important;
+                    border-bottom: 1px solid var(--border-strong) !important;
+                    box-shadow: var(--shadow-dropdown) !important;
                 }
                 #searchWrapper.active .search-input-container {
                     width: 100% !important;
                     height: 40px !important;
-                    background: #111726 !important;
-                    border: 1.5px solid #fdb813 !important;
+                    background: var(--bg-inset) !important;
+                    border: 1.5px solid var(--accent-primary) !important;
                     border-radius: 999px !important;
                     padding: 0 8px 0 14px !important;
                     display: flex !important;
                     align-items: center !important;
-                    box-shadow: 0 0 16px rgba(253, 184, 19, 0.2) !important;
+                    box-shadow: 0 0 12px var(--accent-glow) !important;
                 }
                 #searchWrapper.active #searchInput {
                     font-size: 14px !important;
-                    color: #ffffff !important;
+                    color: var(--text-primary) !important;
                 }
                 #searchWrapper.active #searchSuggestions {
                     top: 56px !important;
                     left: 8px !important;
                     right: 8px !important;
                     width: calc(100vw - 16px) !important;
+                    background: var(--bg-card) !important;
+                    border: 1px solid var(--border-strong) !important;
+                    box-shadow: var(--shadow-dropdown) !important;
                     border-radius: 14px !important;
                 }
             }
 
             /* ==========================================
-               2. MODERNIZED QUIZ FOOTER COMMAND DECK & VISIBLE PREV BUTTON
+2. MODERNIZED QUIZ FOOTER COMMAND DECK (TOKENIZED DARK + LIGHT)
                ========================================== */
             .mcqs-quiz-command-deck {
                 display: flex !important;
@@ -7926,7 +7971,7 @@ function handleLiveSearch() {
                 gap: 10px !important;
                 margin-top: 18px !important;
                 padding-top: 14px !important;
-                border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+                border-top: 1px solid var(--border-subtle) !important;
                 width: 100% !important;
             }
             .mcqs-quiz-utility-row {
@@ -7951,19 +7996,19 @@ function handleLiveSearch() {
                 font-family: inherit !important;
             }
             .mcqs-quiz-util-btn.util-save {
-                background: rgba(56, 189, 248, 0.12) !important;
-                border: 1px solid rgba(56, 189, 248, 0.4) !important;
-                color: #e0f2fe !important;
+                background: var(--status-info-bg) !important;
+                border: 1px solid var(--status-info-border) !important;
+                color: var(--status-info) !important;
             }
             .mcqs-quiz-util-btn.util-doubt {
-                background: rgba(245, 158, 11, 0.12) !important;
-                border: 1px solid rgba(245, 158, 11, 0.42) !important;
-                color: #fef3c7 !important;
+                background: var(--status-warning-bg) !important;
+                border: 1px solid var(--status-warning-border) !important;
+                color: var(--status-warning) !important;
             }
             .mcqs-quiz-util-btn.util-report {
-                background: rgba(239, 68, 68, 0.12) !important;
-                border: 1px solid rgba(239, 68, 68, 0.4) !important;
-                color: #fee2e2 !important;
+                background: var(--status-danger-bg) !important;
+                border: 1px solid var(--status-danger-border) !important;
+                color: var(--status-danger) !important;
             }
             .mcqs-quiz-primary-nav-row {
                 display: flex !important;
@@ -7991,23 +8036,23 @@ function handleLiveSearch() {
                 margin: 0 !important;
             }
             .mcqs-quiz-nav-btn.nav-prev {
-                background: linear-gradient(145deg, #1e293b, #0f172a) !important;
-                border: 1.5px solid rgba(56, 189, 248, 0.55) !important;
-                color: #ffffff !important;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+                background: var(--bg-inset) !important;
+                border: 1.5px solid var(--border-strong) !important;
+                color: var(--text-primary) !important;
+                box-shadow: var(--shadow-card) !important;
             }
             .mcqs-quiz-nav-btn.nav-prev:disabled {
-                background: #131c2e !important;
-                border: 1.5px solid rgba(148, 163, 184, 0.35) !important;
-                color: #94a3b8 !important;
+                background: var(--bg-elevated) !important;
+                border: 1.5px solid var(--border-subtle) !important;
+                color: var(--text-muted-soft) !important;
                 opacity: 0.72 !important;
                 cursor: not-allowed !important;
             }
             .mcqs-quiz-nav-btn.nav-next {
-                background: linear-gradient(135deg, #fdb813 0%, #f59e0b 100%) !important;
+                background: var(--accent-primary) !important;
                 border: none !important;
-                color: #000000 !important;
-                box-shadow: 0 6px 18px rgba(253, 184, 19, 0.32) !important;
+                color: var(--accent-on-primary) !important;
+                box-shadow: 0 6px 18px var(--accent-glow) !important;
             }
             .mcqs-quiz-nav-btn.nav-submit {
                 background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
@@ -8440,22 +8485,22 @@ function handleLiveSearch() {
                 margin: 0 auto;
             }
             .ad-top-bar {
-                background: linear-gradient(145deg, #111728, #090d16);
-                border: 1px solid rgba(253, 184, 19, 0.32);
+                background: var(--bg-card);
+                border: 1px solid var(--border-subtle);
                 border-radius: 16px;
                 padding: 13px 15px;
-                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+                box-shadow: var(--shadow-card);
             }
             .ad-telemetry-hero {
                 display: grid;
                 grid-template-columns: auto 1fr;
                 gap: 14px;
                 align-items: center;
-                background: linear-gradient(155deg, #131a2e 0%, #0a0e18 100%);
-                border: 1px solid rgba(255, 255, 255, 0.1);
+                background: var(--bg-card);
+                border: 1px solid var(--border-subtle);
                 border-radius: 16px;
                 padding: 14px;
-                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+                box-shadow: var(--shadow-card);
             }
             .ad-ring-box {
                 position: relative;
@@ -8473,8 +8518,8 @@ function handleLiveSearch() {
                 width: 100%;
             }
             .ad-kpi-mini-pill {
-                background: #0b0f1a;
-                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: var(--bg-elevated);
+                border: 1px solid var(--border-subtle);
                 border-radius: 11px;
                 padding: 8px 10px;
                 display: flex;
@@ -8483,11 +8528,11 @@ function handleLiveSearch() {
                 min-width: 0;
             }
             .ad-sim-card {
-                background: linear-gradient(150deg, rgba(253, 184, 19, 0.08) 0%, #0d1220 55%);
-                border: 1.5px solid rgba(253, 184, 19, 0.38);
+                background: var(--bg-card);
+                border: 1.5px solid var(--accent-border);
                 border-radius: 16px;
                 padding: 14px;
-                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+                box-shadow: var(--shadow-card);
             }
             .ad-split-row {
                 display: grid;
@@ -8495,29 +8540,22 @@ function handleLiveSearch() {
                 gap: 12px;
             }
             @media (max-width: 680px) {
-                .ad-split-row {
-                    grid-template-columns: 1fr;
-                }
+                .ad-split-row { grid-template-columns: 1fr; }
             }
             @media (max-width: 380px) {
-                .ad-telemetry-hero {
-                    grid-template-columns: 1fr;
-                    justify-items: center;
-                }
+                .ad-telemetry-hero { grid-template-columns: 1fr; justify-items: center; }
             }
 
-            /* ==========================================
-               6. PC-ONLY QUIZ BACK BUTTON & EXIT CONFIRMATION POPUP
-               ========================================== */
+            /* 6. PC-ONLY QUIZ BACK BUTTON & EXIT CONFIRMATION POPUP */
             .mcqs-pc-only-quiz-back-wrap {
                 display: flex;
                 align-items: center;
                 margin-bottom: 12px;
             }
             .mcqs-pc-only-quiz-back-btn {
-                background: linear-gradient(145deg, #131b2e, #0b101d);
-                color: #fdb813;
-                border: 1.5px solid rgba(253, 184, 19, 0.5);
+                background: var(--bg-card);
+                color: var(--accent-primary);
+                border: 1.5px solid var(--accent-border);
                 padding: 8px 16px;
                 border-radius: 999px;
                 font-size: 13px;
@@ -8526,25 +8564,23 @@ function handleLiveSearch() {
                 display: inline-flex;
                 align-items: center;
                 gap: 7px;
-                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+                box-shadow: var(--shadow-card);
                 transition: all 0.18s ease;
                 font-family: inherit;
             }
             .mcqs-pc-only-quiz-back-btn:hover {
-                background: #fdb813;
-                color: #000000;
+                background: var(--accent-primary);
+                color: var(--accent-on-primary);
                 transform: translateX(-2px);
             }
             @media (max-width: 860px) {
-                .mcqs-pc-only-quiz-back-wrap {
-                    display: none !important;
-                }
+                .mcqs-pc-only-quiz-back-wrap { display: none !important; }
             }
 
             .mcqs-exit-confirm-overlay {
                 position: fixed;
                 inset: 0;
-                background: rgba(4, 7, 15, 0.84);
+                background: var(--bg-overlay);
                 backdrop-filter: blur(10px);
                 -webkit-backdrop-filter: blur(10px);
                 z-index: 999999;
@@ -8556,40 +8592,25 @@ function handleLiveSearch() {
             .mcqs-exit-confirm-card {
                 width: 100%;
                 max-width: 380px;
-                background: linear-gradient(155deg, #121a2d 0%, #090d18 100%);
-                border: 1.5px solid rgba(253, 184, 19, 0.45);
+                background: var(--bg-card);
+                border: 1.5px solid var(--accent-border);
                 border-radius: 18px;
                 padding: 24px 20px;
                 text-align: center;
-                box-shadow: 0 22px 55px rgba(0, 0, 0, 0.88);
+                box-shadow: var(--shadow-dropdown);
+                color: var(--text-primary);
             }
-            .mcqs-exit-confirm-icon {
-                font-size: 36px;
-                margin-bottom: 8px;
-            }
-            .mcqs-exit-confirm-title {
-                margin: 0 0 8px 0;
-                font-size: 19px;
-                font-weight: 900;
-                color: #ffffff;
-            }
-            .mcqs-exit-confirm-desc {
-                margin: 0 0 20px 0;
-                font-size: 13px;
-                color: #94a3b8;
-                line-height: 1.55;
-            }
-            .mcqs-exit-confirm-actions {
-                display: flex;
-                gap: 10px;
-            }
+            .mcqs-exit-confirm-icon { font-size: 36px; margin-bottom: 8px; }
+            .mcqs-exit-confirm-title { margin: 0 0 8px 0; font-size: 19px; font-weight: 900; color: var(--text-primary); }
+            .mcqs-exit-confirm-desc { margin: 0 0 20px 0; font-size: 13px; color: var(--text-secondary); line-height: 1.55; }
+            .mcqs-exit-confirm-actions { display: flex; gap: 10px; }
             .mcqs-exit-btn-cancel {
                 flex: 1;
                 padding: 11px 14px;
                 border-radius: 11px;
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                background: rgba(255, 255, 255, 0.06);
-                color: #f8fafc;
+                border: 1px solid var(--border-strong);
+                background: var(--bg-inset);
+                color: var(--text-primary);
                 font-size: 13px;
                 font-weight: 800;
                 cursor: pointer;
@@ -8609,12 +8630,10 @@ function handleLiveSearch() {
                 font-family: inherit;
             }
 
-            /* ==========================================
-               7. 1-LINE SLIDING QUESTION PALETTE + PC SLIDE BAR + EXPAND/COLLAPSE
-               ========================================== */
+            /* 7. 1-LINE SLIDING QUESTION PALETTE (TOKENIZED) */
             .mcqs-palette-shell {
-                background: #080d17;
-                border: 1px solid rgba(255, 255, 255, 0.1);
+                background: var(--bg-elevated);
+                border: 1px solid var(--border-subtle);
                 border-radius: 12px;
                 padding: 10px 12px;
                 margin-bottom: 16px;
@@ -8628,33 +8647,22 @@ function handleLiveSearch() {
                 gap: 8px;
                 margin-bottom: 8px;
             }
-            .mcqs-palette-meta {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                min-width: 0;
-            }
-            .mcqs-palette-label {
-                font-size: 11px;
-                font-weight: 800;
-                color: #94a3b8;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-            }
+            .mcqs-palette-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+            .mcqs-palette-label { font-size: 11px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
             .mcqs-palette-pill {
                 font-size: 10.5px;
                 font-weight: 800;
-                color: #10b981;
-                background: rgba(16, 185, 129, 0.13);
-                border: 1px solid rgba(16, 185, 129, 0.35);
+                color: var(--status-success);
+                background: var(--status-success-bg);
+                border: 1px solid var(--status-success-border);
                 padding: 2px 8px;
                 border-radius: 999px;
                 white-space: nowrap;
             }
             .mcqs-palette-toggle-btn {
-                background: rgba(253, 184, 19, 0.14);
-                color: #fdb813;
-                border: 1px solid rgba(253, 184, 19, 0.42);
+                background: var(--accent-soft);
+                color: var(--accent-primary);
+                border: 1px solid var(--accent-border);
                 border-radius: 999px;
                 padding: 4px 11px;
                 font-size: 11px;
@@ -8668,11 +8676,10 @@ function handleLiveSearch() {
                 font-family: inherit;
             }
             .mcqs-palette-toggle-btn:hover {
-                background: #fdb813;
-                color: #000000;
+                background: var(--accent-primary);
+                color: var(--accent-on-primary);
             }
 
-            /* Default Collapsed State: Single-Line Horizontal Sliding Strip */
             .mcqs-palette-shell:not(.is-expanded) .question-palette {
                 display: flex !important;
                 flex-wrap: nowrap !important;
@@ -8688,9 +8695,7 @@ function handleLiveSearch() {
                 touch-action: pan-x !important;
                 scrollbar-width: none !important;
             }
-            .mcqs-palette-shell:not(.is-expanded) .question-palette::-webkit-scrollbar {
-                display: none !important;
-            }
+            .mcqs-palette-shell:not(.is-expanded) .question-palette::-webkit-scrollbar { display: none !important; }
             .mcqs-palette-shell .question-palette button {
                 flex: 0 0 34px !important;
                 width: 34px !important;
@@ -8705,8 +8710,6 @@ function handleLiveSearch() {
                 padding: 0 !important;
                 transition: transform 0.14s ease !important;
             }
-
-            /* Expanded State: Multi-Row Grid (Scrollable if very large) */
             .mcqs-palette-shell.is-expanded .question-palette {
                 display: flex !important;
                 flex-wrap: wrap !important;
@@ -8720,22 +8723,21 @@ function handleLiveSearch() {
                 margin: 0 !important;
             }
 
-            /* Dedicated PC Horizontal Slide Bar (Strictly Hidden on Mobile) */
             .mcqs-palette-pc-slider-wrap {
                 display: none;
                 align-items: center;
                 gap: 8px;
                 margin-top: 8px;
                 padding-top: 7px;
-                border-top: 1px solid rgba(255, 255, 255, 0.07);
+                border-top: 1px solid var(--border-subtle);
             }
             .mcqs-slider-step-btn {
                 width: 24px;
                 height: 24px;
                 border-radius: 6px;
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                color: #cbd5e1;
+                background: var(--bg-inset);
+                border: 1px solid var(--border-strong);
+                color: var(--text-secondary);
                 font-size: 11px;
                 font-weight: 800;
                 cursor: pointer;
@@ -8744,16 +8746,13 @@ function handleLiveSearch() {
                 justify-content: center;
                 flex-shrink: 0;
             }
-            .mcqs-slider-step-btn:hover {
-                border-color: #fdb813;
-                color: #fdb813;
-            }
+            .mcqs-slider-step-btn:hover { border-color: var(--accent-primary); color: var(--accent-primary); }
             .mcqs-palette-pc-slider {
                 -webkit-appearance: none;
                 appearance: none;
                 flex: 1;
                 height: 6px;
-                background: #162038;
+                background: var(--bg-track);
                 border-radius: 999px;
                 outline: none;
                 cursor: pointer;
@@ -8767,47 +8766,35 @@ function handleLiveSearch() {
                 width: 34px;
                 height: 12px;
                 border-radius: 999px;
-                background: linear-gradient(135deg, #fdb813, #f59e0b);
+                background: var(--accent-primary);
                 cursor: grab;
-                box-shadow: 0 0 10px rgba(253, 184, 19, 0.45);
+                box-shadow: 0 0 10px var(--accent-glow);
             }
             .mcqs-palette-pc-slider::-moz-range-thumb {
                 width: 34px;
                 height: 12px;
                 border: none;
                 border-radius: 999px;
-                background: linear-gradient(135deg, #fdb813, #f59e0b);
+                background: var(--accent-primary);
                 cursor: grab;
-                box-shadow: 0 0 10px rgba(253, 184, 19, 0.45);
+                box-shadow: 0 0 10px var(--accent-glow);
             }
             @media (max-width: 860px) {
-                .mcqs-palette-pc-slider-wrap {
-                    display: none !important;
-                }
+                .mcqs-palette-pc-slider-wrap { display: none !important; }
             }
 
-            /* ==========================================
-               8. LOCK BOTTOM DOCK & ASK AI TAB AT 100% BRIGHTNESS OUTSIDE ACTIVE QUIZ (FIXES IMAGE 3)
-               ========================================== */
-            body:not(.mcqs-quiz-screen-active) #mobileAppDock {
-                opacity: 1 !important;
-            }
+            /* 8. LOCK BOTTOM DOCK & ASK AI TAB AT 100% BRIGHTNESS OUTSIDE ACTIVE QUIZ */
+            body:not(.mcqs-quiz-screen-active) #mobileAppDock { opacity: 1 !important; }
             body:not(.mcqs-quiz-screen-active) #mobileAppDock .app-tab.ai-tab-inner {
                 opacity: 1 !important;
                 pointer-events: auto !important;
                 filter: none !important;
                 background: linear-gradient(135deg, #fdb813, #f59e0b) !important;
             }
-            body:not(.mcqs-quiz-screen-active) #mobileAppDock .app-tab.ai-tab-inner .app-tab-icon svg {
-                fill: #000000 !important;
-            }
-            body:not(.mcqs-quiz-screen-active) #mobileAppDock .app-tab.ai-tab-inner .app-tab-label {
-                color: #000000 !important;
-            }
+            body:not(.mcqs-quiz-screen-active) #mobileAppDock .app-tab.ai-tab-inner .app-tab-icon svg { fill: #000000 !important; }
+            body:not(.mcqs-quiz-screen-active) #mobileAppDock .app-tab.ai-tab-inner .app-tab-label { color: #000000 !important; }
 
-            /* ==========================================
-               9. MOBILE TOP CLEARANCE & CRISP CARD VISIBILITY (FIXES IMAGES 2, 3, 4, 5)
-               ========================================== */
+            /* 9. MOBILE TOP CLEARANCE & TOKENIZED CARD VISIBILITY */
             @media (max-width: 860px) {
                 html body:not(.mcqs-quiz-screen-active),
                 html.is-standalone-pwa body:not(.mcqs-quiz-screen-active) {
@@ -8823,20 +8810,19 @@ function handleLiveSearch() {
                 html body.mcqs-quiz-screen-active .container {
                     padding: 14px 12px 40px 12px !important;
                 }
-                /* Restore crisp padding, surface contrast & bright headings on standalone PWA inner cards */
                 html body #dynamic-content .card,
                 html.is-standalone-pwa body #dynamic-content .card {
-                    background: linear-gradient(155deg, #111728 0%, #0a0f1c 100%) !important;
-                    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+                    background: var(--bg-card) !important;
+                    border: 1px solid var(--border-subtle) !important;
                     border-radius: 16px !important;
                     padding: 20px 16px !important;
                     margin-top: 4px !important;
                     margin-bottom: 16px !important;
-                    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5) !important;
+                    box-shadow: var(--shadow-card) !important;
                 }
                 html body #dynamic-content .card .section-title,
                 html.is-standalone-pwa body #dynamic-content .card .section-title {
-                    color: #ffffff !important;
+                    color: var(--text-primary) !important;
                     font-size: 18px !important;
                     font-weight: 900 !important;
                     line-height: 1.3 !important;
@@ -9230,8 +9216,8 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
         const gridLinesHtml = [100, 75, 50, 25, 0].map(gVal => {
             const gy = (padTop + (1 - gVal / 100) * plotH).toFixed(1);
             return `
-                <line x1="${padLeft}" y1="${gy}" x2="${svgW - padRight}" y2="${gy}" stroke="rgba(255,255,255,0.07)" stroke-dasharray="3 3" stroke-width="1"/>
-                <text x="${padLeft - 7}" y="${Number(gy) + 3.5}" text-anchor="end" fill="#64748b" font-size="9.5" font-weight="700">${gVal}%</text>
+                <line x1="${padLeft}" y1="${gy}" x2="${svgW - padRight}" y2="${gy}" stroke="var(--border-subtle)" stroke-dasharray="3 3" stroke-width="1"/>
+                <text x="${padLeft - 7}" y="${Number(gy) + 3.5}" text-anchor="end" fill="var(--text-muted-soft)" font-size="9.5" font-weight="700">${gVal}%</text>
             `;
         }).join('');
 
@@ -9240,8 +9226,8 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
             const isLast = i === coords.length - 1;
             const showLabel = isFirst || isLast || (pts.length > 2 && i === Math.floor(coords.length / 2));
             return `
-                <circle cx="${c.x}" cy="${c.y}" r="${isLast ? 4.5 : 3.5}" fill="${isLast ? '#10b981' : '#fdb813'}" stroke="#080b12" stroke-width="1.8"/>
-                ${showLabel ? `<text x="${c.x}" y="${svgH - 4}" text-anchor="${isFirst ? 'start' : (isLast ? 'end' : 'middle')}" fill="${isLast ? '#10b981' : '#94a3b8'}" font-size="9" font-weight="800">${pts.length === 1 ? (isLast ? `Quiz 1 (${c.val}%)` : '') : `T${i + 1} (${c.val}%)`}</text>` : ''}
+                <circle cx="${c.x}" cy="${c.y}" r="${isLast ? 4.5 : 3.5}" fill="${isLast ? 'var(--status-success)' : 'var(--accent-primary)'}" stroke="var(--bg-card)" stroke-width="1.8"/>
+                ${showLabel ? `<text x="${c.x}" y="${svgH - 4}" text-anchor="${isFirst ? 'start' : (isLast ? 'end' : 'middle')}" fill="${isLast ? 'var(--status-success)' : 'var(--text-secondary)'}" font-size="9" font-weight="800">${pts.length === 1 ? (isLast ? `Quiz 1 (${c.val}%)` : '') : `T${i + 1} (${c.val}%)`}</text>` : ''}
             `;
         }).join('');
 
@@ -9255,7 +9241,7 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                 </defs>
                 ${gridLinesHtml}
                 <path d="${areaD}" fill="url(#adTrajAreaGrad)"/>
-                <path d="${pathD}" fill="none" stroke="#fdb813" stroke-width="2.6" stroke-linecap="round"/>
+                <path d="${pathD}" fill="none" stroke="var(--accent-primary)" stroke-width="2.6" stroke-linecap="round"/>
                 ${dotsHtml}
             </svg>
         `;
@@ -9305,51 +9291,47 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
         const scoreGain = Math.max(0, projScore - baseScore);
         const barPct = Math.min(100, Math.max(4, Math.round((Math.max(0, projScore) / Math.max(1, maxMarks)) * 100)));
 
-        let timeLineHtml = '';
-        if (st.avgTimeCorrect > 0) {
-            const estMins = Math.max(1, Math.round((qTotal * st.avgTimeCorrect) / 60));
-            timeLineHtml = `<div style="color:#38bdf8; font-weight:700; margin-top:2px;">⏱️ Real Pace (${st.avgTimeCorrect}s/Q): ~${estMins} mins for ${qTotal} Q</div>`;
-        } else {
-            timeLineHtml = `<div style="color:#94a3b8; font-weight:700; margin-top:2px;">⏱️ Recorded Avg Time: ${st.avgTimeCorrect}s/Q • Marking: ${scheme.posLabel} / ${scheme.negLabel}</div>`;
-        }
+        let timeLineHtml = st.avgTimeCorrect > 0
+            ? `<div style="color:var(--status-info); font-weight:700; margin-top:2px;">⏱️ Real Pace (${st.avgTimeCorrect}s/Q): ~${Math.max(1, Math.round((qTotal * st.avgTimeCorrect) / 60))} mins for ${qTotal} Q</div>`
+            : `<div style="color:var(--text-secondary); font-weight:700; margin-top:2px;">⏱️ Recorded Avg Time: ${st.avgTimeCorrect}s/Q • Marking: ${scheme.posLabel} / ${scheme.negLabel}</div>`;
 
         mount.innerHTML = `
             <div class="ad-sim-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                    <span style="background:rgba(253,184,19,0.2); color:#fdb813; border:1px solid rgba(253,184,19,0.45); padding:2px 9px; border-radius:999px; font-size:10px; font-weight:900;">🎛️ LIVE ${catClean.toUpperCase()} SCORE SIMULATOR (${scheme.posLabel}/${scheme.negLabel})</span>
+                    <span style="background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:2px 9px; border-radius:999px; font-size:10px; font-weight:900;">🎛️ LIVE ${catClean.toUpperCase()} SCORE SIMULATOR (${scheme.posLabel}/${scheme.negLabel})</span>
                     <div style="display:flex; gap:4px;">
                         ${scheme.paperSizes.map(qNum => `
-                            <button type="button" onclick="setAnalyticsLiveSimOption(null, ${qNum})" style="background:${qTotal === qNum ? '#fdb813' : '#090d16'}; color:${qTotal === qNum ? '#000' : '#94a3b8'}; border:1px solid ${qTotal === qNum ? '#fdb813' : 'rgba(255,255,255,0.12)'}; border-radius:6px; padding:2px 7px; font-size:10px; font-weight:800; cursor:pointer;">${qNum} Q (${qNum * scheme.pos} pts)</button>
+                            <button type="button" onclick="setAnalyticsLiveSimOption(null, ${qNum})" style="background:${qTotal === qNum ? 'var(--accent-primary)' : 'var(--bg-inset)'}; color:${qTotal === qNum ? 'var(--accent-on-primary)' : 'var(--text-secondary)'}; border:1px solid ${qTotal === qNum ? 'var(--accent-primary)' : 'var(--border-strong)'}; border-radius:6px; padding:2px 7px; font-size:10px; font-weight:800; cursor:pointer;">${qNum} Q (${qNum * scheme.pos} pts)</button>
                         `).join('')}
                     </div>
                 </div>
 
                 <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:10px;">
-                    <button type="button" onclick="setAnalyticsLiveSimOption('CURRENT', null)" style="background:${saState.analyticsSimMode === 'CURRENT' ? 'rgba(56,189,248,0.2)' : '#090d16'}; color:${saState.analyticsSimMode === 'CURRENT' ? '#38bdf8' : '#94a3b8'}; border:1px solid ${saState.analyticsSimMode === 'CURRENT' ? '#38bdf8' : 'rgba(255,255,255,0.1)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">📊 Current (${st.overallAccuracy}%)</button>
-                    <button type="button" onclick="setAnalyticsLiveSimOption('FIX_WRONG', null)" style="background:${saState.analyticsSimMode === 'FIX_WRONG' ? 'rgba(16,185,129,0.2)' : '#090d16'}; color:${saState.analyticsSimMode === 'FIX_WRONG' ? '#10b981' : '#94a3b8'}; border:1px solid ${saState.analyticsSimMode === 'FIX_WRONG' ? '#10b981' : 'rgba(255,255,255,0.1)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">🛡️ Mistake Shield</button>
-                    <button type="button" onclick="setAnalyticsLiveSimOption('FULL_TARGET', null)" style="background:${saState.analyticsSimMode === 'FULL_TARGET' ? 'rgba(253,184,19,0.2)' : '#090d16'}; color:${saState.analyticsSimMode === 'FULL_TARGET' ? '#fdb813' : '#94a3b8'}; border:1px solid ${saState.analyticsSimMode === 'FULL_TARGET' ? '#fdb813' : 'rgba(255,255,255,0.1)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">🎯 100% Target</button>
+                    <button type="button" onclick="setAnalyticsLiveSimOption('CURRENT', null)" style="background:${saState.analyticsSimMode === 'CURRENT' ? 'var(--status-info-bg)' : 'var(--bg-inset)'}; color:${saState.analyticsSimMode === 'CURRENT' ? 'var(--status-info)' : 'var(--text-secondary)'}; border:1px solid ${saState.analyticsSimMode === 'CURRENT' ? 'var(--status-info-border)' : 'var(--border-subtle)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">📊 Current (${st.overallAccuracy}%)</button>
+                    <button type="button" onclick="setAnalyticsLiveSimOption('FIX_WRONG', null)" style="background:${saState.analyticsSimMode === 'FIX_WRONG' ? 'var(--status-success-bg)' : 'var(--bg-inset)'}; color:${saState.analyticsSimMode === 'FIX_WRONG' ? 'var(--status-success)' : 'var(--text-secondary)'}; border:1px solid ${saState.analyticsSimMode === 'FIX_WRONG' ? 'var(--status-success-border)' : 'var(--border-subtle)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">🛡️ Mistake Shield</button>
+                    <button type="button" onclick="setAnalyticsLiveSimOption('FULL_TARGET', null)" style="background:${saState.analyticsSimMode === 'FULL_TARGET' ? 'var(--status-warning-bg)' : 'var(--bg-inset)'}; color:${saState.analyticsSimMode === 'FULL_TARGET' ? 'var(--status-warning)' : 'var(--text-secondary)'}; border:1px solid ${saState.analyticsSimMode === 'FULL_TARGET' ? 'var(--status-warning-border)' : 'var(--border-subtle)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">🎯 100% Target</button>
                 </div>
 
-                <div style="background:#080b12; border:1px solid rgba(255,255,255,0.08); border-radius:11px; padding:10px 12px;">
+                <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:11px; padding:10px 12px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
                         <div>
-                            <div style="font-size:9.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">PROJECTED ${qTotal}-Q SCORE (${maxMarks} MAX PTS)</div>
+                            <div style="font-size:9.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">PROJECTED ${qTotal}-Q SCORE (${maxMarks} MAX PTS)</div>
                             <div style="display:flex; align-items:baseline; gap:6px;">
-                                <span style="font-size:24px; font-weight:900; color:#fdb813;">${projScore}</span>
-                                <span style="font-size:11.5px; color:#94a3b8; font-weight:800;">/ ${maxMarks} pts</span>
-                                ${scoreGain > 0 ? `<span style="background:rgba(16,185,129,0.18); color:#10b981; padding:1px 6px; border-radius:5px; font-size:10px; font-weight:900;">↑ +${scoreGain} pts Lift</span>` : ''}
+                                <span style="font-size:24px; font-weight:900; color:var(--status-warning);">${projScore}</span>
+                                <span style="font-size:11.5px; color:var(--text-secondary); font-weight:800;">/ ${maxMarks} pts</span>
+                                ${scoreGain > 0 ? `<span style="background:var(--status-success-bg); color:var(--status-success); padding:1px 6px; border-radius:5px; font-size:10px; font-weight:900;">↑ +${scoreGain} pts Lift</span>` : ''}
                             </div>
                         </div>
                         <div style="text-align:right; font-size:10.5px;">
-                            <div style="color:#10b981; font-weight:800;">${SVG_CHECK_GREEN} ${projCorrect} Right (+${projCorrect * scheme.pos}) • <span style="color:#ef4444;">${SVG_CROSS_RED} ${projWrong} Wrong (${scheme.hasNeg ? `−${projWrong * scheme.neg}` : '0'})</span></div>
+                            <div style="color:var(--status-success); font-weight:800;">${SVG_CHECK_GREEN} ${projCorrect} Right (+${projCorrect * scheme.pos}) • <span style="color:var(--status-danger);">${SVG_CROSS_RED} ${projWrong} Wrong (${scheme.hasNeg ? `−${projWrong * scheme.neg}` : '0'})</span></div>
                             ${timeLineHtml}
                         </div>
                     </div>
 
-                    <div style="width:100%; height:6px; background:#141b2d; border-radius:3px; overflow:hidden; margin-bottom:6px;">
-                        <div style="width:${barPct}%; height:100%; background:linear-gradient(90deg, #fdb813, #10b981); border-radius:3px; transition:width 0.35s ease;"></div>
+                    <div style="width:100%; height:6px; background:var(--bg-track); border-radius:3px; overflow:hidden; margin-bottom:6px;">
+                        <div style="width:${barPct}%; height:100%; background:linear-gradient(90deg, var(--accent-primary), var(--status-success)); border-radius:3px; transition:width 0.35s ease;"></div>
                     </div>
-                    <div style="font-size:10.5px; color:#cbd5e1; line-height:1.35;">💡 ${simNote}</div>
+                    <div style="font-size:10.5px; color:var(--text-secondary); line-height:1.35;">💡 ${simNote}</div>
                 </div>
             </div>
         `;
@@ -9364,7 +9346,7 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
 
         const mc = document.getElementById('dynamic-content');
         if (!mc) return;
-        mc.innerHTML = `<div class="mcqs-arch-surface page-transition" style="text-align:center; padding:32px;"><h3>📊 Loading ${displayCategory} Diagnostics...</h3></div>`;
+        mc.innerHTML = `<div class="ad-top-bar page-transition" style="text-align:center; padding:32px;"><h3 style="color:var(--text-primary);">📊 Loading ${displayCategory} Diagnostics...</h3></div>`;
 
         try {
             const snap = await db.collection('leaderboards').where('userId', '==', currentUser.uid).get();
@@ -9417,12 +9399,12 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                     <div class="ad-compact-shell page-transition">
                         <div class="ad-top-bar">
                             <div class="sa-cat-tabs-row" style="padding-bottom:6px;">${examTabsHtml}</div>
-                            <h2 style="margin:4px 0 0 0; font-size:18px; font-weight:900; color:#fff;">📊 ${displayCategory} Diagnostics</h2>
+                            <h2 style="margin:4px 0 0 0; font-size:18px; font-weight:900; color:var(--text-primary);">📊 ${displayCategory} Diagnostics</h2>
                         </div>
                         <div class="ad-top-bar" style="text-align:center; padding:32px 18px;">
                             <div style="font-size:40px; margin-bottom:8px;">📈</div>
-                            <h3 style="margin:0 0 6px 0; color:#fff; font-size:18px;">No ${displayCategory} Quizzes Completed Yet</h3>
-                            <p style="color:#94a3b8; font-size:12.5px; margin:0 0 18px 0;">Complete 1 quiz in ${displayCategory} to activate your live telemetry ring, speed radar, and score simulator.</p>
+                            <h3 style="margin:0 0 6px 0; color:var(--text-primary); font-size:18px;">No ${displayCategory} Quizzes Completed Yet</h3>
+                            <p style="color:var(--text-secondary); font-size:12.5px; margin:0 0 18px 0;">Complete 1 quiz in ${displayCategory} to activate your live telemetry ring, speed radar, and score simulator.</p>
                             <button class="mcqs-btn-gold" onclick="jumpToSection(['${safeCatJs}'])">🚀 Start First ${displayCategory} Quiz</button>
                         </div>
                     </div>
@@ -9463,36 +9445,36 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
 
             const weakSubjs = subjectList.filter(s => s.isWeak);
             const statusBannerHtml = weakSubjs.length > 0
-                ? `<div style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); border-left:4px solid #ef4444; border-radius:12px; padding:9px 12px; font-size:12px; color:#fecaca; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                ? `<div style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); border-left:4px solid var(--status-danger); border-radius:12px; padding:9px 12px; font-size:12px; color:var(--status-danger); display:flex; justify-content:space-between; align-items:center; gap:8px;">
                         <span>🚨 <b>Weak Spot (&lt;50%):</b> ${weakSubjs.map(w => `${w.name} (${w.pct}%)`).join(', ')}</span>
                         <button type="button" onclick="launchCustomStudioWithPreselection('${safeCatJs}')" style="background:#ef4444; color:#fff; border:none; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:800; cursor:pointer; flex-shrink:0;">Fix Now</button>
                    </div>`
-                : `<div style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.38); border-left:4px solid #10b981; border-radius:12px; padding:9px 12px; font-size:12px; color:#d1fae5; font-weight:700; display:flex; align-items:center; gap:7px;">
+                : `<div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-left:4px solid var(--status-success); border-radius:12px; padding:9px 12px; font-size:12px; color:var(--status-success); font-weight:700; display:flex; align-items:center; gap:7px;">
                         ${SVG_CHECK_GREEN} <span><b>Strong Mastery!</b> All practiced subjects in ${displayCategory} are ≥ 50% accuracy.</span>
                    </div>`;
 
             const subjectRowsHtml = subjectList.length > 0
                 ? subjectList.map(s => {
-                    const col = s.pct >= 70 ? '#10b981' : (s.pct >= 50 ? '#fdb813' : '#ef4444');
+                    const col = s.pct >= 70 ? 'var(--status-success)' : (s.pct >= 50 ? 'var(--status-warning)' : 'var(--status-danger)');
                     const sIcon = getAutomaticIconForName(s.name, null, `${category} > ${s.name}`);
                     return `
-                        <div style="background:#080b12; border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:8px 11px; margin-bottom:7px;">
+                        <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:8px 11px; margin-bottom:7px;">
                             <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:800; margin-bottom:4px;">
-                                <span style="color:#f8fafc;">${sIcon} ${s.name}</span>
+                                <span style="color:var(--text-primary);">${sIcon} ${s.name}</span>
                                 <span style="display:inline-flex; align-items:center; gap:6px;">
                                     <span style="color:${col}; font-weight:900;">${s.pct}%</span>
-                                    <span style="background:rgba(16,185,129,0.14); color:#cbd5e1; border:1px solid rgba(16,185,129,0.35); padding:1px 6px; border-radius:6px; font-size:10px;">
+                                    <span style="background:var(--status-success-bg); color:var(--text-primary); border:1px solid var(--status-success-border); padding:1px 6px; border-radius:6px; font-size:10px;">
                                         ${SVG_CHECK_GREEN} ${s.correct}/${s.attempts}
                                     </span>
                                 </span>
                             </div>
-                            <div style="width:100%; height:5px; background:#141c2e; border-radius:3px; overflow:hidden;">
+                            <div style="width:100%; height:5px; background:var(--bg-track); border-radius:3px; overflow:hidden;">
                                 <div style="width:${s.pct}%; height:100%; background:${col}; border-radius:3px;"></div>
                             </div>
                         </div>
                     `;
                 }).join('')
-                : `<div style="font-size:12px; color:#94a3b8;">Practice chapter quizzes to populate subject mastery bars.</div>`;
+                : `<div style="font-size:12px; color:var(--text-secondary);">Practice chapter quizzes to populate subject mastery bars.</div>`;
 
             let speedDiagText = avgTimeCorrect > 0
                 ? `⚡ Recorded Pace: ${avgTimeCorrect}s avg on Correct vs ${avgTimeWrong}s on Wrong.`
@@ -9508,26 +9490,26 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                     <div class="ad-top-bar">
                         <div class="mcqs-crumb-bar" style="margin-bottom:8px;">
                             <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                            <span style="color:#475569;">›</span>
+                            <span style="color:var(--text-muted-soft);">›</span>
                             <span class="mcqs-crumb-pill" onclick="window.location.hash='#/progress'">📊 Analytics</span>
-                            <span style="color:#475569;">›</span>
+                            <span style="color:var(--text-muted-soft);">›</span>
                             <span class="mcqs-crumb-pill active">${displayCategory}</span>
                         </div>
 
-                        <div class="sa-cat-tabs-row" style="padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.07);">
+                        <div class="sa-cat-tabs-row" style="padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid var(--border-subtle);">
                             ${examTabsHtml}
                         </div>
 
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                             <div>
-                                <h1 style="margin:0; font-size:18px; font-weight:900; color:#ffffff;">📊 ${displayCategory} Diagnostic Center</h1>
-                                <div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">
-                                    Compiled from <b style="color:#fdb813;">${quizzesPlayed} Quiz${quizzesPlayed === 1 ? '' : 'zes'}</b> • <b style="color:#38bdf8;">${totalAttempted} MCQs</b> (<span style="color:#10b981;">${scheme.schemeBadge}</span>)
+                                <h1 style="margin:0; font-size:18px; font-weight:900; color:var(--text-primary);">📊 ${displayCategory} Diagnostic Center</h1>
+                                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+                                    Compiled from <b style="color:var(--status-warning);">${quizzesPlayed} Quiz${quizzesPlayed === 1 ? '' : 'zes'}</b> • <b style="color:var(--status-info);">${totalAttempted} MCQs</b> (<span style="color:var(--status-success);">${scheme.schemeBadge}</span>)
                                 </div>
                             </div>
                             <div style="display:flex; gap:6px;">
-                                <button type="button" onclick="launchCustomStudioWithPreselection('${safeCatJs}')" style="background:#fdb813; color:#000; border:none; padding:7px 12px; border-radius:9px; font-size:11.5px; font-weight:900; cursor:pointer;">🎯 Custom Mock</button>
-                                <button type="button" onclick="window.location.hash='#/board/${encodeURIComponent(category)}'" style="background:rgba(255,255,255,0.06); color:#fff; border:1px solid rgba(255,255,255,0.15); padding:7px 11px; border-radius:9px; font-size:11.5px; font-weight:800; cursor:pointer;">🏆 Rank</button>
+                                <button type="button" onclick="launchCustomStudioWithPreselection('${safeCatJs}')" style="background:var(--primary-yellow); color:#000; border:none; padding:7px 12px; border-radius:9px; font-size:11.5px; font-weight:900; cursor:pointer;">🎯 Custom Mock</button>
+                                <button type="button" onclick="window.location.hash='#/board/${encodeURIComponent(category)}'" style="background:var(--bg-inset); color:var(--text-primary); border:1px solid var(--border-strong); padding:7px 11px; border-radius:9px; font-size:11.5px; font-weight:800; cursor:pointer;">🏆 Rank</button>
                             </div>
                         </div>
                     </div>
@@ -9535,31 +9517,31 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                     <div class="ad-telemetry-hero">
                         <div class="ad-ring-box">
                             <svg width="96" height="96" viewBox="0 0 96 96" style="transform:rotate(-90deg);">
-                                <circle cx="48" cy="48" r="38" fill="none" stroke="#161f33" stroke-width="8"/>
+                                <circle cx="48" cy="48" r="38" fill="none" stroke="var(--bg-track)" stroke-width="8"/>
                                 <circle cx="48" cy="48" r="38" fill="none" stroke="${ringColor}" stroke-width="8" stroke-dasharray="${ringCircum}" stroke-dashoffset="${ringOffset}" stroke-linecap="round" style="transition:stroke-dashoffset 0.8s ease;"/>
                             </svg>
                             <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
-                                <span style="font-size:20px; font-weight:900; color:#ffffff; line-height:1;">${overallAccuracy}%</span>
+                                <span style="font-size:20px; font-weight:900; color:var(--text-primary); line-height:1;">${overallAccuracy}%</span>
                                 <span style="font-size:9px; font-weight:800; color:${ringColor}; text-transform:uppercase; margin-top:2px;">Accuracy</span>
                             </div>
                         </div>
 
                         <div class="ad-kpi-quad-grid">
-                            <div class="ad-kpi-mini-pill" style="border-color:rgba(253,184,19,0.35);">
-                                <span style="font-size:9.5px; font-weight:800; color:#94a3b8; text-transform:uppercase;">⭐ Net Score</span>
-                                <span style="font-size:20px; font-weight:900; color:#fdb813; margin-top:1px;">${totalScore} <small style="font-size:10px; color:#94a3b8;">/ ${maxAttemptedMarks} pts</small></span>
+                            <div class="ad-kpi-mini-pill" style="border-color:var(--status-warning-border);">
+                                <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">⭐ Net Score</span>
+                                <span style="font-size:20px; font-weight:900; color:var(--status-warning); margin-top:1px;">${totalScore} <small style="font-size:10px; color:var(--text-secondary);">/ ${maxAttemptedMarks} pts</small></span>
                             </div>
-                            <div class="ad-kpi-mini-pill" style="border-color:rgba(56,189,248,0.35);">
-                                <span style="font-size:9.5px; font-weight:800; color:#94a3b8; text-transform:uppercase;">📝 Attempted</span>
-                                <span style="font-size:20px; font-weight:900; color:#38bdf8; margin-top:1px;">${totalAttempted} <small style="font-size:10px; color:#94a3b8;">MCQs</small></span>
+                            <div class="ad-kpi-mini-pill" style="border-color:var(--status-info-border);">
+                                <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">📝 Attempted</span>
+                                <span style="font-size:20px; font-weight:900; color:var(--status-info); margin-top:1px;">${totalAttempted} <small style="font-size:10px; color:var(--text-secondary);">MCQs</small></span>
                             </div>
-                            <div class="ad-kpi-mini-pill" style="border-color:rgba(16,185,129,0.4);">
-                                <span style="font-size:9.5px; font-weight:800; color:#94a3b8; text-transform:uppercase;">Correct (${scheme.posLabel})</span>
-                                <span style="font-size:18px; font-weight:900; color:#10b981; margin-top:1px; display:inline-flex; align-items:center; gap:4px;">${SVG_CHECK_GREEN} ${correctCount} <small style="font-size:10px; color:#10b981;">(+${correctCount * scheme.pos})</small></span>
+                            <div class="ad-kpi-mini-pill" style="border-color:var(--status-success-border);">
+                                <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Correct (${scheme.posLabel})</span>
+                                <span style="font-size:18px; font-weight:900; color:var(--status-success); margin-top:1px; display:inline-flex; align-items:center; gap:4px;">${SVG_CHECK_GREEN} ${correctCount} <small style="font-size:10px; color:var(--status-success);">(+${correctCount * scheme.pos})</small></span>
                             </div>
-                            <div class="ad-kpi-mini-pill" style="border-color:rgba(239,68,68,0.4);">
-                                <span style="font-size:9.5px; font-weight:800; color:#94a3b8; text-transform:uppercase;">Wrong (${scheme.negLabel})</span>
-                                <span style="font-size:18px; font-weight:900; color:#ef4444; margin-top:1px; display:inline-flex; align-items:center; gap:4px;">${SVG_CROSS_RED} ${wrongCount} <small style="font-size:10px; color:#94a3b8;">(${scheme.hasNeg ? `−${wrongCount * scheme.neg}` : '0'})</small></span>
+                            <div class="ad-kpi-mini-pill" style="border-color:var(--status-danger-border);">
+                                <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Wrong (${scheme.negLabel})</span>
+                                <span style="font-size:18px; font-weight:900; color:var(--status-danger); margin-top:1px; display:inline-flex; align-items:center; gap:4px;">${SVG_CROSS_RED} ${wrongCount} <small style="font-size:10px; color:var(--text-secondary);">(${scheme.hasNeg ? `−${wrongCount * scheme.neg}` : '0'})</small></span>
                             </div>
                         </div>
                     </div>
@@ -9572,24 +9554,24 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                         <div class="ad-top-bar" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
                             <div>
                                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                    <span style="font-size:12.5px; font-weight:900; color:#ffffff;">⏱️ Speed-vs-Accuracy Radar</span>
-                                    <span style="font-size:10px; color:#fdb813; font-weight:800;">Recorded Pacing</span>
+                                    <span style="font-size:12.5px; font-weight:900; color:var(--text-primary);">⏱️ Speed-vs-Accuracy Radar</span>
+                                    <span style="font-size:10px; color:var(--status-warning); font-weight:800;">Recorded Pacing</span>
                                 </div>
                                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:7px;">
-                                    <div style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.4); border-radius:10px; padding:8px; text-align:center;">
-                                        <div style="font-size:18px; font-weight:900; color:#10b981; display:inline-flex; align-items:center; gap:4px;">${SVG_CHECK_GREEN} ${avgTimeCorrect}s</div>
-                                        <div style="font-size:10px; color:#cbd5e1; font-weight:700; margin-top:2px;">Avg on Correct</div>
+                                    <div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-radius:10px; padding:8px; text-align:center;">
+                                        <div style="font-size:18px; font-weight:900; color:var(--status-success); display:inline-flex; align-items:center; gap:4px;">${SVG_CHECK_GREEN} ${avgTimeCorrect}s</div>
+                                        <div style="font-size:10px; color:var(--text-secondary); font-weight:700; margin-top:2px;">Avg on Correct</div>
                                     </div>
-                                    <div style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.4); border-radius:10px; padding:8px; text-align:center;">
-                                        <div style="font-size:18px; font-weight:900; color:#ef4444; display:inline-flex; align-items:center; gap:4px;">${SVG_CROSS_RED} ${avgTimeWrong}s</div>
-                                        <div style="font-size:10px; color:#cbd5e1; font-weight:700; margin-top:2px;">Avg on Wrong</div>
+                                    <div style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); border-radius:10px; padding:8px; text-align:center;">
+                                        <div style="font-size:18px; font-weight:900; color:var(--status-danger); display:inline-flex; align-items:center; gap:4px;">${SVG_CROSS_RED} ${avgTimeWrong}s</div>
+                                        <div style="font-size:10px; color:var(--text-secondary); font-weight:700; margin-top:2px;">Avg on Wrong</div>
                                     </div>
                                 </div>
-                                <div style="font-size:10.5px; color:#94a3b8; line-height:1.35;">${speedDiagText}</div>
+                                <div style="font-size:10.5px; color:var(--text-secondary); line-height:1.35;">${speedDiagText}</div>
                             </div>
 
-                            <div style="border-top:1px solid rgba(255,255,255,0.07); padding-top:10px;">
-                                <div style="font-size:12.5px; font-weight:900; color:#ffffff; margin-bottom:8px;">📚 Subject-Wise Mastery</div>
+                            <div style="border-top:1px solid var(--border-subtle); padding-top:10px;">
+                                <div style="font-size:12.5px; font-weight:900; color:var(--text-primary); margin-bottom:8px;">📚 Subject-Wise Mastery</div>
                                 ${subjectRowsHtml}
                             </div>
                         </div>
@@ -9597,16 +9579,16 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                         <div class="ad-top-bar" style="display:flex; flex-direction:column; justify-content:space-between;">
                             <div>
                                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                    <span style="font-size:12.5px; font-weight:900; color:#ffffff;">📈 Accuracy Trajectory (${recentTrend.length} Quiz${recentTrend.length === 1 ? '' : 'zes'})</span>
-                                    <span style="background:rgba(16,185,129,0.16); color:#10b981; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:900;">Now: ${overallAccuracy}%</span>
+                                    <span style="font-size:12.5px; font-weight:900; color:var(--text-primary);">📈 Accuracy Trajectory (${recentTrend.length} Quiz${recentTrend.length === 1 ? '' : 'zes'})</span>
+                                    <span style="background:var(--status-success-bg); color:var(--status-success); padding:2px 8px; border-radius:999px; font-size:10px; font-weight:900;">Now: ${overallAccuracy}%</span>
                                 </div>
-                                <div style="background:#080b12; border:1px solid rgba(255,255,255,0.07); border-radius:12px; padding:10px 8px 6px 6px;">
+                                <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:12px; padding:10px 8px 6px 6px;">
                                     ${buildPrecisionSvgTrajectoryHtml(recentTrend)}
                                 </div>
                             </div>
-                            <div style="font-size:10.5px; color:#94a3b8; margin-top:8px; display:flex; justify-content:space-between;">
-                                <span>● First Quiz: <b style="color:#fdb813;">${recentTrend[0] || overallAccuracy}%</b></span>
-                                <span>● Best Accuracy: <b style="color:#10b981;">${Math.max(...recentTrend, overallAccuracy)}%</b></span>
+                            <div style="font-size:10.5px; color:var(--text-secondary); margin-top:8px; display:flex; justify-content:space-between;">
+                                <span>● First Quiz: <b style="color:var(--status-warning);">${recentTrend[0] || overallAccuracy}%</b></span>
+                                <span>● Best Accuracy: <b style="color:var(--status-success);">${Math.max(...recentTrend, overallAccuracy)}%</b></span>
                             </div>
                         </div>
                     </div>
@@ -9615,7 +9597,7 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
 
             renderAnalyticsLiveSimulatorBox();
         } catch (e) {
-            mc.innerHTML = `<div class="card"><p style="color:#ef4444;">Error loading analytics: ${e.message}</p></div>`;
+            mc.innerHTML = `<div class="card"><p style="color:var(--status-danger);">Error loading analytics: ${e.message}</p></div>`;
         }
     };
 
@@ -10368,7 +10350,6 @@ renderSaAppCustomMockCard();
         const st = document.createElement('style');
         st.id = 'mcqs-modern-remaining-views-css';
         st.textContent = `
-            /* Shared Modern Shell & Stepper */
             .mv-shell {
                 display: flex;
                 flex-direction: column;
@@ -10393,27 +10374,34 @@ renderSaAppCustomMockCard();
                 border-radius: 999px;
                 font-size: 11px;
                 font-weight: 800;
-                background: rgba(255, 255, 255, 0.05);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                color: #94a3b8;
+                background: var(--bg-inset);
+                border: 1px solid var(--border-strong);
+                color: var(--text-secondary);
             }
             .mv-step-chip.active {
-                background: rgba(253, 184, 19, 0.18);
-                border-color: rgba(253, 184, 19, 0.55);
-                color: #fdb813;
+                background: var(--accent-soft);
+                border-color: var(--accent-border);
+                color: var(--accent-primary);
             }
             .mv-step-chip.done {
-                background: rgba(16, 185, 129, 0.16);
-                border-color: rgba(16, 185, 129, 0.45);
-                color: #10b981;
+                background: var(--status-success-bg);
+                border-color: var(--status-success-border);
+                color: var(--status-success);
             }
             .mv-panel {
-                background: linear-gradient(155deg, rgba(17, 23, 40, 0.96) 0%, rgba(10, 14, 24, 0.99) 100%);
-                border: 1px solid rgba(255, 255, 255, 0.09);
+                background: var(--bg-card);
+                border: 1px solid var(--border-subtle);
                 border-radius: 18px;
                 padding: 20px;
-                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+                box-shadow: var(--shadow-card);
                 box-sizing: border-box;
+                color: var(--text-primary);
+            }
+            .mv-subcard {
+                background: var(--bg-elevated);
+                border: 1px solid var(--border-subtle);
+                border-radius: 12px;
+                padding: 12px 14px;
             }
             .mv-panel-head {
                 display: flex;
@@ -10423,13 +10411,13 @@ renderSaAppCustomMockCard();
                 gap: 10px;
                 margin-bottom: 14px;
                 padding-bottom: 10px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+                border-bottom: 1px solid var(--border-subtle);
             }
             .mv-panel-title {
                 margin: 0;
                 font-size: 13.5px;
                 font-weight: 900;
-                color: #ffffff;
+                color: var(--text-primary);
                 text-transform: uppercase;
                 letter-spacing: 0.5px;
                 display: inline-flex;
@@ -10437,9 +10425,9 @@ renderSaAppCustomMockCard();
                 gap: 8px;
             }
             .mv-action-pill {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                color: #cbd5e1;
+                background: var(--bg-inset);
+                border: 1px solid var(--border-strong);
+                color: var(--text-primary);
                 border-radius: 999px;
                 padding: 5px 12px;
                 font-size: 11.5px;
@@ -10449,13 +10437,18 @@ renderSaAppCustomMockCard();
                 font-family: inherit;
             }
             .mv-action-pill:hover {
-                border-color: #fdb813;
-                color: #fdb813;
+                border-color: var(--accent-primary);
+                color: var(--accent-primary);
             }
             .mv-action-pill.gold {
-                background: rgba(253, 184, 19, 0.15);
-                border-color: rgba(253, 184, 19, 0.42);
-                color: #fdb813;
+                background: var(--accent-soft);
+                border-color: var(--accent-border);
+                color: var(--accent-primary);
+            }
+            :root[data-theme="light"] .mcqs-btn-glass {
+                background: var(--bg-inset);
+                color: var(--text-primary);
+                border-color: var(--border-strong);
             }
 
             /* Custom Practice Step 2 Grids & Cards */
@@ -10471,12 +10464,12 @@ renderSaAppCustomMockCard();
                 display: flex !important;
                 align-items: center !important;
                 gap: 10px !important;
-                background: #0c1220 !important;
-                border: 1.5px solid rgba(255, 255, 255, 0.09) !important;
+                background: var(--bg-elevated) !important;
+                border: 1.5px solid var(--border-subtle) !important;
                 border-radius: 12px !important;
                 padding: 11px 13px !important;
                 cursor: pointer !important;
-                color: #e2e8f0 !important;
+                color: var(--text-primary) !important;
                 font-size: 13px !important;
                 font-weight: 700 !important;
                 transition: all 0.16s ease !important;
@@ -10484,42 +10477,39 @@ renderSaAppCustomMockCard();
                 box-sizing: border-box !important;
             }
             .cw-check-card:hover {
-                border-color: var(--topic-border, rgba(253, 184, 19, 0.5)) !important;
-                background: rgba(255, 255, 255, 0.04) !important;
+                border-color: var(--accent-border) !important;
+                background: var(--bg-hover) !important;
             }
             .cw-check-card.selected {
-                background: linear-gradient(145deg, var(--topic-bg, rgba(253, 184, 19, 0.16)), #0d1323) !important;
-                border-color: var(--topic-color, #fdb813) !important;
-                color: #ffffff !important;
-                box-shadow: 0 6px 18px var(--topic-glow, rgba(253, 184, 19, 0.18)) !important;
+                background: var(--accent-soft) !important;
+                border-color: var(--accent-primary) !important;
+                color: var(--text-primary) !important;
+                box-shadow: 0 4px 14px var(--accent-glow) !important;
             }
             .cw-check-card input[type="checkbox"] {
                 width: 17px !important;
                 height: 17px !important;
-                accent-color: var(--topic-color, #fdb813) !important;
+                accent-color: var(--accent-primary) !important;
                 flex-shrink: 0 !important;
                 margin: 0 !important;
                 cursor: pointer !important;
             }
-            .cw-chapter-search-wrap {
-                position: relative;
-                margin-bottom: 12px;
-            }
+            .cw-chapter-search-wrap { position: relative; margin-bottom: 12px; }
             .cw-chapter-search-input {
                 width: 100% !important;
-                background: #080c16 !important;
-                border: 1.5px solid rgba(253, 184, 19, 0.35) !important;
+                background: var(--bg-inset) !important;
+                border: 1.5px solid var(--border-strong) !important;
                 border-radius: 12px !important;
                 padding: 11px 14px !important;
-                color: #ffffff !important;
+                color: var(--text-primary) !important;
                 font-size: 13.5px !important;
                 outline: none !important;
                 box-sizing: border-box !important;
                 margin-bottom: 0 !important;
             }
             .cw-chapter-search-input:focus {
-                border-color: #fdb813 !important;
-                box-shadow: 0 0 0 3px rgba(253, 184, 19, 0.16) !important;
+                border-color: var(--accent-primary) !important;
+                box-shadow: 0 0 0 3px var(--accent-soft) !important;
             }
             .cw-chapter-suggestions {
                 display: none;
@@ -10527,13 +10517,13 @@ renderSaAppCustomMockCard();
                 top: calc(100% + 6px);
                 left: 0;
                 right: 0;
-                background: #0d1527;
-                border: 1px solid rgba(253, 184, 19, 0.45);
+                background: var(--bg-card);
+                border: 1px solid var(--accent-border);
                 border-radius: 12px;
                 max-height: 260px;
                 overflow-y: auto;
                 z-index: 950;
-                box-shadow: 0 16px 38px rgba(0, 0, 0, 0.88);
+                box-shadow: var(--shadow-dropdown);
             }
             .cw-chapter-sug-item {
                 display: flex;
@@ -10541,26 +10531,19 @@ renderSaAppCustomMockCard();
                 align-items: center;
                 gap: 10px;
                 padding: 11px 14px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+                border-bottom: 1px solid var(--border-subtle);
                 cursor: pointer;
                 font-size: 13px;
-                color: #f1f5f9;
+                color: var(--text-primary);
             }
-            .cw-chapter-sug-item:hover {
-                background: rgba(253, 184, 19, 0.12);
-            }
-            .mv-quick-pills-row {
-                display: flex;
-                gap: 7px;
-                flex-wrap: wrap;
-                margin-bottom: 10px;
-            }
+            .cw-chapter-sug-item:hover { background: var(--accent-soft); }
+            .mv-quick-pills-row { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 10px; }
             .mv-quick-pill {
                 flex: 1;
                 min-width: 58px;
-                background: #090e1a;
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                color: #cbd5e1;
+                background: var(--bg-inset);
+                border: 1px solid var(--border-strong);
+                color: var(--text-secondary);
                 border-radius: 10px;
                 padding: 8px 10px;
                 font-size: 12px;
@@ -10571,17 +10554,17 @@ renderSaAppCustomMockCard();
                 font-family: inherit;
             }
             .mv-quick-pill.active {
-                background: #fdb813;
-                color: #000000;
-                border-color: #fdb813;
-                box-shadow: 0 4px 14px rgba(253, 184, 19, 0.3);
+                background: var(--accent-primary);
+                color: var(--accent-on-primary);
+                border-color: var(--accent-primary);
+                box-shadow: 0 4px 14px var(--accent-glow);
             }
             .mv-sticky-launch-bar {
                 display: flex;
                 gap: 12px;
                 flex-wrap: wrap;
                 padding-top: 14px;
-                border-top: 1px solid rgba(255, 255, 255, 0.08);
+                border-top: 1px solid var(--border-subtle);
             }
             .mv-endpoint-actions {
                 display: flex;
@@ -10610,106 +10593,26 @@ renderSaAppCustomMockCard();
                 white-space: nowrap;
                 box-sizing: border-box;
             }
-            .mv-compact-two-col {
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 10px;
-            }
+            .mv-compact-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
             .mv-weightage-bar {
                 display: flex;
                 width: 100%;
                 height: 7px;
                 border-radius: 999px;
                 overflow: hidden;
-                background: #141c2e;
+                background: var(--bg-track);
                 margin-top: 9px;
                 gap: 2px;
             }
             @media (max-width: 480px) {
-                .mv-endpoint-actions {
-                    flex-direction: column;
-                }
+                .mv-endpoint-actions { flex-direction: column; }
                 .mv-endpoint-actions .mv-btn-primary,
-                .mv-endpoint-actions .mv-btn-secondary {
-                    width: 100%;
-                    flex: none;
-                }
+                .mv-endpoint-actions .mv-btn-secondary { width: 100%; flex: none; }
             }
-            /* Modernized Quiz Results, Solutions Review & Global Modals */
-            .review-tabs {
-                display: flex !important;
-                gap: 8px !important;
-                margin-bottom: 18px !important;
-                flex-wrap: wrap !important;
-                background: #090d17;
-                padding: 6px;
-                border-radius: 12px;
-                border: 1px solid rgba(255, 255, 255, 0.08);
-            }
-            .review-tab-btn {
-                background: transparent !important;
-                border: 1px solid transparent !important;
-                color: #94a3b8 !important;
-                padding: 9px 14px !important;
-                border-radius: 9px !important;
-                font-weight: 800 !important;
-                font-size: 12px !important;
-                transition: all 0.16s ease !important;
-            }
-            .review-tab-btn.active {
-                background: rgba(253, 184, 19, 0.16) !important;
-                border-color: rgba(253, 184, 19, 0.45) !important;
-                color: #fdb813 !important;
-            }
-            .review-tab-btn.active.wrong {
-                background: rgba(239, 68, 68, 0.16) !important;
-                border-color: rgba(239, 68, 68, 0.5) !important;
-                color: #ef4444 !important;
-            }
-            .review-tab-btn.active.skipped {
-                background: rgba(56, 189, 248, 0.16) !important;
-                border-color: rgba(56, 189, 248, 0.5) !important;
-                color: #38bdf8 !important;
-            }
-            .review-item {
-                background: linear-gradient(155deg, #111829 0%, #0a0f1c 100%) !important;
-                border: 1px solid rgba(255, 255, 255, 0.09) !important;
-                border-left: 4px solid rgba(253, 184, 19, 0.65) !important;
-                border-radius: 14px !important;
-                padding: 18px !important;
-                margin-bottom: 14px !important;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
-            }
-            .modal-content:not(.ai-fullscreen-modal) {
-                background: linear-gradient(155deg, #11182b 0%, #090e1a 100%) !important;
-                border: 1.5px solid rgba(253, 184, 19, 0.35) !important;
-                border-radius: 20px !important;
-                box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85) !important;
-            }
-            .close-modal {
-                border-radius: 10px !important;
-                background: rgba(255, 255, 255, 0.06) !important;
-                border: 1px solid rgba(255, 255, 255, 0.12) !important;
-                color: #cbd5e1 !important;
-            }
-            .close-modal:hover {
-                background: rgba(239, 68, 68, 0.18) !important;
-                border-color: rgba(239, 68, 68, 0.5) !important;
-                color: #ef4444 !important;
-            }
-
             @media (max-width: 768px) {
-                .mv-panel {
-                    padding: 15px 14px;
-                    border-radius: 15px;
-                }
-                .cw-multi-grid {
-                    grid-template-columns: 1fr !important;
-                    max-height: 260px;
-                }
-                .review-item {
-                    padding: 14px !important;
-                }
+                .mv-panel { padding: 15px 14px; border-radius: 15px; }
+                .cw-multi-grid { grid-template-columns: 1fr !important; max-height: 260px; }
+                .review-item { padding: 14px !important; }
             }
         `;
         document.head.appendChild(st);
@@ -10731,9 +10634,9 @@ renderSaAppCustomMockCard();
     function getModernMarkingMeta(rootExam) {
         const lower = String(rootExam || '').toLowerCase();
         if (lower.includes('neet') || lower.includes('jee')) {
-            return { badge: '✔ +4 Correct • ✖ −1 Negative', color: '#fdb813' };
+            return { badge: '✔ +4 Correct • ✖ −1 Negative', color: 'var(--status-warning)' };
         }
-        return { badge: '✔ +1 Correct • No Negative Marking', color: '#10b981' };
+        return { badge: '✔ +1 Correct • No Negative Marking', color: 'var(--status-success)' };
     }
 
     function getActiveRootExamsForModernUI() {
@@ -10749,9 +10652,7 @@ renderSaAppCustomMockCard();
         return Array.from(keys).filter(k => k && k !== 'Daily Quiz Challenge' && !deletedSet.has(k));
     }
 
-    // ==========================================
-    // 1. MODERNIZED CUSTOM PRACTICE STEP 1 (FIXES SCREENSHOT)
-    // ==========================================
+    // 1. MODERNIZED CUSTOM PRACTICE STEP 1
     cwStep1 = function() {
         injectModernizedRemainingViewsCSS();
         document.body.classList.add('hide-ai-btn');
@@ -10786,18 +10687,18 @@ renderSaAppCustomMockCard();
                     <div>
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
                             <div style="display:flex; align-items:center; gap:12px; min-width:0;">
-                                ${th.i === 'NONE' ? '' : `<div style="width:46px; height:46px; border-radius:13px; background:${th.bg}; border:1.5px solid ${th.border}; color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; box-shadow:0 0 16px ${th.glow};">${th.i}</div>`}
+                                ${th.i === 'NONE' ? '' : `<div style="width:46px; height:46px; border-radius:13px; background:${th.bg}; border:1.5px solid ${th.border}; color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">${th.i}</div>`}
                                 <div style="min-width:0;">
-                                    <div style="font-size:17.5px; font-weight:900; color:#ffffff; line-height:1.2;">${cleanKey}</div>
-                                    <div style="font-size:11.5px; color:#94a3b8; margin-top:3px;">${subjCount > 0 ? `${subjCount} Subject${subjCount === 1 ? '' : 's'} • ${chapCount || 'All'} Chapters` : 'Custom Mock Test Ready'}</div>
+                                    <div style="font-size:17.5px; font-weight:900; color:var(--text-primary); line-height:1.2;">${cleanKey}</div>
+                                    <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${subjCount > 0 ? `${subjCount} Subject${subjCount === 1 ? '' : 's'} • ${chapCount || 'All'} Chapters` : 'Custom Mock Test Ready'}</div>
                                 </div>
                             </div>
                             <span style="font-size:10.5px; font-weight:800; background:${th.bg}; color:${th.c}; border:1px solid ${th.border}; padding:3px 9px; border-radius:999px; white-space:nowrap;">20–250 MCQs</span>
                         </div>
-                        ${subjPreview ? `<div class="mcqs-subfolder-chip-row" style="margin-top:8px;">${subjPreview}${subjCount > 4 ? `<span style="font-size:10.5px; color:#94a3b8; align-self:center; font-weight:700;">+${subjCount - 4} more</span>` : ''}</div>` : ''}
+                        ${subjPreview ? `<div class="mcqs-subfolder-chip-row" style="margin-top:8px;">${subjPreview}${subjCount > 4 ? `<span style="font-size:10.5px; color:var(--text-secondary); align-self:center; font-weight:700;">+${subjCount - 4} more</span>` : ''}</div>` : ''}
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.07); padding-top:10px; margin-top:14px; font-size:12px; font-weight:900; color:${th.c};">
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border-subtle); padding-top:10px; margin-top:14px; font-size:12px; font-weight:900; color:${th.c};">
                         <span>Configure ${cleanKey} Mock Test</span>
                         <span>Select &rarr;</span>
                     </div>
@@ -10810,16 +10711,16 @@ renderSaAppCustomMockCard();
                 <div class="mcqs-inner-command-header" style="margin-bottom:0;">
                     <div class="mcqs-crumb-bar">
                         <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                        <span style="color:#475569; font-size:12px;">›</span>
+                        <span style="color:var(--text-muted-soft); font-size:12px;">›</span>
                         <span class="mcqs-crumb-pill active">🎯 Custom Practice Studio</span>
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                         <div style="display:flex; align-items:center; gap:13px;">
-                            <div style="width:48px; height:48px; border-radius:14px; background:rgba(253,184,19,0.16); border:1.5px solid rgba(253,184,19,0.5); display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; box-shadow:0 0 18px rgba(253,184,19,0.22);">🎯</div>
+                            <div style="width:48px; height:48px; border-radius:14px; background:var(--status-warning-bg); border:1.5px solid var(--status-warning-border); display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0;">🎯</div>
                             <div>
-                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 27px); font-weight:900; color:#ffffff; line-height:1.15;">Custom Practice Setup</h1>
-                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">Mix multiple subjects &amp; chapters, choose your difficulty tier, and generate a tailored 20–250 MCQ mock test.</div>
+                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 27px); font-weight:900; color:var(--text-primary); line-height:1.15;">Custom Practice Setup</h1>
+                                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">Mix multiple subjects &amp; chapters, choose your difficulty tier, and generate a tailored 20–250 MCQ mock test.</div>
                             </div>
                         </div>
                         <button type="button" class="mv-action-pill" onclick="goHome()">❮ Back to Home</button>
@@ -10827,22 +10728,20 @@ renderSaAppCustomMockCard();
 
                     <div class="mv-stepper">
                         <span class="mv-step-chip active">1. Select Target Exam</span>
-                        <span style="color:#475569;">›</span>
+                        <span style="color:var(--text-muted-soft);">›</span>
                         <span class="mv-step-chip">2. Subjects, Chapters &amp; Launch</span>
                     </div>
                 </div>
 
                 <div class="mcqs-inner-subtopics-grid">
-                    ${examCardsHtml || `<div class="mv-panel" style="grid-column:1 / -1; text-align:center; color:#94a3b8;">No exams enabled for Custom Practice yet.</div>`}
+                    ${examCardsHtml || `<div class="mv-panel" style="grid-column:1 / -1; text-align:center; color:var(--text-secondary);">No exams enabled for Custom Practice yet.</div>`}
                 </div>
             </div>
         `;
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    // ==========================================
-    // 2. MODERNIZED CUSTOM PRACTICE STEP 2 (WITH INTERACTIVE DIFFICULTY & COUNT PILLS)
-    // ==========================================
+    // 2. MODERNIZED CUSTOM PRACTICE STEP 2
     window.cwSetQuickDiff = function(diffVal) {
         const sel = document.getElementById('cwDiffSelect');
         if (sel) sel.value = diffVal;
@@ -10877,8 +10776,8 @@ renderSaAppCustomMockCard();
                 <div class="mv-shell page-transition">
                     <div class="mv-panel" style="text-align:center; padding:38px 20px;">
                         <div style="font-size:40px; margin-bottom:8px;">⚠️</div>
-                        <h2 style="margin:0 0 8px 0; color:#fff;">Exam Category Not Found</h2>
-                        <p style="color:#94a3b8; margin-bottom:20px;">Please pick an active exam category to configure your custom mock test.</p>
+                        <h2 style="margin:0 0 8px 0; color:var(--text-primary);">Exam Category Not Found</h2>
+                        <p style="color:var(--text-secondary); margin-bottom:20px;">Please pick an active exam category to configure your custom mock test.</p>
                         <button class="mcqs-btn-gold" onclick="cwStep1()">❮ Back to Exam Selection</button>
                     </div>
                 </div>`;
@@ -10914,8 +10813,8 @@ renderSaAppCustomMockCard();
                 <label class="cw-check-card ${isChecked ? 'selected' : ''}" id="cwSubjCard_${idx}" style="--topic-color:${iconObj.c}; --topic-bg:${iconObj.bg}; --topic-border:${iconObj.border}; --topic-glow:${iconObj.glow}; border-left:4px solid ${iconObj.c} !important;">
                     <input type="checkbox" value="${s.fullPath.replace(/"/g, '&quot;')}" ${isChecked ? 'checked' : ''} onchange="cwToggleSubject(this, ${idx})">
                     <div style="min-width:0; flex:1;">
-                        <div style="font-size:13.5px; font-weight:800; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${iconObj.i === 'NONE' ? '' : `${iconObj.i} `}${s.label}</div>
-                        <div style="font-size:10.5px; color:#94a3b8; margin-top:2px;">${chapCount > 0 ? `${chapCount} Chapters` : 'Direct Practice'}</div>
+                        <div style="font-size:13.5px; font-weight:800; color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${iconObj.i === 'NONE' ? '' : `${iconObj.i} `}${s.label}</div>
+                        <div style="font-size:10.5px; color:var(--text-secondary); margin-top:2px;">${chapCount > 0 ? `${chapCount} Chapters` : 'Direct Practice'}</div>
                     </div>
                 </label>`;
         }).join('');
@@ -10928,9 +10827,9 @@ renderSaAppCustomMockCard();
                 <div class="mcqs-inner-command-header" style="margin-bottom:0;">
                     <div class="mcqs-crumb-bar">
                         <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                        <span style="color:#475569; font-size:12px;">›</span>
+                        <span style="color:var(--text-muted-soft); font-size:12px;">›</span>
                         <span class="mcqs-crumb-pill" onclick="cwStep1()">🎯 Custom Practice</span>
-                        <span style="color:#475569; font-size:12px;">›</span>
+                        <span style="color:var(--text-muted-soft); font-size:12px;">›</span>
                         <span class="mcqs-crumb-pill active">${cleanExam}</span>
                     </div>
 
@@ -10940,8 +10839,8 @@ renderSaAppCustomMockCard();
                                 ${examTheme.i === 'NONE' ? '🎯' : examTheme.i}
                             </div>
                             <div>
-                                <h1 style="margin:0; font-size:clamp(19px, 2.4vw, 26px); font-weight:900; color:#ffffff;">Customize Your ${cleanExam} Mock Test</h1>
-                                <div style="font-size:12px; color:#94a3b8; margin-top:3px;">Pick one or more subjects, filter chapters, set difficulty &amp; question count.</div>
+                                <h1 style="margin:0; font-size:clamp(19px, 2.4vw, 26px); font-weight:900; color:var(--text-primary);">Customize Your ${cleanExam} Mock Test</h1>
+                                <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">Pick one or more subjects, filter chapters, set difficulty &amp; question count.</div>
                             </div>
                         </div>
                         <button type="button" class="mv-action-pill" onclick="cwStep1()">❮ Change Exam</button>
@@ -10949,31 +10848,29 @@ renderSaAppCustomMockCard();
 
                     <div class="mv-stepper">
                         <span class="mv-step-chip done" onclick="cwStep1()" style="cursor:pointer;">✔ 1. ${cleanExam}</span>
-                        <span style="color:#475569;">›</span>
+                        <span style="color:var(--text-muted-soft);">›</span>
                         <span class="mv-step-chip active">2. Configure &amp; Launch</span>
                     </div>
                 </div>
 
-                <!-- 1. SUBJECT SELECTION -->
                 <div class="mv-panel">
                     <div class="mv-panel-head">
-                        <h3 class="mv-panel-title"><span style="color:#fdb813;">1.</span> Select Subject(s)</h3>
+                        <h3 class="mv-panel-title"><span style="color:var(--status-warning);">1.</span> Select Subject(s)</h3>
                         <div style="display:flex; gap:7px;">
                             <button type="button" class="mv-action-pill gold" onclick="cwSelectAllSubjects(true)">Select All</button>
                             <button type="button" class="mv-action-pill" onclick="cwSelectAllSubjects(false)">Clear</button>
                         </div>
                     </div>
                     <div class="cw-multi-grid" id="cwSubjectsContainer">
-                        ${subjectsGridHtml || '<p style="color:#94a3b8; font-size:13px; margin:4px;">No subjects configured for this exam yet.</p>'}
+                        ${subjectsGridHtml || '<p style="color:var(--text-secondary); font-size:13px; margin:4px;">No subjects configured for this exam yet.</p>'}
                     </div>
                 </div>
 
-                <!-- 2. CHAPTER SELECTION -->
                 <div class="mv-panel">
                     <div class="mv-panel-head">
                         <h3 class="mv-panel-title">
-                            <span style="color:#38bdf8;">2.</span> Select Chapters
-                            <span id="cwSelectedChapCount" style="background:rgba(253,184,19,0.16); color:#fdb813; border:1px solid rgba(253,184,19,0.4); padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800;"></span>
+                            <span style="color:var(--status-info);">2.</span> Select Chapters
+                            <span id="cwSelectedChapCount" style="background:var(--accent-soft); color:var(--accent-primary); border:1px solid var(--accent-border); padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800;"></span>
                         </h3>
                         <div style="display:flex; gap:7px;">
                             <button type="button" class="mv-action-pill gold" onclick="cwSelectAllChapters(true)">All Chapters</button>
@@ -10989,11 +10886,10 @@ renderSaAppCustomMockCard();
                     <div class="cw-multi-grid" id="cwChaptersContainer"></div>
                 </div>
 
-                <!-- 3 & 4. DIFFICULTY & QUESTION COUNT -->
                 <div class="mv-panel">
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:20px; margin-bottom:18px;">
                         <div>
-                            <div style="font-size:12px; font-weight:900; color:#fff; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:9px;"><span style="color:#c084fc;">3.</span> Difficulty Level</div>
+                            <div style="font-size:12px; font-weight:900; color:var(--text-primary); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:9px;"><span style="color:var(--status-purple);">3.</span> Difficulty Level</div>
                             <div class="mv-quick-pills-row">
                                 ${[
                                     { v: 'Mixed', l: '⚡ Mixed' },
@@ -11011,12 +10907,12 @@ renderSaAppCustomMockCard();
                         </div>
 
                         <div>
-                            <div style="font-size:12px; font-weight:900; color:#fff; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:9px;"><span style="color:#10b981;">4.</span> Number of Questions (20–250)</div>
+                            <div style="font-size:12px; font-weight:900; color:var(--text-primary); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:9px;"><span style="color:var(--status-success);">4.</span> Number of Questions (20–250)</div>
                             <div class="mv-quick-pills-row">
                                 ${[25, 45, 90, 180, 250].map(n => `<button type="button" class="mv-quick-pill cw-count-quick-pill ${activeLimit === n ? 'active' : ''}" data-count="${n}" onclick="cwSetQuickCount(${n})">${n}</button>`).join('')}
                             </div>
                             <input type="number" id="cwNum" class="input-field" style="font-size:13.5px; padding:10px 12px; margin-bottom:0;" value="${activeLimit}" min="20" max="250" oninput="cwValidateLimit(); document.querySelectorAll('.cw-count-quick-pill').forEach(b => b.classList.toggle('active', Number(b.dataset.count) === Number(this.value)));">
-                            <div id="cwNumCaution" style="display:none; color:#ef4444; background:rgba(239,68,68,0.12); border-left:3px solid #ef4444; padding:8px 10px; border-radius:6px; font-size:12px; font-weight:700; margin-top:8px;">
+                            <div id="cwNumCaution" style="display:none; color:var(--status-danger); background:var(--status-danger-bg); border-left:3px solid var(--status-danger); padding:8px 10px; border-radius:6px; font-size:12px; font-weight:700; margin-top:8px;">
                                 ⚠️ Caution: Number of questions must be between 20 and 250.
                             </div>
                         </div>
@@ -11042,9 +10938,7 @@ renderSaAppCustomMockCard();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    // ==========================================
     // 3. MODERNIZED PDF RESOURCES VIEW
-    // ==========================================
     _renderPdfResources = async function(checkPath, niceTitle) {
         injectModernizedRemainingViewsCSS();
         const mc = document.getElementById('dynamic-content');
@@ -11056,15 +10950,15 @@ renderSaAppCustomMockCard();
             const cleanSeg = typeof getTopicDisplayName === 'function' ? getTopicDisplayName(currentPath.slice(0, idx + 1), seg) : formatCleanTopicTitle(seg);
             const isLast = idx === currentPath.length - 1;
             const subTrail = currentPath.slice(0, idx + 1).map(s => `'${s.replace(/'/g, "\\'")}'`).join(', ');
-            crumbsHtml += `<span style="color:#475569; font-size:12px;">›</span><span class="mcqs-crumb-pill ${isLast ? 'active' : ''}" onclick="jumpToSection([${subTrail}])">${cleanSeg}</span>`;
+            crumbsHtml += `<span style="color:var(--text-muted-soft); font-size:12px;">›</span><span class="mcqs-crumb-pill ${isLast ? 'active' : ''}" onclick="jumpToSection([${subTrail}])">${cleanSeg}</span>`;
         });
 
         mc.innerHTML = `
             <div class="mv-shell page-transition">
                 <div class="mcqs-inner-command-header" style="margin-bottom:0;">
                     <div class="mcqs-crumb-bar">${crumbsHtml}</div>
-                    <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:#fff;">📚 ${cleanTitle} Library</h1>
-                    <div style="font-size:12.5px; color:#94a3b8; margin-top:4px;">Loading PDF study materials...</div>
+                    <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:var(--text-primary);">📚 ${cleanTitle} Library</h1>
+                    <div style="font-size:12.5px; color:var(--text-secondary); margin-top:4px;">Loading PDF study materials...</div>
                 </div>
             </div>`;
 
@@ -11081,12 +10975,12 @@ renderSaAppCustomMockCard();
                     <div class="mv-shell page-transition">
                         <div class="mcqs-inner-command-header" style="margin-bottom:0;">
                             <div class="mcqs-crumb-bar">${crumbsHtml}</div>
-                            <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:#fff;">📚 ${cleanTitle}</h1>
+                            <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:var(--text-primary);">📚 ${cleanTitle}</h1>
                         </div>
                         <div class="mv-panel" style="text-align:center; padding:38px 20px;">
                             <div style="font-size:40px; margin-bottom:8px;">📄</div>
-                            <h3 style="margin:0 0 6px 0; color:#fff;">No PDFs Uploaded Yet</h3>
-                            <p style="color:#94a3b8; font-size:13px; margin:0 0 18px 0;">Study materials added to this folder via the Admin Panel will appear here automatically.</p>
+                            <h3 style="margin:0 0 6px 0; color:var(--text-primary);">No PDFs Uploaded Yet</h3>
+                            <p style="color:var(--text-secondary); font-size:13px; margin:0 0 18px 0;">Study materials added to this folder via the Admin Panel will appear here automatically.</p>
                             <button class="mcqs-btn-glass" onclick="goBack()">❮ Go Back</button>
                         </div>
                     </div>`;
@@ -11108,8 +11002,8 @@ renderSaAppCustomMockCard();
                         <div style="display:flex; align-items:center; gap:13px; min-width:200px; flex:1;">
                             <div style="width:44px; height:44px; border-radius:12px; background:${th.bg}; border:1px solid ${th.border}; color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0;">📄</div>
                             <div style="min-width:0;">
-                                <div style="font-weight:800; font-size:15px; color:#fff; line-height:1.3;">${item.title || 'Study Material'}</div>
-                                <div style="font-size:11.5px; color:#94a3b8; margin-top:3px;">${cleanTitle} • In-App Reader Ready</div>
+                                <div style="font-weight:800; font-size:15px; color:var(--text-primary); line-height:1.3;">${item.title || 'Study Material'}</div>
+                                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${cleanTitle} • In-App Reader Ready</div>
                             </div>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -11125,8 +11019,8 @@ renderSaAppCustomMockCard();
                         <div class="mcqs-crumb-bar">${crumbsHtml}</div>
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                             <div>
-                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:#fff;">📚 ${cleanTitle} Resources</h1>
-                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;"><b style="color:#fdb813;">${items.length} Document${items.length === 1 ? '' : 's'}</b> available for instant reading or download.</div>
+                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:var(--text-primary);">📚 ${cleanTitle} Resources</h1>
+                                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;"><b style="color:var(--status-warning);">${items.length} Document${items.length === 1 ? '' : 's'}</b> available for instant reading or download.</div>
                             </div>
                             <button class="mv-action-pill" onclick="goBack()">❮ Back</button>
                         </div>
@@ -11134,13 +11028,11 @@ renderSaAppCustomMockCard();
                     <div style="display:flex; flex-direction:column; gap:12px;">${cardsHtml}</div>
                 </div>`;
         } catch (e) {
-            mc.innerHTML = `<div class="mv-shell"><div class="mv-panel"><p style="color:#ef4444;">Error loading materials: ${e.message}</p></div></div>`;
+            mc.innerHTML = `<div class="mv-shell"><div class="mv-panel"><p style="color:var(--status-danger);">Error loading materials: ${e.message}</p></div></div>`;
         }
     };
 
-    // ==========================================
     // 4. MODERNIZED BOOKMARKS VIEW
-    // ==========================================
     _initiateBookmarkQuiz = async function() {
         injectModernizedRemainingViewsCSS();
         const mc = document.getElementById('dynamic-content');
@@ -11152,15 +11044,15 @@ renderSaAppCustomMockCard();
             <div class="mcqs-inner-command-header" style="margin-bottom:0;">
                 <div class="mcqs-crumb-bar">
                     <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                    <span style="color:#475569; font-size:12px;">›</span>
+                    <span style="color:var(--text-muted-soft); font-size:12px;">›</span>
                     <span class="mcqs-crumb-pill active">🔖 My Bookmarks</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                     <div style="display:flex; align-items:center; gap:12px;">
-                        <div style="width:46px; height:46px; border-radius:13px; background:rgba(168,85,247,0.16); border:1.5px solid rgba(168,85,247,0.5); display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">🔖</div>
+                        <div style="width:46px; height:46px; border-radius:13px; background:var(--status-purple-bg); border:1.5px solid var(--status-purple-border); display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">🔖</div>
                         <div>
-                            <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:#fff;">Saved Bookmarks</h1>
-                            <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">${countLabel}</div>
+                            <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:var(--text-primary);">Saved Bookmarks</h1>
+                            <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">${countLabel}</div>
                         </div>
                     </div>
                     <button type="button" class="mcqs-btn-glass" onclick="openAIModal()" style="padding:8px 14px; font-size:12px;">✨ Ask AI Tutor</button>
@@ -11173,8 +11065,8 @@ renderSaAppCustomMockCard();
                     ${headerHtml('Sign in to sync your bookmarked questions across devices.')}
                     <div class="mv-panel" style="text-align:center; padding:38px 20px;">
                         <div style="font-size:42px; margin-bottom:10px;">🔒</div>
-                        <h3 style="margin:0 0 8px 0; color:#fff;">Sign In Required</h3>
-                        <p style="color:#94a3b8; font-size:13.5px; margin:0 0 20px 0;">Sign in with Google to save and revise high-yield questions.</p>
+                        <h3 style="margin:0 0 8px 0; color:var(--text-primary);">Sign In Required</h3>
+                        <p style="color:var(--text-secondary); font-size:13.5px; margin:0 0 20px 0;">Sign in with Google to save and revise high-yield questions.</p>
                         <button class="mcqs-btn-gold" onclick="showAuthModal()">🔑 Sign In with Google</button>
                     </div>
                 </div>`;
@@ -11188,8 +11080,8 @@ renderSaAppCustomMockCard();
                     ${headerHtml('0 questions bookmarked yet.')}
                     <div class="mv-panel" style="text-align:center; padding:40px 20px;">
                         <div style="font-size:44px; margin-bottom:10px;">🔖</div>
-                        <h3 style="margin:0 0 8px 0; color:#fff;">No Bookmarks Yet</h3>
-                        <p style="color:#94a3b8; font-size:13.5px; margin:0 0 20px 0;">Tap <b>🔖 Save</b> on any tricky question during practice to build your personal revision deck here.</p>
+                        <h3 style="margin:0 0 8px 0; color:var(--text-primary);">No Bookmarks Yet</h3>
+                        <p style="color:var(--text-secondary); font-size:13.5px; margin:0 0 20px 0;">Tap <b>🔖 Save</b> on any tricky question during practice to build your personal revision deck here.</p>
                         <button class="mcqs-btn-gold" onclick="goHome()">🚀 Explore Workspaces</button>
                     </div>
                 </div>`;
@@ -11207,7 +11099,7 @@ renderSaAppCustomMockCard();
             }
 
             if (allDocs.length === 0) {
-                mc.innerHTML = `<div class="mv-shell"><div class="mv-panel" style="text-align:center; color:#94a3b8;">Saved questions were not found in the question bank.</div></div>`;
+                mc.innerHTML = `<div class="mv-shell"><div class="mv-panel" style="text-align:center; color:var(--text-secondary);">Saved questions were not found in the question bank.</div></div>`;
                 return;
             }
 
@@ -11220,24 +11112,21 @@ renderSaAppCustomMockCard();
                 return `
                     <div class="review-item" id="bmCard_${q.id}">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
-                            <span style="background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid rgba(168,85,247,0.4); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">#${idx + 1} • ${topicLbl}</span>
-                            <button onclick="removeBookmark('${q.id}')" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#ef4444; border-radius:8px; padding:4px 10px; cursor:pointer; font-size:11.5px; font-weight:800;">✕ Remove</button>
+                            <span style="background:var(--status-purple-bg); color:var(--status-purple); border:1px solid var(--status-purple-border); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">#${idx + 1} • ${topicLbl}</span>
+                            <button onclick="removeBookmark('${q.id}')" style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); color:var(--status-danger); border-radius:8px; padding:4px 10px; cursor:pointer; font-size:11.5px; font-weight:800;">✕ Remove</button>
                         </div>
-                        <div style="font-weight:600; font-size:15px; line-height:1.6; margin-bottom:14px; color:#fff;" id="bmQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
-                        ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:180px; max-width:100%; border-radius:10px; margin-bottom:14px; display:block; border:1px solid rgba(255,255,255,0.12);">` : ''}
+                        <div style="font-weight:600; font-size:15px; line-height:1.6; margin-bottom:14px; color:var(--text-primary);" id="bmQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
+                        ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:180px; max-width:100%; border-radius:10px; margin-bottom:14px; display:block; border:1px solid var(--border-subtle);">` : ''}
 
                         <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:14px;">
                             ${['A', 'B', 'C', 'D'].map(opt => {
                                 const text = q.options ? q.options[opt] : '';
                                 if (!text) return '';
                                 const isCorr = (q.correctAnswers || []).includes(opt);
-                                const bg = isCorr ? 'rgba(16, 185, 129, 0.14)' : '#090e1a';
-                                const border = isCorr ? 'rgba(16, 185, 129, 0.65)' : 'rgba(255,255,255,0.08)';
-                                const col = isCorr ? '#ffffff' : '#94a3b8';
-                                return `<div style="background:${bg}; border:1px solid ${border}; color:${col}; padding:10px 14px; border-radius:10px; font-size:13.5px; display:flex; align-items:center; gap:10px;" id="bmOpt_${q.id}_${opt}">
-                                    <span style="width:24px; height:24px; border-radius:6px; background:${isCorr ? '#10b981' : 'rgba(255,255,255,0.07)'}; color:${isCorr ? '#000' : '#cbd5e1'}; display:inline-flex; align-items:center; justify-content:center; font-weight:900; font-size:11.5px; flex-shrink:0;">${opt}</span>
+                                return `<div class="q-review-opt ${isCorr ? 'is-correct' : ''}" id="bmOpt_${q.id}_${opt}">
+                                    <span style="width:24px; height:24px; border-radius:6px; background:${isCorr ? 'var(--status-success)' : 'var(--bg-inset)'}; color:${isCorr ? '#ffffff' : 'var(--text-secondary)'}; display:inline-flex; align-items:center; justify-content:center; font-weight:900; font-size:11.5px; flex-shrink:0;">${opt}</span>
                                     <span style="flex:1;">${window.sanitizeHtml(text)}</span>
-                                    ${isCorr ? '<span style="color:#10b981; font-weight:900; font-size:12px;">✔ Correct</span>' : ''}
+                                    ${isCorr ? '<span style="color:var(--status-success); font-weight:900; font-size:12px;">✔ Correct</span>' : ''}
                                 </div>`;
                             }).join('')}
                         </div>
@@ -11245,7 +11134,7 @@ renderSaAppCustomMockCard();
                         <button onclick="toggleViewAnswer('bmSol_${q.id}')" class="mv-action-pill gold">👁 View Explanation</button>
 
                         <div id="bmSol_${q.id}" class="quiz-explanation">
-                            <strong style="color:#fdb813; display:block; margin-bottom:6px;">Explanation:</strong>
+                            <strong style="color:var(--status-warning); display:block; margin-bottom:6px;">Explanation:</strong>
                             <span id="bmExp_${q.id}">${window.sanitizeHtml(q.explanation || 'No detailed explanation provided by the author.')}</span>
                         </div>
                     </div>`;
@@ -11253,7 +11142,7 @@ renderSaAppCustomMockCard();
 
             mc.innerHTML = `
                 <div class="mv-shell page-transition">
-                    ${headerHtml(`<b style="color:#c084fc;">${allDocs.length} Saved Question${allDocs.length === 1 ? '' : 's'}</b> ready for rapid revision.`)}
+                    ${headerHtml(`<b style="color:var(--status-purple);">${allDocs.length} Saved Question${allDocs.length === 1 ? '' : 's'}</b> ready for rapid revision.`)}
                     <div>${cardsHtml}</div>
                 </div>`;
 
@@ -11263,18 +11152,15 @@ renderSaAppCustomMockCard();
                 safeRenderMath(document.getElementById('bmExp_' + q.id));
             });
         } catch (e) {
-            mc.innerHTML = `<div class="mv-shell"><div class="mv-panel"><p style="color:#ef4444;">Error loading bookmarks: ${e.message}</p></div></div>`;
+            mc.innerHTML = `<div class="mv-shell"><div class="mv-panel"><p style="color:var(--status-danger);">Error loading bookmarks: ${e.message}</p></div></div>`;
         }
     };
 
-    // ==========================================
     // 5. MODERNIZED LEAF TOPIC "START QUIZ" & EMPTY FOLDER SCREENS
-    // ==========================================
     function upgradeOldEndpointCardIfRendered() {
         const mc = document.getElementById('dynamic-content');
         if (!mc || !Array.isArray(currentPath) || currentPath.length === 0) return;
 
-        // Only upgrade the plain legacy endpoint cards (never touch active quizzes, folders, analytics, or PDFs)
         const card = mc.querySelector(':scope > .card');
         if (!card || card.dataset.mvEndpointModernized === 'true') return;
         const startBtn = card.querySelector('button[onclick="forceStartQuiz()"]');
@@ -11297,7 +11183,6 @@ renderSaAppCustomMockCard();
         const theme = getAutoTopicTheme(cleanTitle, customIcon, 0, null, isEmptyNotice ? '📂' : '📝', null, targetPathForMeta.join(' > '));
         const marking = getModernMarkingMeta(rootExamClean);
 
-        // Read local Daily Quiz state & streak status (0 extra Firestore reads)
         const dailyDoneToday = isDaily && typeof isDailyQuizDoneTodayLocally === 'function' && isDailyQuizDoneTodayLocally(dailyPathKey);
         const dailyLocalRec = (isDaily && typeof readDailyQuizLocalState === 'function') ? readDailyQuizLocalState(dailyPathKey) : null;
         const todayCycleStr = (isDaily && typeof getDailyQuizCycleInfo === 'function') ? getDailyQuizCycleInfo().cycleDate : '';
@@ -11312,7 +11197,6 @@ renderSaAppCustomMockCard();
             : 0;
         const dailyMasteredCount = (dailyLocalRec && Array.isArray(dailyLocalRec.correctIds)) ? dailyLocalRec.correctIds.length : 0;
 
-        // Read today's streak MCQ progress locally
         let todayStreakMcqs = 0;
         try {
             const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'guest';
@@ -11322,67 +11206,59 @@ renderSaAppCustomMockCard();
             todayStreakMcqs = Number(streakRaw?.counts?.[todayYmd]) || 0;
         } catch (e) {}
 
-        // Build visual exam-format weightage breakdown for Daily Quiz
         let weightageCardHtml = '';
         if (isDaily) {
             const lowEx = rootExamClean.toLowerCase();
-            let segments = [];
-            if (lowEx.includes('neet')) {
-                segments = [
+            let segments = lowEx.includes('neet')
+                ? [
                     { label: 'Bio 50%', qs: '10Q', pct: 50, color: '#10b981' },
                     { label: 'Phy 25%', qs: '5Q', pct: 25, color: '#38bdf8' },
                     { label: 'Chem 25%', qs: '5Q', pct: 25, color: '#a855f7' }
-                ];
-            } else if (lowEx.includes('jee')) {
-                segments = [
-                    { label: 'Phy 33%', qs: '7Q', pct: 34, color: '#38bdf8' },
-                    { label: 'Chem 33%', qs: '7Q', pct: 33, color: '#a855f7' },
-                    { label: 'Math 33%', qs: '6Q', pct: 33, color: '#fdb813' }
-                ];
-            } else {
-                segments = [
-                    { label: 'All Subjects Balanced', qs: '20Q', pct: 100, color: '#10b981' }
-                ];
-            }
+                ]
+                : (lowEx.includes('jee')
+                    ? [
+                        { label: 'Phy 33%', qs: '7Q', pct: 34, color: '#38bdf8' },
+                        { label: 'Chem 33%', qs: '7Q', pct: 33, color: '#a855f7' },
+                        { label: 'Math 33%', qs: '6Q', pct: 33, color: '#fdb813' }
+                    ]
+                    : [{ label: 'All Subjects Balanced', qs: '20Q', pct: 100, color: '#10b981' }]);
 
             const legendHtml = segments.map(seg => `
-                <span style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:800; color:#f8fafc;">
+                <span style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:800; color:var(--text-primary);">
                     <span style="width:8px; height:8px; border-radius:50%; background:${seg.color}; flex-shrink:0;"></span>
                     <span>${seg.label}</span>
-                    <span style="color:#94a3b8; font-weight:700; font-size:11px;">(${seg.qs})</span>
+                    <span style="color:var(--text-secondary); font-weight:700; font-size:11px;">(${seg.qs})</span>
                 </span>
             `).join('');
-
             const barHtml = segments.map(seg => `<div style="width:${seg.pct}%; height:100%; background:${seg.color}; border-radius:999px;"></div>`).join('');
 
             weightageCardHtml = `
-                <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                    <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase; margin-bottom:6px;">⚖️ Exam Subject Weightage</div>
+                <div class="mv-subcard">
+                    <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase; margin-bottom:6px;">⚖️ Exam Subject Weightage</div>
                     <div style="display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center;">${legendHtml}</div>
                     <div class="mv-weightage-bar">${barHtml}</div>
                 </div>`;
         }
 
-        // Student readiness & smart revision banner (Daily Quiz only)
         let dailyReadinessBannerHtml = '';
         if (isDaily) {
             if (dailyDoneToday) {
                 const sum = dailyLocalRec?.lastCompletedSummary || {};
                 dailyReadinessBannerHtml = `
-                    <div style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.38); border-left:4px solid #10b981; border-radius:11px; padding:10px 13px; font-size:12px; color:#d1fae5; line-height:1.5;">
-                        ✅ <b>Completed Today!</b>${sum.totalQuestions ? ` Score: <b style="color:#fdb813;">${sum.score ?? 0}</b> (${sum.accuracy ?? 0}% Acc).` : ''} Next 20 fresh questions unlock at <b>12:01 AM</b>.
+                    <div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-left:4px solid var(--status-success); border-radius:11px; padding:10px 13px; font-size:12px; color:var(--text-primary); line-height:1.5;">
+                        ✅ <b>Completed Today!</b>${sum.totalQuestions ? ` Score: <b style="color:var(--status-warning);">${sum.score ?? 0}</b> (${sum.accuracy ?? 0}% Acc).` : ''} Next 20 fresh questions unlock at <b>12:01 AM</b>.
                     </div>`;
             } else {
                 const revisionText = dailyRetryCount > 0
                     ? `🧬 <b>Smart Revision Active:</b> Includes your <b>${dailyRetryCount}</b> wrong/skipped MCQ${dailyRetryCount === 1 ? '' : 's'} mixed with fresh questions.`
                     : `✨ <b>Fresh Pool Ready:</b> 20 unattempted MCQs across all subjects &amp; difficulties${dailyMasteredCount > 0 ? ` (${dailyMasteredCount} mastered so far)` : ''}.`;
                 const streakNote = todayStreakMcqs >= 10
-                    ? `<span style="color:#10b981; font-weight:800;">🔥 Today's streak unlocked (${todayStreakMcqs} MCQs)!</span>`
-                    : `<span style="color:#fdb813; font-weight:700;">🔥 Solve ${10 - todayStreakMcqs} more MCQ${(10 - todayStreakMcqs) === 1 ? '' : 's'} to unlock today's streak!</span>`;
+                    ? `<span style="color:var(--status-success); font-weight:800;">🔥 Today's streak unlocked (${todayStreakMcqs} MCQs)!</span>`
+                    : `<span style="color:var(--status-warning); font-weight:700;">🔥 Solve ${10 - todayStreakMcqs} more MCQ${(10 - todayStreakMcqs) === 1 ? '' : 's'} to unlock today's streak!</span>`;
 
                 dailyReadinessBannerHtml = `
-                    <div style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); border-left:4px solid #38bdf8; border-radius:11px; padding:10px 13px; font-size:12px; color:#cbd5e1; line-height:1.55;">
-                        ${dailyHasInProgress ? '▶️ <b style="color:#fdb813;">Session Saved:</b> Today\'s 20-MCQ set is ready to continue.<br>' : ''}${revisionText}<br>${streakNote}
+                    <div style="background:var(--status-info-bg); border:1px solid var(--status-info-border); border-left:4px solid var(--status-info); border-radius:11px; padding:10px 13px; font-size:12px; color:var(--text-primary); line-height:1.55;">
+                        ${dailyHasInProgress ? '▶️ <b style="color:var(--status-warning);">Session Saved:</b> Today\'s 20-MCQ set is ready to continue.<br>' : ''}${revisionText}<br>${streakNote}
                     </div>`;
             }
         }
@@ -11394,7 +11270,7 @@ renderSaAppCustomMockCard();
                 : (typeof getTopicDisplayName === 'function' ? getTopicDisplayName(currentPath.slice(0, idx + 1), seg) : formatCleanTopicTitle(seg));
             const isLast = idx === currentPath.length - 1;
             const subTrail = currentPath.slice(0, idx + 1).map(s => `'${s.replace(/'/g, "\\'")}'`).join(', ');
-            crumbsHtml += `<span style="color:#475569; font-size:12px;">›</span><span class="mcqs-crumb-pill ${isLast ? 'active' : ''}" onclick="jumpToSection([${subTrail}])">${cleanSeg}</span>`;
+            crumbsHtml += `<span style="color:var(--text-muted-soft); font-size:12px;">›</span><span class="mcqs-crumb-pill ${isLast ? 'active' : ''}" onclick="jumpToSection([${subTrail}])">${cleanSeg}</span>`;
         });
 
         const studentName = (currentUser && currentUser.displayName) ? currentUser.displayName.split(' ')[0] : 'Student';
@@ -11407,15 +11283,15 @@ renderSaAppCustomMockCard();
                         <div style="display:flex; align-items:center; gap:12px;">
                             <div style="width:46px; height:46px; border-radius:13px; background:${theme.bg}; border:1.5px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">${theme.i === 'NONE' ? '📂' : theme.i}</div>
                             <div>
-                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:#fff;">${cleanTitle}</h1>
-                                <div style="font-size:12px; color:#94a3b8; margin-top:2px;">${rootExamClean} Module</div>
+                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:var(--text-primary);">${cleanTitle}</h1>
+                                <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">${rootExamClean} Module</div>
                             </div>
                         </div>
                     </div>
                     <div class="mv-panel" style="text-align:center; padding:40px 20px;">
                         <div style="font-size:40px; margin-bottom:10px;">📂</div>
-                        <h3 style="margin:0 0 8px 0; color:#fff;">Coming Soon</h3>
-                        <p style="color:#94a3b8; font-size:13.5px; max-width:420px; margin:0 auto 20px auto; line-height:1.55;">This section has no subtopics or files uploaded yet. Content added from the Admin Panel will show up here immediately.</p>
+                        <h3 style="margin:0 0 8px 0; color:var(--text-primary);">Coming Soon</h3>
+                        <p style="color:var(--text-secondary); font-size:13.5px; max-width:420px; margin:0 auto 20px auto; line-height:1.55;">This section has no subtopics or files uploaded yet. Content added from the Admin Panel will show up here immediately.</p>
                         <button class="mcqs-btn-glass" onclick="goBack()">❮ Go Back</button>
                     </div>
                 </div>`;
@@ -11432,15 +11308,15 @@ renderSaAppCustomMockCard();
                     <div class="mcqs-crumb-bar">${crumbsHtml}</div>
                     <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
                         <div style="display:flex; align-items:center; gap:13px;">
-                            <div style="width:48px; height:48px; border-radius:14px; background:${theme.bg}; border:1.5px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; box-shadow:0 0 18px ${theme.glow};">${theme.i === 'NONE' ? '📝' : theme.i}</div>
+                            <div style="width:48px; height:48px; border-radius:14px; background:${theme.bg}; border:1.5px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0;">${theme.i === 'NONE' ? '📝' : theme.i}</div>
                             <div>
-                                <h1 style="margin:0; font-size:clamp(19px, 2.5vw, 26px); font-weight:900; color:#fff; line-height:1.2;">${isDaily ? `${cleanTitle} Daily Quiz` : `${cleanTitle} Practice`}</h1>
-                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">${!currentUser ? 'Sign in to sync scores &amp; leaderboard rank.' : `Ready for practice, <b style="color:#fdb813;">${studentName}</b>?`}</div>
+                                <h1 style="margin:0; font-size:clamp(19px, 2.5vw, 26px); font-weight:900; color:var(--text-primary); line-height:1.2;">${isDaily ? `${cleanTitle} Daily Quiz` : `${cleanTitle} Practice`}</h1>
+                                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">${!currentUser ? 'Sign in to sync scores &amp; leaderboard rank.' : `Ready for practice, <b style="color:var(--status-warning);">${studentName}</b>?`}</div>
                             </div>
                         </div>
                         <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
-                            ${isDaily ? `<span style="background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); color:#38bdf8; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800;">📝 20 MCQs</span>` : ''}
-                            <span style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.14); color:${marking.color}; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:800;">${marking.badge}</span>
+                            ${isDaily ? `<span style="background:var(--status-info-bg); border:1px solid var(--status-info-border); color:var(--status-info); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800;">📝 20 MCQs</span>` : ''}
+                            <span style="background:var(--bg-inset); border:1px solid var(--border-strong); color:${marking.color}; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:800;">${marking.badge}</span>
                         </div>
                     </div>
                 </div>
@@ -11449,29 +11325,29 @@ renderSaAppCustomMockCard();
                     ${isDaily ? `
                         ${weightageCardHtml}
                         <div class="mv-compact-two-col">
-                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:11px 12px;">
-                                <div style="font-size:10px; color:#94a3b8; font-weight:800; text-transform:uppercase;">🎯 Question Mix</div>
-                                <div style="font-size:13px; font-weight:800; color:#38bdf8; margin-top:4px;">All Difficulties</div>
+                            <div class="mv-subcard">
+                                <div style="font-size:10px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">🎯 Question Mix</div>
+                                <div style="font-size:13px; font-weight:800; color:var(--status-info); margin-top:4px;">All Difficulties</div>
                             </div>
-                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:11px 12px;">
-                                <div style="font-size:10px; color:#94a3b8; font-weight:800; text-transform:uppercase;">⏰ Next Reset</div>
-                                <div style="font-size:13px; font-weight:800; color:#10b981; margin-top:4px;">Daily 12:01 AM</div>
+                            <div class="mv-subcard">
+                                <div style="font-size:10px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">⏰ Next Reset</div>
+                                <div style="font-size:13px; font-weight:800; color:var(--status-success); margin-top:4px;">Daily 12:01 AM</div>
                             </div>
                         </div>
                         ${dailyReadinessBannerHtml}
                     ` : `
                         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
-                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                                <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">📚 Exam Suite</div>
-                                <div style="font-size:14px; font-weight:800; color:#fff; margin-top:4px;">${rootExamClean}</div>
+                            <div class="mv-subcard">
+                                <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">📚 Exam Suite</div>
+                                <div style="font-size:14px; font-weight:800; color:var(--text-primary); margin-top:4px;">${rootExamClean}</div>
                             </div>
-                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                                <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">⏱️ Live Analytics</div>
-                                <div style="font-size:14px; font-weight:800; color:#38bdf8; margin-top:4px;">Auto-Tracked</div>
+                            <div class="mv-subcard">
+                                <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">⏱️ Live Analytics</div>
+                                <div style="font-size:14px; font-weight:800; color:var(--status-info); margin-top:4px;">Auto-Tracked</div>
                             </div>
-                            <div style="background:#090d17; border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px;">
-                                <div style="font-size:10.5px; color:#94a3b8; font-weight:800; text-transform:uppercase;">📖 Solutions</div>
-                                <div style="font-size:14px; font-weight:800; color:#10b981; margin-top:4px;">After Submit</div>
+                            <div class="mv-subcard">
+                                <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">📖 Solutions</div>
+                                <div style="font-size:14px; font-weight:800; color:var(--status-success); margin-top:4px;">After Submit</div>
                             </div>
                         </div>
                     `}
@@ -11483,14 +11359,13 @@ renderSaAppCustomMockCard();
                 </div>
             </div>`;
     }
+
     window.McqsViewDispatcher.register({
         beforeRender: injectModernizedRemainingViewsCSS,
         upgradeEndpoint: upgradeOldEndpointCardIfRendered
     });
 
-    // ==========================================
-    // 6. MODERNIZED DOUBT DIARY (SAFE HOOK AFTER 5-AI-TUTOR.JS LOADS)
-    // ==========================================
+    // 6. MODERNIZED DOUBT DIARY
     function installModernDoubtDiaryHook() {
         if (window._mcqsModernDoubtDiaryInstalled) return;
         window._mcqsModernDoubtDiaryInstalled = true;
@@ -11506,15 +11381,15 @@ renderSaAppCustomMockCard();
                 <div class="mcqs-inner-command-header" style="margin-bottom:0;">
                     <div class="mcqs-crumb-bar">
                         <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                        <span style="color:#475569; font-size:12px;">›</span>
+                        <span style="color:var(--text-muted-soft); font-size:12px;">›</span>
                         <span class="mcqs-crumb-pill active">📔 Doubt Diary</span>
                     </div>
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                         <div style="display:flex; align-items:center; gap:12px;">
-                            <div style="width:46px; height:46px; border-radius:13px; background:rgba(253,184,19,0.16); border:1.5px solid rgba(253,184,19,0.5); display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">📔</div>
+                            <div style="width:46px; height:46px; border-radius:13px; background:var(--status-warning-bg); border:1.5px solid var(--status-warning-border); display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">📔</div>
                             <div>
-                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:#fff;">Personal Doubt Diary</h1>
-                                <div style="font-size:12.5px; color:#94a3b8; margin-top:3px;">${sub}</div>
+                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:var(--text-primary);">Personal Doubt Diary</h1>
+                                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">${sub}</div>
                             </div>
                         </div>
                         <button type="button" class="mcqs-btn-gold" onclick="openAIModal()" style="padding:9px 15px; font-size:12px;">✨ Ask New Doubt</button>
@@ -11527,8 +11402,8 @@ renderSaAppCustomMockCard();
                         ${head('Sign in to access your saved AI explanations.')}
                         <div class="mv-panel" style="text-align:center; padding:38px 20px;">
                             <div style="font-size:42px; margin-bottom:10px;">🔒</div>
-                            <h3 style="margin:0 0 8px 0; color:#fff;">Sign In Required</h3>
-                            <p style="color:#94a3b8; font-size:13.5px; margin:0 0 20px 0;">Sign in to store step-by-step AI solutions in your personal Doubt Diary.</p>
+                            <h3 style="margin:0 0 8px 0; color:var(--text-primary);">Sign In Required</h3>
+                            <p style="color:var(--text-secondary); font-size:13.5px; margin:0 0 20px 0;">Sign in to store step-by-step AI solutions in your personal Doubt Diary.</p>
                             <button class="mcqs-btn-gold" onclick="showAuthModal()">🔑 Sign In with Google</button>
                         </div>
                     </div>`;
@@ -11549,8 +11424,8 @@ renderSaAppCustomMockCard();
                             ${head('0 doubts saved yet.')}
                             <div class="mv-panel" style="text-align:center; padding:40px 20px;">
                                 <div style="font-size:44px; margin-bottom:10px;">📔</div>
-                                <h3 style="margin:0 0 8px 0; color:#fff;">Your Doubt Diary is Empty</h3>
-                                <p style="color:#94a3b8; font-size:13.5px; max-width:420px; margin:0 auto 20px auto; line-height:1.55;">Ask the AI Tutor any textbook question and tap <b>Save to Doubt Diary</b> to keep it here for quick revision.</p>
+                                <h3 style="margin:0 0 8px 0; color:var(--text-primary);">Your Doubt Diary is Empty</h3>
+                                <p style="color:var(--text-secondary); font-size:13.5px; max-width:420px; margin:0 auto 20px auto; line-height:1.55;">Ask the AI Tutor any textbook question and tap <b>Save to Doubt Diary</b> to keep it here for quick revision.</p>
                                 <button class="mcqs-btn-gold" onclick="openAIModal()">✨ Open AI Tutor</button>
                             </div>
                         </div>`;
@@ -11565,10 +11440,10 @@ renderSaAppCustomMockCard();
                     return `
                         <div class="review-item">
                             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                                <span style="background:rgba(253,184,19,0.14); color:#fdb813; border:1px solid rgba(253,184,19,0.4); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">#${idx + 1} • ${d.subject || 'General'}</span>
-                                <span style="font-size:11.5px; color:#94a3b8; font-weight:700;">📅 ${dateStr}</span>
+                                <span style="background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">#${idx + 1} • ${d.subject || 'General'}</span>
+                                <span style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">📅 ${dateStr}</span>
                             </div>
-                            <div style="font-weight:700; font-size:15px; color:#fff; line-height:1.55; margin-bottom:12px;">${d.questionText}</div>
+                            <div style="font-weight:700; font-size:15px; color:var(--text-primary); line-height:1.55; margin-bottom:12px;">${d.questionText}</div>
                             <button onclick="toggleViewAnswer('diary_sol_${d.id}')" class="mv-action-pill gold">👁 View Step-by-Step Solution</button>
                             <div id="diary_sol_${d.id}" class="quiz-explanation katex-render-target">${formattedSol}</div>
                         </div>`;
@@ -11576,13 +11451,13 @@ renderSaAppCustomMockCard();
 
                 mc.innerHTML = `
                     <div class="mv-shell page-transition">
-                        ${head(`<b style="color:#fdb813;">${items.length} Saved Explanation${items.length === 1 ? '' : 's'}</b> synced to your account.`)}
+                        ${head(`<b style="color:var(--status-warning);">${items.length} Saved Explanation${items.length === 1 ? '' : 's'}</b> synced to your account.`)}
                         <div>${cardsHtml}</div>
                     </div>`;
 
                 document.querySelectorAll('.katex-render-target').forEach(safeRenderMath);
             } catch (e) {
-                mc.innerHTML = `<div class="mv-shell"><div class="mv-panel"><p style="color:#ef4444;">Error loading Doubt Diary: ${e.message}</p></div></div>`;
+                mc.innerHTML = `<div class="mv-shell"><div class="mv-panel"><p style="color:var(--status-danger);">Error loading Doubt Diary: ${e.message}</p></div></div>`;
             }
         };
     }
@@ -12342,530 +12217,31 @@ renderSaAppCustomMockCard();
                     color: #1d4ed8;
                 }
 
-     /* =====================================================================
-                   5. UNIVERSAL WHITE THEME FOR ALL INNER PAGES (FOLDERS, QUIZ, ANALYTICS,
-                      LEADERBOARDS, CUSTOM MOCK, BOOKMARKS, PDFS, MODALS)
+      /* =====================================================================
+5. CLEAN LIGHT-MODE ACCENT REFINEMENTS (ZERO [style*="..."] HACKS)
+                   All surfaces, borders, text, palette & review views now run natively
+                   off <html data-theme="light"> CSS tokens in style.css!
                    ===================================================================== */
-                body.mcqs-mobile-web-mode #dynamic-content .card,
-                body.mcqs-mobile-web-mode #dynamic-content .mv-panel,
-                body.mcqs-mobile-web-mode #dynamic-content .mcqs-arch-surface,
-                body.mcqs-mobile-web-mode #dynamic-content .mcqs-inner-command-header,
-                body.mcqs-mobile-web-mode #dynamic-content .mcqs-modern-subtopic-card,
-                body.mcqs-mobile-web-mode #dynamic-content .ad-top-bar,
-                body.mcqs-mobile-web-mode #dynamic-content .ad-telemetry-hero,
-                body.mcqs-mobile-web-mode #dynamic-content .ad-sim-card,
-                body.mcqs-mobile-web-mode #dynamic-content .review-item,
-                body.mcqs-mobile-web-mode #dynamic-content .admin-panel-card {
-                    background: #ffffff !important;
-                    background-image: none !important;
-                    border: 1px solid #e2e8f0 !important;
-                    box-shadow: 0 3px 14px rgba(15, 23, 42, 0.05) !important;
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content .mcqs-modern-subtopic-card {
-                    border-left: 1px solid #e2e8f0 !important;
-                    border-radius: 12px !important;
-                    padding: 14px !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content .card .section-title,
-                body.mcqs-mobile-web-mode #dynamic-content h1,
-                body.mcqs-mobile-web-mode #dynamic-content h2,
-                body.mcqs-mobile-web-mode #dynamic-content h3,
-                body.mcqs-mobile-web-mode #dynamic-content h4,
-                body.mcqs-mobile-web-mode #dynamic-content .mv-panel-title {
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content .cat-icon {
-                    filter: none !important;
-                }
-
-                /* Convert all dark nested boxes & progress tracks into clean light surfaces */
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090d17"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #090d17"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090e1a"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #090e1a"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#090d16"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0b0f1a"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#080b12"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#080d17"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0d1527"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#0d1322"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#1c1c24"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #1c1c24"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#161d2f"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#13131a"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="rgba(13,21,39"],
-                body.mcqs-mobile-web-mode #dynamic-content .cw-multi-grid,
-                body.mcqs-mobile-web-mode #dynamic-content .ad-kpi-mini-pill {
-                    background: #f8fafc !important;
-                    background-image: none !important;
-                    border-color: #e2e8f0 !important;
-                    color: #0f172a !important;
-                }
-                /* Light-mode progress bar tracks & SVG rings */
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#161e31"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#141b2d"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#141c2e"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#162038"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background: #1c1c24; height: 6px"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#1c1c24; height:10px"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="background:#333; height:8px"] {
-                    background: #e2e8f0 !important;
-                    border-color: #cbd5e1 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content svg circle[stroke="#161f33"] {
-                    stroke: #e2e8f0 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content svg line[stroke="rgba(255,255,255,0.07)"] {
-                    stroke: rgba(15, 23, 42, 0.12) !important;
-                }
-
-                /* High-contrast readable typography on white surfaces */
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#fff"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color: #fff"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#ffffff"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color: #ffffff"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:white"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color: white"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#f8fafc"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#f1f5f9"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#e2e8f0"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#cbd5e1"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#d1d5db"] {
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#94a3b8"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#aaa"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color: #aaa"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:var(--text-muted)"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color: var(--text-muted)"] {
-                    color: #475569 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#fdb813"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:var(--primary-yellow)"] {
-                    color: #b45309 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#38bdf8"] {
-                    color: #0369a1 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#10b981"] {
-                    color: #047857 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#c084fc"] {
-                    color: #7e22ce !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#d1fae5"] {
-                    color: #065f46 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="color:#fecaca"] {
-                    color: #991b1b !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content [style*="border-top:1px solid rgba(255,255,255"],
-                body.mcqs-mobile-web-mode #dynamic-content [style*="border-bottom:1px solid rgba(255,255,255"] {
-                    border-color: #e2e8f0 !important;
-                }
-
-                /* Breadcrumbs, Chips & Subtopic Search */
-                body.mcqs-mobile-web-mode .mcqs-crumb-pill {
-                    background: #f1f5f9 !important;
-                    border: 1px solid #cbd5e1 !important;
-                    color: #334155 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-crumb-pill.active {
-                    background: #eff6ff !important;
-                    border-color: #93c5fd !important;
-                    color: #1d4ed8 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-subfolder-chip {
-                    background: #f8fafc !important;
-                    border: 1px solid #cbd5e1 !important;
-                    color: #1e293b !important;
-                }
-                body.mcqs-mobile-web-mode .subtopic-search-box {
-                    background: #f8fafc !important;
-                    border: 1.5px solid #cbd5e1 !important;
-                    box-shadow: none !important;
-                }
-                body.mcqs-mobile-web-mode .subtopic-search-input {
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode .subtopic-search-dropdown {
-                    background: #ffffff !important;
-                    border: 1px solid #cbd5e1 !important;
-                    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14) !important;
-                }
-                body.mcqs-mobile-web-mode .subtopic-sug-item {
-                    border-bottom: 1px solid #f1f5f9 !important;
-                }
-
-                /* Form Inputs, Checkboxes & Pills */
-                body.mcqs-mobile-web-mode .input-field,
-                body.mcqs-mobile-web-mode select.input-field,
-                body.mcqs-mobile-web-mode input[type="text"],
-                body.mcqs-mobile-web-mode input[type="number"],
-                body.mcqs-mobile-web-mode textarea,
-                body.mcqs-mobile-web-mode select,
-                body.mcqs-mobile-web-mode .cw-chapter-search-input {
-                    background-color: #f8fafc !important;
-                    color: #0f172a !important;
-                    border: 1.5px solid #cbd5e1 !important;
-                }
-                body.mcqs-mobile-web-mode .cw-check-card {
-                    background: #ffffff !important;
-                    border: 1.5px solid #e2e8f0 !important;
-                    color: #0f172a !important;
-                    box-shadow: none !important;
-                }
-                body.mcqs-mobile-web-mode .cw-check-card.selected {
-                    background: #eff6ff !important;
-                    border-color: #2563eb !important;
-                    color: #1e3a8a !important;
-                    box-shadow: none !important;
-                }
-                body.mcqs-mobile-web-mode .mv-quick-pill,
-                body.mcqs-mobile-web-mode .mv-action-pill,
-                body.mcqs-mobile-web-mode .sa-cat-tab-btn,
-                body.mcqs-mobile-web-mode .mcqs-btn-glass {
-                    background: #f1f5f9 !important;
-                    border: 1px solid #cbd5e1 !important;
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode .mv-quick-pill.active,
-                body.mcqs-mobile-web-mode .sa-cat-tab-btn.active {
-                    background: #2563eb !important;
-                    border-color: #2563eb !important;
-                    color: #ffffff !important;
-                }
-                body.mcqs-mobile-web-mode .mv-step-chip {
-                    background: #f1f5f9 !important;
-                    border-color: #cbd5e1 !important;
-                    color: #475569 !important;
-                }
-                body.mcqs-mobile-web-mode .mv-step-chip.active {
-                    background: #eff6ff !important;
-                    border-color: #93c5fd !important;
-                    color: #1d4ed8 !important;
-                }
-                body.mcqs-mobile-web-mode .cw-chapter-suggestions {
-                    background: #ffffff !important;
-                    border: 1px solid #cbd5e1 !important;
-                }
-                body.mcqs-mobile-web-mode .cw-chapter-sug-item {
-                    color: #0f172a !important;
-                    border-bottom: 1px solid #f1f5f9 !important;
-                }
-
-                /* =====================================================================
-                   ACTIVE QUIZ SCREEN (CRISP HIGH-CONTRAST WHITE PAPER & QUESTION PALETTE)
-                   ===================================================================== */
-                body.mcqs-mobile-web-mode .quiz-header {
-                    background: #f8fafc !important;
-                    border: 1px solid #e2e8f0 !important;
-                }
-                body.mcqs-mobile-web-mode .badge-path {
-                    background: #eff6ff !important;
-                    color: #1d4ed8 !important;
-                    border: 1px solid #bfdbfe !important;
-                }
-                body.mcqs-mobile-web-mode .quiz-timer {
-                    background: #fffbeb !important;
-                    color: #b45309 !important;
-                    border: 1px solid #fde68a !important;
-                }
-
-                /* QUESTION PALETTE FIX (Crystal-clear numbers for Unanswered, Current & Answered) */
-                body.mcqs-mobile-web-mode .mcqs-palette-shell {
-                    background: #f8fafc !important;
-                    border: 1px solid #e2e8f0 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-palette-label {
-                    color: #475569 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-palette-pill {
-                    background: #dcfce7 !important;
-                    color: #047857 !important;
-                    border-color: #86efac !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-palette-toggle-btn {
-                    background: #eff6ff !important;
-                    color: #1d4ed8 !important;
-                    border: 1px solid #bfdbfe !important;
-                }
-                /* Unanswered Question Number Buttons */
-                body.mcqs-mobile-web-mode .question-palette button {
-                    background: #ffffff !important;
-                    color: #1e293b !important;
-                    border: 1.5px solid #cbd5e1 !important;
-                    font-weight: 800 !important;
-                    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
-                }
-                /* Answered Question Number Buttons */
-                body.mcqs-mobile-web-mode .question-palette button[style*="rgba(16, 185, 129"] {
-                    background: #dcfce7 !important;
-                    color: #047857 !important;
-                    border: 1.5px solid #10b981 !important;
-                }
-                /* Active / Current Question Number Button */
-                body.mcqs-mobile-web-mode .question-palette button[style*="var(--primary-yellow)"] {
-                    background: #2563eb !important;
-                    color: #ffffff !important;
-                    border: 1.5px solid #1d4ed8 !important;
-                    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.32) !important;
-                }
-
-                /* Question Stem, Diagrams & Options */
-                body.mcqs-mobile-web-mode .quiz-question-text,
-                body.mcqs-mobile-web-mode #qText {
-                    background: #ffffff !important;
-                    border: 1px solid #e2e8f0 !important;
-                    border-left: 4px solid #2563eb !important;
-                    color: #0f172a !important;
-                    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
-                    padding: 16px !important;
-                    border-radius: 12px !important;
-                }
-                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-light,
-                body.mcqs-mobile-web-mode .mcq-question-text-img-wrap,
-                body.mcqs-mobile-web-mode .mcq-explanation-img-wrap {
-                    background: #ffffff !important;
-                    border: 1.5px solid #cbd5e1 !important;
-                    color: #334155 !important;
-                    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
-                }
-                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-dark {
-                    background: #0f172a !important;
-                    border: 1.5px solid #334155 !important;
-                    color: #f8fafc !important;
-                    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14) !important;
-                }
-                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-dark .mcq-diagram-caption,
-                body.mcqs-mobile-web-mode .mcq-diagram-card.bg-dark .mcq-diagram-caption * {
-                    color: #f8fafc !important;
-                }
-                body.mcqs-mobile-web-mode .quiz-option,
-                body.mcqs-mobile-web-mode .option-btn {
-                    background: #ffffff !important;
-                    border: 1.5px solid #cbd5e1 !important;
-                    color: #0f172a !important;
-                    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03) !important;
-                }
-                body.mcqs-mobile-web-mode .quiz-option > span:first-child {
-                    background: #f1f5f9 !important;
-                    color: #334155 !important;
-                }
-                body.mcqs-mobile-web-mode .quiz-option.selected {
-                    background: #eff6ff !important;
-                    border: 2px solid #2563eb !important;
-                    color: #1e3a8a !important;
-                    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.14) !important;
-                }
-                body.mcqs-mobile-web-mode .quiz-option.selected > span:first-child {
-                    background: #2563eb !important;
-                    color: #ffffff !important;
-                    box-shadow: none !important;
-                }
-                body.mcqs-mobile-web-mode .quiz-option.selected::after {
-                    background: #2563eb !important;
-                    color: #ffffff !important;
-                }
-                body.mcqs-mobile-web-mode .quiz-explanation {
-                    background: #f0fdf4 !important;
-                    border: 1px solid #bbf7d0 !important;
-                    border-left: 4px solid #10b981 !important;
-                    color: #0f172a !important;
-                    box-shadow: none !important;
-                }
-                body.mcqs-mobile-web-mode .mcq-match-table-wrap {
-                    background: #ffffff !important;
-                    border: 1px solid #cbd5e1 !important;
-                    box-shadow: none !important;
-                }
-                body.mcqs-mobile-web-mode .mcq-match-table {
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode .mcq-match-table th {
-                    background: #f1f5f9 !important;
-                    color: #0f172a !important;
-                    border-color: #cbd5e1 !important;
-                }
-                body.mcqs-mobile-web-mode .mcq-match-table td {
-                    border-color: #e2e8f0 !important;
-                }
-
-                /* Quiz Footer Command Deck (Active + Disabled States) */
-                body.mcqs-mobile-web-mode .mcqs-quiz-command-deck {
-                    border-top: 1px solid #e2e8f0 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-save {
-                    background: #eff6ff !important;
-                    border-color: #bfdbfe !important;
-                    color: #1d4ed8 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-save.bookmarked {
-                    background: #dbeafe !important;
-                    border-color: #2563eb !important;
-                    color: #1e3a8a !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-doubt {
-                    background: #fffbeb !important;
-                    border-color: #fde68a !important;
-                    color: #b45309 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-util-btn.util-report {
-                    background: #fef2f2 !important;
-                    border-color: #fecaca !important;
-                    color: #dc2626 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-prev {
-                    background: #f1f5f9 !important;
-                    border: 1.5px solid #cbd5e1 !important;
-                    color: #0f172a !important;
-                    box-shadow: none !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-prev:disabled {
-                    background: #f8fafc !important;
-                    border: 1.5px solid #e2e8f0 !important;
-                    color: #94a3b8 !important;
-                    opacity: 0.8 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-next {
-                    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-                    color: #ffffff !important;
-                    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-quiz-nav-btn.nav-submit,
-                body.mcqs-mobile-web-mode .btn-anytime-submit {
-                    background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
-                    color: #ffffff !important;
-                    border: none !important;
-                }
-
-                /* Solutions Review, Bookmarks & Results Polish */
-                body.mcqs-mobile-web-mode .review-tabs {
-                    background: #f1f5f9 !important;
-                    border-color: #e2e8f0 !important;
-                }
-                body.mcqs-mobile-web-mode .review-tab-btn {
-                    color: #475569 !important;
-                }
-                body.mcqs-mobile-web-mode .review-tab-btn.active {
-                    background: #ffffff !important;
-                    border-color: #2563eb !important;
-                    color: #1d4ed8 !important;
-                }
-                body.mcqs-mobile-web-mode .review-item [style*="rgba(255,255,255,0.03)"] {
-                    background: #f8fafc !important;
-                    border: 1px solid #e2e8f0 !important;
-                    color: #334155 !important;
-                }
-                body.mcqs-mobile-web-mode .review-item [style*="rgba(76, 175, 80, 0.15)"],
-                body.mcqs-mobile-web-mode .review-item [style*="rgba(16, 185, 129, 0.14)"] {
-                    background: #f0fdf4 !important;
-                    border: 1.5px solid #10b981 !important;
-                    color: #065f46 !important;
-                }
-                body.mcqs-mobile-web-mode .review-item [style*="rgba(244, 67, 54, 0.15)"] {
-                    background: #fef2f2 !important;
-                    border: 1.5px solid #ef4444 !important;
-                    color: #991b1b !important;
-                }
-                body.mcqs-mobile-web-mode .review-item [style*="rgba(255,255,255,0.07)"] {
-                    background: #e2e8f0 !important;
-                    color: #1e293b !important;
-                }
-                body.mcqs-mobile-web-mode .review-item button[onclick*="toggleViewAnswer"] {
-                    background: #eff6ff !important;
-                    color: #1d4ed8 !important;
-                    border: 1px solid #bfdbfe !important;
-                }
-
-                /* Protect crisp WHITE text on all solid dark/colored badges & buttons */
-                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:var(--correct-green)"],
-                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:var(--wrong-red)"],
-                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:#555"],
-                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:#ef4444"],
-                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:var(--wrong-red)"],
-                body.mcqs-mobile-web-mode #dynamic-content button[style*="background: var(--correct-green)"],
-                body.mcqs-mobile-web-mode #dynamic-content .mw-btn-primary,
-                body.mcqs-mobile-web-mode #dynamic-content .mw-install-cta-main,
-                body.mcqs-mobile-web-mode #dynamic-content .mw-portal-tab.active,
-                body.mcqs-mobile-web-mode #dynamic-content .mw-portal-tab.active .mw-portal-tab-name,
-                body.mcqs-mobile-web-mode #dynamic-content #btnStartNewSmartPractice,
-                body.mcqs-mobile-web-mode #dynamic-content #btnStartNewSmartPractice * {
-                    color: #ffffff !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:#555"] {
-                    background: #64748b !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content span[style*="background:rgba(255, 255, 255, 0.05)"] {
-                    background: #f1f5f9 !important;
-                    border: 1px solid #cbd5e1 !important;
-                    color: #475569 !important;
-                }
-                body.mcqs-mobile-web-mode .btn-exam {
-                    background: #f1f5f9 !important;
-                    color: #0f172a !important;
-                    border: 1px solid #cbd5e1 !important;
-                }
-                body.mcqs-mobile-web-mode #dynamic-content .mcqs-btn-gold,
-                body.mcqs-mobile-web-mode #dynamic-content .btn-yellow-glow,
-                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:var(--primary-yellow)"],
-                body.mcqs-mobile-web-mode #dynamic-content button[style*="background:#fdb813"] {
-                    background: linear-gradient(135deg, #f59e0b 0%, #eab308 100%) !important;
-                    color: #0f172a !important;
-                    border: none !important;
-                }
-
-                /* White Modals & Confirmations */
-                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal),
-                body.mcqs-mobile-web-mode .mcqs-exit-confirm-card {
-                    background: #ffffff !important;
-                    border: 1px solid #cbd5e1 !important;
-                    color: #0f172a !important;
-                    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25) !important;
-                }
-                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) h2,
-                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) h3,
-                body.mcqs-mobile-web-mode .mcqs-exit-confirm-title {
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) p,
-                body.mcqs-mobile-web-mode .mcqs-exit-confirm-desc {
-                    color: #475569 !important;
-                }
-                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) [style*="background: #090e1a"],
-                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) [style*="background:#090e1a"],
-                body.mcqs-mobile-web-mode .modal-content:not(.ai-fullscreen-modal) [style*="background:#090d16"] {
-                    background: #f8fafc !important;
-                    border-color: #e2e8f0 !important;
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode .modal-content .star-btn:not(.active) {
-                    color: #cbd5e1 !important;
-                }
-                body.mcqs-mobile-web-mode .modal-content button[style*="background:var(--wrong-red)"],
-                body.mcqs-mobile-web-mode .mcqs-exit-btn-confirm {
-                    color: #ffffff !important;
-                }
-                body.mcqs-mobile-web-mode .close-modal {
-                    background: #f1f5f9 !important;
-                    border: 1px solid #cbd5e1 !important;
-                    color: #334155 !important;
-                }
-                body.mcqs-mobile-web-mode .mcqs-exit-btn-cancel {
-                    background: #f1f5f9 !important;
-                    border-color: #cbd5e1 !important;
-                    color: #0f172a !important;
-                }
-                body.mcqs-mobile-web-mode #notification {
-                    background: #0f172a !important;
-                    color: #ffffff !important;
-                    border: 1px solid #2563eb !important;
+                :root[data-theme="light"] .mcqs-modern-subtopic-card {
+                    border-radius: 12px;
+                    padding: 14px;
+                }
+                :root[data-theme="light"] .mcq-diagram-card.bg-dark {
+                    background: #0f172a;
+                    border: 1.5px solid #334155;
+                    color: #f8fafc;
+                }
+                :root[data-theme="light"] .mcq-diagram-card.bg-dark .mcq-diagram-caption,
+                :root[data-theme="light"] .mcq-diagram-card.bg-dark .mcq-diagram-caption * {
+                    color: #f8fafc;
+                }
+                :root[data-theme="light"] .cat-icon {
+                    filter: none;
                 }
             }
         `;
         document.head.appendChild(st);
-    }           
+    }          
 
     // ==========================================
     // SAFE FUTURE-PROOF PATH NAVIGATION HELPER (IMMUNE TO SPECIAL CHARACTERS)
@@ -13743,17 +13119,9 @@ renderSaAppCustomMockCard();
     function syncMobileWebsiteModeState() {
         const active = isMobileWebsiteMode();
         document.body.classList.toggle('mcqs-mobile-web-mode', active);
-
-        const themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) {
-            if (active) {
-                if (!themeMeta.dataset.origColor) themeMeta.dataset.origColor = themeMeta.getAttribute('content') || '#000000';
-                themeMeta.setAttribute('content', '#ffffff');
-            } else if (themeMeta.dataset.origColor) {
-                themeMeta.setAttribute('content', themeMeta.dataset.origColor);
-            }
+        if (window.McqsViewDispatcher && typeof window.McqsViewDispatcher.syncDocumentTheme === 'function') {
+            window.McqsViewDispatcher.syncDocumentTheme(active ? 'mobile-web' : undefined);
         }
-
         syncMobileWebsiteSubnavBar();
         return active;
     }

@@ -107,9 +107,9 @@ const QUIZ_MATH_DELIMS = [
             width: 100%;
             overflow-x: auto;
             border-radius: 12px;
-            border: 1px solid #2b354f;
-            background: #141821;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border-strong);
+            background: var(--bg-card);
+            box-shadow: var(--shadow-card);
             box-sizing: border-box;
         }
         .mcq-match-table {
@@ -117,21 +117,21 @@ const QUIZ_MATH_DELIMS = [
             border-collapse: collapse;
             text-align: left;
             font-size: 14.5px;
-            color: #f1f5f9;
+            color: var(--text-primary);
         }
         .mcq-match-table th {
-            background: #1f2633;
-            color: #e2e8f0;
+            background: var(--bg-elevated);
+            color: var(--text-primary);
             font-weight: 700;
             padding: 12px 16px;
-            border-bottom: 1px solid #2e3846;
-            border-right: 1px solid rgba(255, 255, 255, 0.06);
+            border-bottom: 1px solid var(--border-strong);
+            border-right: 1px solid var(--border-subtle);
         }
         .mcq-match-table th:last-child { border-right: none; }
         .mcq-match-table td {
             padding: 11px 16px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-            border-right: 1px solid rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid var(--border-subtle);
+            border-right: 1px solid var(--border-subtle);
             vertical-align: top;
             line-height: 1.5;
         }
@@ -1008,37 +1008,37 @@ async function _initiateQuizEngine(optionalPathString) {
         const inProgAnsweredCount = hasInProgress ? Object.keys(inProg.userAnswers).length : 0;
         const safeTargetPath = window.escapeHtml ? window.escapeHtml(targetPath) : targetPath;
 
-        mc.innerHTML = `
-            <div class="admin-panel-card" style="max-width:640px; margin:35px auto; padding:28px 24px; border:1.5px solid rgba(253,184,19,0.4); background:linear-gradient(145deg, #121624, #0d111d); border-radius:16px; box-shadow:0 15px 40px rgba(0,0,0,0.6);">
+       mc.innerHTML = `
+            <div class="q-resume-card">
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
                     <span style="font-size:26px;">🎯</span>
                     <div>
-                        <h2 style="margin:0; font-size:20px; color:#fff;">Welcome Back to This Topic!</h2>
-                        <div style="font-size:12.5px; color:#94a3b8; margin-top:2px;">${safeTargetPath} • Total Questions: <b style="color:#fdb813;">${allDocs.length}</b></div>
+                        <h2 style="margin:0; font-size:20px; color:var(--text-primary);">Welcome Back to This Topic!</h2>
+                        <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;">${safeTargetPath} • Total Questions: <b style="color:var(--status-warning);">${allDocs.length}</b></div>
                     </div>
                 </div>
 
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; margin:18px 0;">
-                    <div style="background:#090d16; border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:10px; text-align:center;">
-                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">✅ CORRECT</div>
-                        <div style="font-size:20px; font-weight:900; color:#10b981; margin-top:2px;">${savedCorrectSet.size}</div>
+                    <div class="q-stat-box" style="border-color:var(--status-success-border);">
+                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">✅ CORRECT</div>
+                        <div style="font-size:20px; font-weight:900; color:var(--status-success); margin-top:2px;">${savedCorrectSet.size}</div>
                     </div>
-                    <div style="background:#090d16; border:1px solid rgba(244,63,94,0.35); border-radius:10px; padding:10px; text-align:center;">
-                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">❌ WRONG</div>
-                        <div style="font-size:20px; font-weight:900; color:#f43f5e; margin-top:2px;">${wrongCount}</div>
+                    <div class="q-stat-box" style="border-color:var(--status-danger-border);">
+                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">❌ WRONG</div>
+                        <div style="font-size:20px; font-weight:900; color:var(--status-danger); margin-top:2px;">${wrongCount}</div>
                     </div>
-                    <div style="background:#090d16; border:1px solid rgba(234,179,8,0.35); border-radius:10px; padding:10px; text-align:center;">
-                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">⏭️ SKIPPED</div>
-                        <div style="font-size:20px; font-weight:900; color:#eab308; margin-top:2px;">${skippedCount}</div>
+                    <div class="q-stat-box" style="border-color:var(--status-warning-border);">
+                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">⏭️ SKIPPED</div>
+                        <div style="font-size:20px; font-weight:900; color:var(--status-warning); margin-top:2px;">${skippedCount}</div>
                     </div>
-                    <div style="background:#090d16; border:1px solid rgba(56,189,248,0.35); border-radius:10px; padding:10px; text-align:center;">
-                        <div style="font-size:11px; color:#94a3b8; font-weight:700;">🆕 UNATTEMPTED</div>
-                        <div style="font-size:20px; font-weight:900; color:#38bdf8; margin-top:2px;">${unattemptedCount}</div>
+                    <div class="q-stat-box" style="border-color:var(--status-info-border);">
+                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">🆕 UNATTEMPTED</div>
+                        <div style="font-size:20px; font-weight:900; color:var(--status-info); margin-top:2px;">${unattemptedCount}</div>
                     </div>
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:12px; margin-top:20px;">
-                    <button type="button" id="btnResumeTopicPractice" class="btn-exam btn-yellow-glow" style="padding:14px 18px; font-size:14.5px; font-weight:800; text-align:left; display:flex; justify-content:space-between; align-items:center; border-radius:12px;">
+                    <button type="button" id="btnResumeTopicPractice" class="btn-exam btn-yellow-glow" style="padding:14px 18px; font-size:14.5px; font-weight:800; text-align:left; display:flex; justify-content:space-between; align-items:center; border-radius:12px; background:var(--primary-yellow); color:#000; border:none;">
                         <div>
                             <div>▶️ Resume Practice</div>
                             <div style="font-size:11.5px; font-weight:500; opacity:0.85; margin-top:2px;">
@@ -1060,13 +1060,12 @@ async function _initiateQuizEngine(optionalPathString) {
                         <span style="font-size:18px;">&rarr;</span>
                     </button>
 
-                    <button type="button" id="btnResetAllPracticeFresh" class="btn-exam" style="background:#161d2f; color:#94a3b8; border:1px solid #2b3954; padding:10px 16px; font-size:12.5px; font-weight:700; border-radius:10px; cursor:pointer; text-align:center;">
+                    <button type="button" id="btnResetAllPracticeFresh" class="btn-exam" style="background:var(--bg-elevated); color:var(--text-secondary); border:1px solid var(--border-strong); padding:10px 16px; font-size:12.5px; font-weight:700; border-radius:10px; cursor:pointer; text-align:center;">
                         🔄 Reset Topic History &amp; Practice All ${allDocs.length} Questions from Scratch
                     </button>
                 </div>
             </div>
         `;
-
         document.getElementById('btnResumeTopicPractice').onclick = () => {
             if (hasInProgress && Array.isArray(inProg.questionIds) && inProg.questionIds.length > 0) {
                 const docMap = new Map(allDocs.map(d => [d.id, d]));
@@ -1158,12 +1157,10 @@ function renderQuizInterface() {
     let attemptedNow = Object.keys(userAnswers || {}).length;
 
     let paletteHtml = currentQuestions.map((item, idx) => {
-        let isCurrent = idx === currentIndex;
-        let isAnswered = !!userAnswers[item.id];
-        let bg = isCurrent ? 'var(--primary-yellow)' : (isAnswered ? 'rgba(16, 185, 129, 0.2)' : '#111a2e');
-        let color = isCurrent ? '#000' : (isAnswered ? 'var(--correct-green)' : 'var(--text-muted)');
-        let border = isCurrent ? 'var(--primary-yellow)' : (isAnswered ? 'var(--correct-green)' : 'var(--border-color)');
-        return `<button onclick="jumpToQuestion(${idx})" style="width:30px; height:30px; border-radius:6px; border:1px solid ${border}; background:${bg}; color:${color}; font-weight:700; font-size:12px; cursor:pointer;">${idx + 1}</button>`;
+        const cls = idx === currentIndex
+            ? 'q-pal-btn is-current'
+            : (userAnswers[item.id] ? 'q-pal-btn is-answered' : 'q-pal-btn');
+        return `<button type="button" class="${cls}" onclick="jumpToQuestion(${idx})">${idx + 1}</button>`;
     }).join('');
 
     let html = `
@@ -1171,19 +1168,18 @@ function renderQuizInterface() {
         <div class="quiz-header">
             <div>
                 <span class="badge-path">${(q.path || currentQuizPath).split(' > ').pop().replace(/^\d+\.\s*/, '')}</span>
-                <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px; text-transform: uppercase; font-weight: 600;">Question ${currentIndex + 1} of ${total}</div>
+                <div style="font-size: 12px; color: var(--text-secondary); margin-top: 6px; text-transform: uppercase; font-weight: 600;">Question ${currentIndex + 1} of${total}</div>
             </div>
             <div class="quiz-timer" id="qTimerDisplay">⏱ 00:00</div>
         </div>
         
-        <div style="width: 100%; background: #1c1c24; height: 6px; border-radius: 3px; margin-bottom: 16px; overflow: hidden; border: 1px solid var(--border-color);">
-            <div style="width: ${progressPct}%; background: var(--primary-yellow); height: 100%; transition: width 0.3s ease;"></div>
+        <div class="q-progress-track">
+            <div class="q-progress-fill" style="width: ${progressPct}%;"></div>
         </div>
 
         <div class="question-palette">${paletteHtml}</div>
 
-        <div class="quiz-question-text" id="qText">${window.sanitizeHtml(q.question)}</div>
-        ${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
+        <div class="quiz-question-text" id="qText">${window.sanitizeHtml(q.question)}</div>${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
         
         <div id="options-container">
             ${['A', 'B', 'C', 'D'].map(opt => {
@@ -1194,7 +1190,7 @@ function renderQuizInterface() {
                 if (savedAnswer === opt) btnClass += ' selected';
                 
                 return `<div class="${btnClass}" onclick="selectOption('${opt}')">
-                    <span style="background: rgba(255,255,255,0.1); width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; margin-right: 12px; font-weight: bold; font-size: 13px;">${opt}</span>
+                    <span class="q-opt-badge">${opt}</span>
                     <span id="optText_${opt}" style="flex:1;">${window.sanitizeHtml(text)}</span>
                 </div>`;
             }).join('')}
@@ -1456,15 +1452,15 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
             return `<span style="background:#0d1527; border:1px solid ${col}; color:#fff; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:700;">${subj}: <b style="color:${col};">${s.correct}/${denom}</b></span>`;
         }).join('');
         subjectChipsHtml = `
-            <div style="max-width:560px; margin:0 auto 20px auto; text-align:left; background:#090e1a; border:1px solid var(--border-color); border-radius:10px; padding:12px 14px;">
-                <div style="font-size:10.5px; font-weight:800; color:#94a3b8; text-transform:uppercase; margin-bottom:8px;">📊 Subject-Wise Breakdown</div>
+            <div style="max-width:560px; margin:0 auto 20px auto; text-align:left; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px;">
+                <div style="font-size:10.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; margin-bottom:8px;">📊 Subject-Wise Breakdown</div>
                 <div style="display:flex; flex-wrap:wrap; gap:7px;">${pills}</div>
             </div>`;
     }
 
     const dailyNextBanner = isDailyResult ? `
-        <div style="background: rgba(253, 184, 19, 0.08); border: 1px solid rgba(253, 184, 19, 0.35); border-radius: 10px; padding: 12px 16px; margin: 0 auto 22px auto; max-width: 560px; font-size: 12.5px; color: #cbd5e1; line-height: 1.55;">
-            ⏰ <b style="color:var(--primary-yellow);">Next 20 Fresh Questions Unlock at 12:01 AM!</b>
+        <div style="background: var(--status-warning-bg); border: 1px solid var(--status-warning-border); border-radius: 10px; padding: 12px 16px; margin: 0 auto 22px auto; max-width: 560px; font-size: 12.5px; color: var(--text-primary); line-height: 1.55;">
+            ⏰ <b style="color:var(--status-warning);">Next 20 Fresh Questions Unlock at 12:01 AM!</b>
             ${(wrongCount + skippedCount) > 0
                 ? `<br>Your <b>${wrongCount + skippedCount}</b> wrong/skipped question${(wrongCount + skippedCount) === 1 ? '' : 's'} will automatically be mixed into tomorrow's set for revision.`
                 : `<br>Perfect clearance! Tomorrow's 12:01 AM set will be 100% fresh questions.`}
@@ -1473,33 +1469,33 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
     mc.innerHTML = `
     <div class="card page-transition" style="text-align:center; padding: 36px 18px;">
         <h2 class="section-title" style="justify-content:center; font-size: 24px;">${isDailyResult ? 'Daily Quiz Completed!' : 'Quiz Completed!'}</h2>
-        <p style="color:var(--text-muted); font-size: 14.5px; margin-bottom: 22px;">${message}</p>
+        <p style="color:var(--text-secondary); font-size: 14.5px; margin-bottom: 22px;">${message}</p>
         
         <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-bottom: 22px;">
-            <div style="background: #1c1c24; border: 1px solid var(--border-color); padding: 18px; border-radius: 12px; min-width: 130px; flex:1; max-width:170px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
+            <div class="q-stat-box" style="min-width: 130px; flex:1; max-width:170px; padding:18px;">
                 <div style="font-size: 30px; font-weight: 800; color: ${scoreColor};">${score}</div>
-                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 6px;">Total Score</div>
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-secondary); margin-top: 6px;">Total Score</div>
             </div>
-            <div style="background: #1c1c24; border: 1px solid var(--border-color); padding: 18px; border-radius: 12px; min-width: 130px; flex:1; max-width:170px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
-                <div style="font-size: 30px; font-weight: 800; color: #fff;">${accuracy}%</div>
-                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 6px;">Accuracy</div>
+            <div class="q-stat-box" style="min-width: 130px; flex:1; max-width:170px; padding:18px;">
+                <div style="font-size: 30px; font-weight: 800; color: var(--text-primary);">${accuracy}%</div>
+                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-secondary); margin-top: 6px;">Accuracy</div>
             </div>
         </div>
 
         <div style="display:flex; justify-content:center; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
-            <span style="background:rgba(76, 175, 80, 0.1); color:var(--correct-green); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(76,175,80,0.3);">✅ Correct: ${correctCount}</span>
-            <span style="background:rgba(244, 67, 54, 0.1); color:var(--wrong-red); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(244,67,54,0.3);">❌ Wrong: ${wrongCount}</span>
-            <span style="background:rgba(255, 255, 255, 0.05); color:#aaa; padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(255,255,255,0.1);">⏭ Skipped: ${skippedCount}</span>
-            <span style="background:rgba(33, 150, 243, 0.1); color:#2196F3; padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid rgba(33,150,243,0.3);">⏱ Time: ${timeStr}</span>
+            <span style="background:var(--status-success-bg); color:var(--status-success); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--status-success-border);">✅ Correct: ${correctCount}</span>
+            <span style="background:var(--status-danger-bg); color:var(--status-danger); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--status-danger-border);">❌ Wrong: ${wrongCount}</span>
+            <span style="background:var(--bg-elevated); color:var(--text-secondary); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--border-subtle);">⏭ Skipped: ${skippedCount}</span>
+            <span style="background:var(--status-info-bg); color:var(--status-info); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--status-info-border);">⏱ Time: ${timeStr}</span>
         </div>
 
         ${subjectChipsHtml}
         ${dailyNextBanner}
 
         <div style="display:flex; gap:15px; justify-content:center; flex-wrap:wrap;">
-            <button class="btn-exam" onclick="_renderQuizReview('all')" style="background:var(--primary-yellow); color:black; border:none; padding:12px 24px; font-size:15px; box-shadow: 0 4px 15px rgba(253, 184, 19, 0.3);">Review Solutions 📚</button>
-            ${isDailyResult ? '' : `<button class="btn-exam" onclick="resetProgress('${currentQuizPath.replace(/'/g, "\\'")}')" style="background:#0d1527; border:1px solid var(--border-color); padding:12px 24px; font-size:15px;">🔄 Reset Topic Progress</button>`}
-            <button class="btn-exam" onclick="goBack()" style="background:#1c1c24; border:1px solid #333; padding:12px 24px; font-size:15px;">Exit to Dashboard</button>
+            <button class="btn-exam" onclick="_renderQuizReview('all')" style="background:var(--primary-yellow); color:#000; border:none; padding:12px 24px; font-size:15px; box-shadow: 0 4px 15px var(--accent-glow);">Review Solutions 📚</button>
+            ${isDailyResult ? '' : `<button class="btn-exam" onclick="resetProgress('${currentQuizPath.replace(/'/g, "\\'")}')" style="padding:12px 24px; font-size:15px;">🔄 Reset Topic Progress</button>`}
+            <button class="btn-exam" onclick="goBack()" style="padding:12px 24px; font-size:15px;">Exit to Dashboard</button>
         </div>
     </div>`;
 }
@@ -1525,18 +1521,18 @@ function _renderQuizReview(filterMode) {
         if (filterMode === 'skipped' && uAns) return;
         count++;
 
-        let badge = isCorrect ? `<span style="background:var(--correct-green); color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">✅ Correct</span>` :
-                    (!uAns ? `<span style="background:#555; color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">⏭ Skipped</span>` :
-                             `<span style="background:var(--wrong-red); color:white; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:bold;">❌ Wrong</span>`);
+        let badge = isCorrect ? `<span class="q-review-badge is-correct">✅ Correct</span>` :
+                    (!uAns ? `<span class="q-review-badge is-skipped">⏭ Skipped</span>` :
+                             `<span class="q-review-badge is-wrong">❌ Wrong</span>`);
 
         html += `
         <div class="review-item">
             <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
-                <span style="color:var(--text-muted); font-size:12px; font-weight:bold;">Q${index + 1}</span>
+                <span style="color:var(--text-secondary); font-size:12px; font-weight:bold;">Q${index + 1}</span>
                 ${badge}
             </div>
-            <div style="font-weight:500; font-size:15px; margin-bottom:15px; color:#fff;" id="revQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
-            ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid #333; cursor:zoom-in;" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
+            <div style="font-weight:500; font-size:15px; margin-bottom:15px; color:var(--text-primary);" id="revQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
+            ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid var(--border-subtle); cursor:zoom-in;" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
             
             <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:15px;">
                 ${['A', 'B', 'C', 'D'].map(opt => {
@@ -1544,36 +1540,33 @@ function _renderQuizReview(filterMode) {
                     if (!text) return '';
                     let isTrueCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(opt);
                     let isUserSelect = (uAns === opt);
+                    let optCls = isTrueCorrect ? 'q-review-opt is-correct' : (isUserSelect ? 'q-review-opt is-wrong' : 'q-review-opt');
 
-                    let bg = "rgba(255,255,255,0.03)"; let border = "#333"; let color = "#aaa";
-                    if (isTrueCorrect) { bg = "rgba(76, 175, 80, 0.15)"; border = "var(--correct-green)"; color = "#fff"; }
-                    else if (isUserSelect && !isTrueCorrect) { bg = "rgba(244, 67, 54, 0.15)"; border = "var(--wrong-red)"; color = "#fff"; }
-
-                    return `<div style="background:${bg}; border:1px solid ${border}; color:${color}; padding:10px 14px; border-radius:6px; font-size:14px; display:flex; align-items:center; gap:10px;" id="revOpt_${q.id}_${opt}">
-                        <span style="font-weight:bold; font-size:12px; opacity:0.8;">${opt}</span>${window.sanitizeHtml(text)}
+                    return `<div class="${optCls}" id="revOpt_${q.id}_${opt}">
+                        <span style="font-weight:bold; font-size:12px; opacity:0.85;">${opt}</span><span>${window.sanitizeHtml(text)}</span>
                     </div>`;
                 }).join('')}
             </div>
             
             <div style="display:flex; justify-content:space-between; align-items:center;">
-                <button onclick="toggleViewAnswer('sol_${q.id}')" style="background:#1c1c24; color:white; border:1px solid #444; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:bold; transition:0.2s;">👁 View Explanation</button>
+                <button onclick="toggleViewAnswer('sol_${q.id}')" class="btn-exam" style="padding:8px 14px; font-size:12px;">👁 View Explanation</button>
                 <div style="display:flex; gap:10px;">
-                    <button onclick="bookmarkQuestion('${q.id}')" style="background:transparent; color:var(--text-muted); border:none; cursor:pointer; font-size:18px;" title="Bookmark">🔖</button>
-                    <button onclick="flagQuestionDoubt('${q.id}')" style="background:transparent; color:var(--primary-yellow); border:none; cursor:pointer; font-size:18px;" title="Flag Doubt">🚩</button>
-                    <button onclick="openReportModal('${q.id}')" style="background:transparent; color:var(--wrong-red); border:none; cursor:pointer; font-size:18px;" title="Report Mistake">🚨</button>
+                    <button onclick="bookmarkQuestion('${q.id}')" style="background:transparent; color:var(--text-secondary); border:none; cursor:pointer; font-size:18px;" title="Bookmark">🔖</button>
+                    <button onclick="flagQuestionDoubt('${q.id}')" style="background:transparent; color:var(--status-warning); border:none; cursor:pointer; font-size:18px;" title="Flag Doubt">🚩</button>
+                    <button onclick="openReportModal('${q.id}')" style="background:transparent; color:var(--status-danger); border:none; cursor:pointer; font-size:18px;" title="Report Mistake">🚨</button>
                 </div>
             </div>
             
             <div id="sol_${q.id}" class="quiz-explanation">
-                <strong style="color:var(--primary-yellow); display:block; margin-bottom:8px;">Explanation:</strong>
+                <strong style="color:var(--status-warning); display:block; margin-bottom:8px;">Explanation:</strong>
                 <span id="revExp_${q.id}">${window.sanitizeHtml(q.explanation || "No detailed explanation provided by the author.")}</span>
             </div>
         </div>`;
     });
 
-    if (count === 0) html += `<p style="text-align:center; color:var(--text-muted); padding:20px;">No questions match this filter.</p>`;
+    if (count === 0) html += `<p style="text-align:center; color:var(--text-secondary); padding:20px;">No questions match this filter.</p>`;
 
-    html += `<button class="btn-exam" onclick="goBack()" style="width:100%; margin-top:20px; background:#1c1c24; border-color:#333;">&larr; Exit to Dashboard</button></div></div>`;
+    html += `<button class="btn-exam" onclick="goBack()" style="width:100%; margin-top:20px;">&larr; Exit to Dashboard</button></div></div>`;
     mc.innerHTML = html;
 
     if (typeof renderMathInElement === 'function') {

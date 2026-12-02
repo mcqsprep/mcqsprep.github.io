@@ -270,28 +270,28 @@ async function ensureUploadedPdfsVisible(pathArray) {
                 : { i: '📄', c: '#fdb813', bg: 'rgba(253,184,19,0.15)', border: 'rgba(253,184,19,0.55)', glow: 'rgba(253,184,19,0.22)' };
 
             return `
-            <div style="background:linear-gradient(145deg, ${theme.bg} 0%, rgba(13,21,39,0.96) 85%); border:1.5px solid ${theme.border}; border-left:5px solid ${theme.c}; box-shadow:0 4px 18px ${theme.glow}; border-radius:14px; padding:18px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; transition:transform 0.2s ease;">
+            <div style="background:var(--bg-elevated); border:1.5px solid ${theme.border}; border-left:5px solid ${theme.c}; box-shadow:var(--shadow-card); border-radius:14px; padding:18px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; transition:transform 0.2s ease;">
                 <div style="display:flex; align-items:center; gap:14px; min-width:200px; flex:1;">
-                    <div style="width:46px; height:46px; border-radius:12px; background:${theme.bg}; border:1px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; box-shadow:0 0 12px ${theme.glow};">📄</div>
+                    <div style="width:46px; height:46px; border-radius:12px; background:${theme.bg}; border:1px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">📄</div>
                     <div>
-                        <div style="font-size:16px; font-weight:800; color:#ffffff; line-height:1.35;">${item.title || safeTitle}</div>
-                        <div style="font-size:12px; color:#94a3b8; margin-top:4px;">📚 ${typeof getTopicDisplayName === 'function' ? getTopicDisplayName(pathArray) : pathArray[pathArray.length - 1].replace(/^\d+\.\s*/, '')} • PDF / Study Material</div>
+                        <div style="font-size:16px; font-weight:800; color:var(--text-primary); line-height:1.35;">${item.title || safeTitle}</div>
+                        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">📚 ${typeof getTopicDisplayName === 'function' ? getTopicDisplayName(pathArray) : pathArray[pathArray.length - 1].replace(/^\d+\.\s*/, '')} • PDF / Study Material</div>
                     </div>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                    <button type="button" class="btn-exam btn-yellow-glow" onclick="openInAppMaterialViewer('${encodedUrl}', '${encodedTitle}')" style="padding:9px 18px; font-size:13px; border-radius:10px;">📖 Read PDF</button>
-                    <a href="${item.fileUrl}" target="_blank" rel="noopener noreferrer" class="btn-exam" style="background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:9px 16px; font-size:13px; border-radius:10px; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">⬇️ Download</a>
+                    <button type="button" class="btn-exam btn-yellow-glow" onclick="openInAppMaterialViewer('${encodedUrl}', '${encodedTitle}')" style="background:var(--primary-yellow); color:#000; border:none; padding:9px 18px; font-size:13px; border-radius:10px;">📖 Read PDF</button>
+                    <a href="${item.fileUrl}" target="_blank" rel="noopener noreferrer" class="btn-exam" style="background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:9px 16px; font-size:13px; border-radius:10px; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">⬇️ Download</a>
                 </div>
             </div>`;
         }).join('');
 
         const sectionHtml = `
-            <div id="universal-pdf-materials-box" class="card page-transition" style="margin-top:16px; border:1px solid rgba(253,184,19,0.35);">
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:14px; margin-bottom:18px; flex-wrap:wrap; gap:10px;">
-                    <h3 style="margin:0; font-size:18px; color:#fff; display:flex; align-items:center; gap:10px;">
+            <div id="universal-pdf-materials-box" class="card page-transition" style="margin-top:16px; border:1px solid var(--accent-border);">
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:14px; margin-bottom:18px; flex-wrap:wrap; gap:10px;">
+                    <h3 style="margin:0; font-size:18px; color:var(--text-primary); display:flex; align-items:center; gap:10px;">
                         <span>📚</span> <span>${typeof getTopicDisplayName === 'function' ? getTopicDisplayName(pathArray) : pathArray[pathArray.length - 1].replace(/^\d+\.\s*/, '')} — PDFs & Study Materials</span>
                     </h3>
-                    <span style="font-size:12px; background:rgba(253,184,19,0.15); color:var(--primary-yellow); border:1px solid rgba(253,184,19,0.35); padding:4px 12px; border-radius:20px; font-weight:700;">${materials.length} Document${materials.length > 1 ? 's' : ''}</span>
+                    <span style="font-size:12px; background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:4px 12px; border-radius:20px; font-weight:700;">${materials.length} Document${materials.length > 1 ? 's' : ''}</span>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:14px;">
                     ${cardsHtml}

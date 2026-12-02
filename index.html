@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -276,7 +276,21 @@
         @keyframes splashAmbientPulse { 0% { transform: scale(0.85); opacity: 0.55; } 100% { transform: scale(1.15); opacity: 1; } }
     </style>
 
-    <link rel="stylesheet" href="style.css?v=31">
+    <!-- 🎨 0ms THEME BOOT (Drives Dark App vs. White Mobile Website on Frame 1) -->
+    <script>
+        (function() {
+            var isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+                               window.matchMedia('(display-mode: fullscreen)').matches ||
+                               window.navigator.standalone === true ||
+                               document.referrer.indexOf('android-app://') !== -1;
+            var hash = (window.location.hash || '').toLowerCase();
+            var isAdmin = hash === '#/admin' || hash === '#/admin-panel';
+            var theme = (!isStandalone && !isAdmin && window.innerWidth <= 860) ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', theme);
+        })();
+    </script>
+
+    <link rel="stylesheet" href="style.css?v=32">
 
     <!-- Non-blocking external stylesheets -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" media="print" onload="this.media='all'">
@@ -511,11 +525,11 @@
     </div>
 
     <!-- Modals -->
-    <div id="authModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="skipSignIn()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">Welcome to MCQsPrep</h2><p style="color: var(--text-muted); margin-bottom: 25px;">Sign in securely to track your progress.</p><button class="btn-exam" onclick="signInWithGoogle()" style="width:100%; background:#090e1a; display:flex; align-items:center; justify-content:center; gap:10px;"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style="width:20px;">Sign in with Google</button></div></div>
+    <div id="authModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="skipSignIn()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">Welcome to MCQsPrep</h2><p style="color: var(--text-secondary); margin-bottom: 25px;">Sign in securely to track your progress.</p><button class="btn-exam" onclick="signInWithGoogle()" style="width:100%; background:var(--bg-elevated); color:var(--text-primary); display:flex; align-items:center; justify-content:center; gap:10px;"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style="width:20px;">Sign in with Google</button></div></div>
     <div id="streakModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="closeStreakModal()">✕</button><div style="font-size: 45px; margin-bottom: 8px;">🔥</div><h2 style="color: #FF5722; margin-top: 0; margin-bottom: 15px;">Current Streak: <span id="modalStreakCount">0</span> Days</h2><div style="background: rgba(255, 87, 34, 0.1); border-left: 4px solid #FF5722; padding: 14px; margin-bottom: 16px; border-radius: 6px; text-align: left; font-size: 13px;"><b style="color: #FF5722;">How to unlock your daily streak:</b><br><span style="color: var(--text-light); line-height: 1.5; display: inline-block; margin-top: 6px;">Attempt at least <b>10 questions every day</b> from any section (Chapter MCQs, Custom Mock, Daily Quiz, Mistake Clinic, or 60s Blitz). Missing a full day resets your streak to zero!</span></div><button class="btn-exam" onclick="closeStreakModal(); jumpToSection(['Daily Quiz Challenge'])" style="width: 100%; background: #FF5722; color: white; border: none; font-size: 15px;">Keep Streak Alive 🚀</button></div></div>
     <div id="userReportsModal" class="modal-overlay"><div class="modal-content" style="max-width: 600px;"><button class="close-modal" onclick="closeUserReportsModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">🚨 My Reports</h2><div id="user-reports-list" style="max-height: 50vh; overflow-y: auto;"></div></div></div>
     <div id="reportModal" class="modal-overlay"><div class="modal-content" style="max-width: 450px;"><button class="close-modal" onclick="closeReportModal()">✕</button><h2 style="color: var(--wrong-red); margin-top:0;">🚨 Report Mistake</h2><select id="reportReason" class="input-field"><option value="Wrong Option Provided">Wrong Option</option><option value="Typo">Typo</option><option value="Other">Other</option></select><textarea id="reportDescription" class="input-field" placeholder="Details..."></textarea><button class="btn-exam" onclick="submitReport()" style="width:100%; background:var(--wrong-red); color:white; border:none;">Submit</button></div></div>
-    <div id="feedbackModal" class="modal-overlay"><div class="modal-content" style="text-align: center;"><button class="close-modal" onclick="closeFeedbackModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">⭐ Feedback</h2><div style="background: #090e1a; padding: 22px; border-radius: 8px; border:1px solid var(--border-color);"><div style="margin-bottom: 20px;"><button id="star-1" class="star-btn" onclick="updateStarUI(1)">★</button><button id="star-2" class="star-btn" onclick="updateStarUI(2)">★</button><button id="star-3" class="star-btn" onclick="updateStarUI(3)">★</button><button id="star-4" class="star-btn" onclick="updateStarUI(4)">★</button><button id="star-5" class="star-btn" onclick="updateStarUI(5)">★</button></div><textarea id="platformFeedbackText" class="input-field" placeholder="Tell us what you like..."></textarea><button id="submitFeedbackBtn" class="btn-exam btn-yellow-glow" onclick="submitPlatformFeedback()" style="width: 100%; background: var(--primary-yellow); color: black;">Submit</button></div></div></div>
+    <div id="feedbackModal" class="modal-overlay"><div class="modal-content" style="text-align: center;"><button class="close-modal" onclick="closeFeedbackModal()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">⭐ Feedback</h2><div style="background: var(--bg-elevated); padding: 22px; border-radius: 12px; border:1px solid var(--border-subtle);"><div style="margin-bottom: 20px;"><button id="star-1" class="star-btn" onclick="updateStarUI(1)">★</button><button id="star-2" class="star-btn" onclick="updateStarUI(2)">★</button><button id="star-3" class="star-btn" onclick="updateStarUI(3)">★</button><button id="star-4" class="star-btn" onclick="updateStarUI(4)">★</button><button id="star-5" class="star-btn" onclick="updateStarUI(5)">★</button></div><textarea id="platformFeedbackText" class="input-field" placeholder="Tell us what you like..."></textarea><button id="submitFeedbackBtn" class="btn-exam btn-yellow-glow" onclick="submitPlatformFeedback()" style="width: 100%; background: var(--primary-yellow); color: #000;">Submit</button></div></div></div>
     
     <div id="editTopicModal" class="modal-overlay"><div class="modal-content" style="max-width: 450px;"><button class="close-modal" onclick="closeEditTopicModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">✏️ Edit Folder</h2><input type="hidden" id="editTopicId"><input type="text" id="editTopicName" class="input-field"><input type="text" id="editTopicIcon" class="input-field" placeholder="Paste any icon/emoji here, or click Auto / Delete Icon below" maxlength="16"><select id="editTopicType" class="input-field"><option value="both">📂 Parent Category</option><option value="mcq">📝 MCQs Practice</option><option value="pdf">📄 PDF Material</option></select><button class="btn-exam btn-green-glow" onclick="saveEditedTopic()" style="width:100%; background:var(--correct-green);">Save Changes</button></div></div>
     <div id="editModal" class="modal-overlay"><div class="modal-content" style="max-width: 600px;"><button class="close-modal" onclick="closeEditModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">✏️ Edit MCQ</h2><input type="hidden" id="editDocId"><textarea id="editQuestion" class="input-field" style="min-height:80px;"></textarea><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptA" class="input-field" placeholder="A"><input type="text" id="editOptB" class="input-field" placeholder="B"></div><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptC" class="input-field" placeholder="C"><input type="text" id="editOptD" class="input-field" placeholder="D"></div><div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;"><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="A" class="editCorrectCb"> A</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="B" class="editCorrectCb"> B</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="C" class="editCorrectCb"> C</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="D" class="editCorrectCb"> D</label></div><select id="editDifficulty" class="input-field"><option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option><option value="Mixed">Mixed</option></select><textarea id="editExplanation" class="input-field" placeholder="Explanation..."></textarea><button class="btn-exam btn-green-glow" onclick="saveEditedMCQ()" style="width:100%; background:var(--correct-green);">Save Changes</button></div></div>
@@ -562,10 +576,10 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="js/1-config.js?v=111"></script>
-    <script defer src="js/2-auth-router.js?v=111"></script>
-    <script defer src="js/3-ui-progress.js?v=111"></script>
-    <script defer src="js/4-quiz-engine.js?v=111"></script>
-    <script defer src="js/5-ai-tutor.js?v=111"></script>
+    <script defer src="js/1-config.js?v=112"></script>
+    <script defer src="js/2-auth-router.js?v=112"></script>
+    <script defer src="js/3-ui-progress.js?v=112"></script>
+    <script defer src="js/4-quiz-engine.js?v=112"></script>
+    <script defer src="js/5-ai-tutor.js?v=112"></script>
 </body>
 </html>
