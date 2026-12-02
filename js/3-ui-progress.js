@@ -2342,6 +2342,63 @@ function cwSelectAllChapters(selectAll) {
     }
     cwRenderChaptersList('');
 }
+window.getFastExamPoolForTools = async function(examKey, fallbackLimit = 0) {
+    if (!examKey || typeof db === 'undefined') return [];
+    const versions = typeof window.getLiveCacheVersions === 'function'
+        ? await window.getLiveCacheVersions()
+        : { contentVersion: 1, packsBuiltVersion: 0 };
+    const cacheKey = `exam_pool_v2::${examKey}`;
+
+    const filterValid = (list) => (list || []).filter(item => {
+        if (!item || (item.type && item.type !== 'mcq') || item.fileUrl) return false;
+        const p = String(item.path || '').trim();
+        const inExam = (p === examKey) || p.startsWith(examKey + ' > ');
+        return inExam && (item.question || item.imageUrl) && item.options && item.options.A && item.options.B;
+    });
+
+    // Layer 1: IndexedDB local exam cache (0 Firestore reads)
+    if (window.McqsFastCache) {
+        const cached = await window.McqsFastCache.get(cacheKey);
+        if (cached && Array.isArray(cached.data) && cached.data.length > 0 && cached.version === versions.contentVersion) {
+            return filterValid(cached.data);
+        }
+    }
+
+    // Layer 2: Pre-packed quiz_packs (1-3 reads for entire exam, then cached in IndexedDB)
+    if (versions.packsBuiltVersion >= versions.contentVersion && versions.packsBuiltVersion > 0) {
+        try {
+            const packSnap = await db.collection('quiz_packs')
+                .where('examKey', '==', examKey)
+                .get();
+            const unpacked = [];
+            packSnap.forEach(doc => {
+                const items = doc.data()?.items;
+                if (Array.isArray(items)) unpacked.push(...items);
+            });
+            if (unpacked.length > 0) {
+                if (window.McqsFastCache) {
+                    await window.McqsFastCache.set(cacheKey, unpacked, versions.contentVersion);
+                }
+                return filterValid(unpacked);
+            }
+        } catch (e) {}
+    }
+
+    // Layer 3: Optional bounded fallback (does not overwrite full IndexedDB exam pool)
+    if (fallbackLimit > 0) {
+        try {
+            const snap = await db.collection('content')
+                .where('path', '>=', examKey)
+                .where('path', '<=', examKey + '\uf8ff')
+                .limit(fallbackLimit)
+                .get();
+            const list = [];
+            snap.forEach(doc => list.push({ id: doc.id, ...doc.data() }));
+            return filterValid(list);
+        } catch (e) {}
+    }
+    return [];
+};
 
 async function cwLaunch() {
     if (!cwValidateLimit()) {
@@ -2373,28 +2430,51 @@ async function cwLaunch() {
 
     try {
         let docsMap = new Map();
+        let seenSigs = new Set();
         let targetDiffLower = cwDiff.toLowerCase();
 
-        await Promise.all(targetPaths.map(async (p) => {
-            const snap = await db.collection("content")
-                .where("path", ">=", p)
-                .where("path", "<=", p + "\uf8ff")
-                .limit(250)
-                .get();
+        const addMatchingDoc = (d) => {
+            if (!d || (d.type && d.type !== "mcq") || d.fileUrl) return;
+            const docPath = String(d.path || "").trim();
+            const matchesPath = targetPaths.some(p => docPath === p || docPath.startsWith(p + " > "));
+            if (!matchesPath) return;
 
-            snap.forEach(doc => {
-                let d = doc.data();
-                if (d.type && d.type !== "mcq") return;
+            const docLevelLower = (d.level || "").trim().toLowerCase();
+            const sourceDiffLower = (d.sourceDifficulty || "").trim().toLowerCase();
+            const pathLeafLower = docPath.split(' > ').pop().replace(/^\d+\.\s*/, '').trim().toLowerCase();
+            const matchesDiff = (cwDiff === "Mixed") || (docLevelLower === targetDiffLower) || (sourceDiffLower === targetDiffLower) || (pathLeafLower === targetDiffLower);
+            if (!matchesDiff) return;
 
-                let docLevelLower = (d.level || "").trim().toLowerCase();
-                let pathLeafLower = (d.path || "").split(' > ').pop().trim().toLowerCase();
-                let matchesDiff = (cwDiff === "Mixed") || (docLevelLower === targetDiffLower) || (pathLeafLower === targetDiffLower);
+            // Deduplicate identical questions across Easy/Medium/Hard & Mixed copies
+            const rawQ = String(d.rawQuestionText || d.question || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+            const optA = String(d.options?.A || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            const sig = rawQ ? `${rawQ}||${optA}` : d.id;
+            if (seenSigs.has(sig)) return;
+            seenSigs.add(sig);
+            docsMap.set(d.id, d);
+        };
 
-                if (matchesDiff) {
-                    docsMap.set(doc.id, { id: doc.id, ...d });
-                }
-            });
-        }));
+        // Layer 1 & 2: Read from IndexedDB or packed quiz_packs (0-2 reads total for any number of chapters!)
+        let examPool = typeof window.getFastExamPoolForTools === 'function'
+            ? await window.getFastExamPoolForTools(cwPath, 0)
+            : [];
+
+        if (examPool.length > 0) {
+            examPool.forEach(addMatchingDoc);
+        } else {
+            // Layer 3: Safe fallback only if packs are not synced yet
+            await Promise.all(targetPaths.map(async (p) => {
+                const snap = await db.collection("content")
+                    .where("path", ">=", p)
+                    .where("path", "<=", p + "\uf8ff")
+                    .limit(250)
+                    .get();
+
+                snap.forEach(doc => {
+                    addMatchingDoc({ id: doc.id, ...doc.data() });
+                });
+            }));
+        }
 
         let allDocs = Array.from(docsMap.values());
 
@@ -5460,18 +5540,9 @@ function handleLiveSearch() {
 
             if (questionsToLaunch.length === 0 && typeof db !== 'undefined') {
                 sessionTitle = `${formatCleanTopicTitle(activeExam)} > ⚡ 5-Min Rapid Sprint`;
-                const snap = await db.collection('content')
-                    .where('path', '>=', activeExam)
-                    .where('path', '<=', activeExam + '\uf8ff')
-                    .limit(40)
-                    .get();
-                const pool = [];
-                snap.forEach(doc => {
-                    const d = doc.data();
-                    if ((!d.type || d.type === 'mcq') && d.question && d.options && d.options.A) {
-                        pool.push({ id: doc.id, ...d });
-                    }
-                });
+                const pool = typeof window.getFastExamPoolForTools === 'function'
+                    ? [...(await window.getFastExamPoolForTools(activeExam, 40))]
+                    : [];
                 for (let i = pool.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
                     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -7237,20 +7308,59 @@ function handleLiveSearch() {
         return aiUploadedQuestionsCache.loadingPromise;
     }
     window.ensureAIQuestionsCacheLoaded = ensureAIQuestionsCacheLoaded;
-    var _currentAIFuzzyMatchedPrompts = [];
+    var _currentAIFuzzyMatchedItems = [];
 
-    window.selectAIUploadedQuestionSuggestion = function(idx) {
-        const promptText = _currentAIFuzzyMatchedPrompts[idx];
+    window.selectAIUploadedQuestionSuggestion = async function(idx) {
+        const item = _currentAIFuzzyMatchedItems[idx];
         const inputEl = document.getElementById('aiTextInput');
         const box = document.getElementById('ai-fuzzy-box');
         if (box) {
             box.innerHTML = '';
             box.style.display = 'none';
         }
-        if (inputEl && promptText) {
-            inputEl.value = promptText;
-            if (typeof autoExpandTextarea === 'function') autoExpandTextarea(inputEl);
-            inputEl.focus();
+        if (!inputEl || !item) return;
+
+        const instantText = item.fullPromptForAI || item.cleanQuestion || '';
+        inputEl.value = instantText;
+        if (typeof autoExpandTextarea === 'function') autoExpandTextarea(inputEl);
+        inputEl.focus();
+
+        // If suggestion came from compact 1-read search_packs (no A/B/C/D yet), hydrate full question + options
+        if (!instantText.includes('\nA) ') && item.id) {
+            try {
+                let fullDoc = null;
+
+                // 1. Check IndexedDB exam pool first (0 Firestore reads, instant)
+                const examKey = String(item.path || '').split(' > ')[0];
+                if (examKey && window.McqsFastCache) {
+                    const cachedExam = await window.McqsFastCache.get(`exam_pool_v2::${examKey}`);
+                    if (cachedExam && Array.isArray(cachedExam.data)) {
+                        fullDoc = cachedExam.data.find(q => q.id === item.id) || null;
+                    }
+                }
+
+                // 2. Fallback to a single 1-document fetch if not yet in IndexedDB
+                if (!fullDoc && typeof db !== 'undefined') {
+                    const snap = await db.collection('content').doc(item.id).get();
+                    if (snap.exists) fullDoc = snap.data();
+                }
+
+                if (fullDoc && inputEl.value === instantText) {
+                    const cleanQ = stripHtmlToCleanQuestionText(fullDoc.rawQuestionText || fullDoc.question || '');
+                    const opts = fullDoc.options || {};
+                    const optLines = ['A', 'B', 'C', 'D']
+                        .map(k => {
+                            const txt = stripHtmlToCleanQuestionText(opts[k] || '');
+                            return txt ? `${k}) ${txt}` : '';
+                        })
+                        .filter(Boolean);
+                    const hydratedPrompt = optLines.length > 0 ? `${cleanQ}\n${optLines.join('\n')}` : cleanQ;
+                    if (hydratedPrompt) {
+                        inputEl.value = hydratedPrompt;
+                        if (typeof autoExpandTextarea === 'function') autoExpandTextarea(inputEl);
+                    }
+                }
+            } catch (e) {}
         }
     };
 
@@ -7303,7 +7413,7 @@ function handleLiveSearch() {
             return;
         }
 
-        _currentAIFuzzyMatchedPrompts = topMatches.map(m => m.fullPromptForAI);
+        _currentAIFuzzyMatchedItems = topMatches;
 
         const escHtml = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const escapedQueryRe = new RegExp(`(${rawQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig');
@@ -9423,18 +9533,8 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
 
         let pool = [];
         try {
-            if (typeof db !== 'undefined') {
-                const snap = await db.collection('content')
-                    .where('path', '>=', targetExam)
-                    .where('path', '<=', targetExam + '\uf8ff')
-                    .limit(45)
-                    .get();
-                snap.forEach(doc => {
-                    const d = doc.data();
-                    if ((!d.type || d.type === 'mcq') && d.question && d.options && d.options.A) {
-                        pool.push({ id: doc.id, ...d });
-                    }
-                });
+            if (typeof window.getFastExamPoolForTools === 'function') {
+                pool = [...(await window.getFastExamPoolForTools(targetExam, 45))];
             }
         } catch (e) {}
 
