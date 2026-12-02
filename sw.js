@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mcqsprep-cache-v104';
+const CACHE_NAME = 'mcqsprep-cache-v105';
 const ASSETS = [
   '/',
   '/index.html',
@@ -6,12 +6,12 @@ const ASSETS = [
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
-  '/js/1-config.js',
-  '/js/2-auth-router.js',
-  '/js/3-ui-progress.js',
-  '/js/4-quiz-engine.js',
-  '/js/5-ai-tutor.js',
-  '/js/6-admin.js'
+  '/js/1-config.js?v=105',
+  '/js/2-auth-router.js?v=105',
+  '/js/3-ui-progress.js?v=105',
+  '/js/4-quiz-engine.js?v=105',
+  '/js/5-ai-tutor.js?v=105',
+  '/js/6-admin.js?v=105'
 ];
 
 self.addEventListener('message', (event) => {
@@ -21,8 +21,11 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('install', (event) => {
-    event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
-    self.skipWaiting();
+    event.waitUntil(
+        caches.open(CACHE_NAME)
+            .then((cache) => cache.addAll(ASSETS))
+            .then(() => self.skipWaiting())
+    );
 });
 
 self.addEventListener('activate', (event) => {
@@ -41,7 +44,14 @@ self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     const url = event.request.url;
 
-    if (url.includes('firestore.googleapis.com') || url.includes('identitytoolkit.googleapis.com') || url.includes('securetoken.googleapis.com')) {
+    // Skip non-HTTP schemes (e.g. chrome-extension://) and live Firebase / AI Worker APIs
+    if (
+        !url.startsWith('http') ||
+        url.includes('firestore.googleapis.com') ||
+        url.includes('identitytoolkit.googleapis.com') ||
+        url.includes('securetoken.googleapis.com') ||
+        url.includes('workers.dev')
+    ) {
         return;
     }
 
