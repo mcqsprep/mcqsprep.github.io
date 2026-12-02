@@ -804,6 +804,84 @@ function updateSidebarLinks() {
     </div>`;
 }
 
+// ==========================================
+// PHASE 3.1: ON-DEMAND LAZY LOADER FOR ADMIN MODULE
+// ==========================================
+window.__mcqsAdminLoadPromise = null;
+let _adminRouteRenderToken = 0;
+
+function _getAppBundleVersion() {
+    const el = document.querySelector('script[src*="js/1-config.js"]');
+    if (el) {
+        const m = (el.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
+        if (m && m[1]) return m[1];
+    }
+    return '107';
+}
+
+window.loadAdminModule = function() {
+    if (typeof window._renderAdminPanel === 'function' && typeof window._renderAdminLogin === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsAdminLoadPromise) {
+        return window.__mcqsAdminLoadPromise;
+    }
+
+    window.__mcqsAdminLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `js/6-admin.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsAdminLoadPromise = null;
+            reject(new Error('Failed to load Admin Workspace script. Check your internet connection.'));
+        };
+        document.body.appendChild(script);
+    });
+
+    return window.__mcqsAdminLoadPromise;
+};
+
+async function openAdminRoute(mode) {
+    const token = ++_adminRouteRenderToken;
+    const mc = document.getElementById('dynamic-content');
+    const isLoaded = typeof window._renderAdminPanel === 'function' && typeof window._renderAdminLogin === 'function';
+
+    if (!isLoaded && mc) {
+        mc.innerHTML = `
+            <div class="card page-transition" style="max-width:440px; margin:45px auto; text-align:center; padding:36px 22px;">
+                <div style="font-size:34px; margin-bottom:10px;">🔐</div>
+                <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Loading Admin Workspace...</p>
+                <p style="color:var(--text-muted); font-size:12.5px; margin-top:6px;">Fetching secure admin tools on demand</p>
+            </div>`;
+    }
+
+    try {
+        await window.loadAdminModule();
+        if (token !== _adminRouteRenderToken) return;
+
+        // Abort render if the user navigated away while the script was downloading
+        const currentHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, ''));
+        if (currentHash !== 'admin' && currentHash !== 'admin-panel') return;
+
+        if (mode === 'panel' && typeof window._renderAdminPanel === 'function') {
+            window._renderAdminPanel();
+        } else if (typeof window._renderAdminLogin === 'function') {
+            window._renderAdminLogin();
+        }
+    } catch (err) {
+        if (token !== _adminRouteRenderToken || !mc) return;
+        const safeMsg = window.escapeHtml ? window.escapeHtml(err.message) : err.message;
+        mc.innerHTML = `
+            <div class="card page-transition" style="max-width:440px; margin:45px auto; text-align:center; padding:32px 20px;">
+                <div style="font-size:36px; margin-bottom:10px;">⚠️</div>
+                <h3 style="margin:0 0 8px 0;">Could Not Load Admin Module</h3>
+                <p style="color:var(--wrong-red); font-size:13px; margin-bottom:18px;">${safeMsg}</p>
+                <button class="btn-exam btn-yellow-glow" onclick="handleRouting()">🔄 Retry</button>
+            </div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -863,9 +941,9 @@ function handleRouting() {
         } else if (hash === 'diary') {
             if (typeof _renderDoubtDiary === 'function') _renderDoubtDiary();
         } else if (hash === 'admin') {
-            if (typeof _renderAdminLogin === 'function') _renderAdminLogin();
+            openAdminRoute('login');
         } else if (hash === 'admin-panel') {
-            if (typeof _renderAdminPanel === 'function') _renderAdminPanel();
+            openAdminRoute('panel');
         }
         
         updateSidebarLinks();
