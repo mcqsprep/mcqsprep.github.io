@@ -1235,7 +1235,14 @@ window.McqsViewDispatcher = (function() {
     }
 
     function getMode() {
-        function syncDocumentTheme(modeOverride) {
+        if (isAdminRoute()) return 'pc';
+        if (window.innerWidth <= 860) {
+            return isStandalonePwa() ? 'mobile-app' : 'mobile-web';
+        }
+        return 'pc';
+    }
+
+    function syncDocumentTheme(modeOverride) {
         const activeMode = modeOverride || getMode();
         const theme = activeMode === 'mobile-web' ? 'light' : 'dark';
         if (document.documentElement.getAttribute('data-theme') !== theme) {
@@ -1249,12 +1256,6 @@ window.McqsViewDispatcher = (function() {
             themeMeta.setAttribute('content', theme === 'light' ? '#ffffff' : themeMeta.dataset.origColor);
         }
         return theme;
-    }
-        if (isAdminRoute()) return 'pc';
-        if (window.innerWidth <= 860) {
-            return isStandalonePwa() ? 'mobile-app' : 'mobile-web';
-        }
-        return 'pc';
     }
 
     function isRootHomeRoute() {
@@ -4655,7 +4656,7 @@ function handleLiveSearch() {
                 `);
             }
         } else if (hasWelcomeResumeCard && !dyn.querySelector('#mcqsWelcomeBackExitBtn')) {
-            const resumeCard = dyn.querySelector('#btnResumeTopicPractice')?.closest('.admin-panel-card');
+            const resumeCard = dyn.querySelector('#btnResumeTopicPractice')?.closest('.q-resume-card, .admin-panel-card');
             if (resumeCard) {
                 resumeCard.insertAdjacentHTML('afterbegin', `
                     <div class="mcqs-pc-only-quiz-back-wrap" style="margin-bottom:14px;">
