@@ -396,15 +396,24 @@ async function callAIWorker(payload, retries = 3, originalUserText = "") {
 
     appendChatBubble('loading', 'Analyzing your query...');
 
+    const fetchToken = async (force = false) => {
+        if (typeof window.getFreshFirebaseIdToken === 'function') {
+            return window.getFreshFirebaseIdToken(force);
+        }
+        return activeUser.getIdToken(force);
+    };
+
     let idToken = '';
     try {
-        idToken = await activeUser.getIdToken();
+        idToken = await fetchToken(false);
     } catch (tokenErr) {
         const indicator = document.getElementById('ai-typing-indicator');
         if (indicator) indicator.remove();
         showNotification("❌ Auth token error. Please refresh and sign in again.");
         return;
     }
+
+    let didForceRefreshToken = false;
 
     for (let attempt = 1; attempt <= retries; attempt++) {
         try {
@@ -421,6 +430,18 @@ async function callAIWorker(payload, retries = 3, originalUserText = "") {
                 },
                 body: JSON.stringify(payload)
             });
+
+            // Auto-recover once on expired/stale token after long idle tab
+            if (res.status === 401 && !didForceRefreshToken) {
+                didForceRefreshToken = true;
+                try {
+                    idToken = await fetchToken(true);
+                    if (idToken) {
+                        attempt--;
+                        continue;
+                    }
+                } catch (refreshErr) {}
+            }
 
             if (res.status === 401) {
                 throw new Error("Unauthorized: Please sign in with Google to use AI Tutor.");

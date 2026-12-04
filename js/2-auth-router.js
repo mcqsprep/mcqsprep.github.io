@@ -682,8 +682,59 @@ if (document.readyState === 'loading') {
     setTimeout(initApp, 0);
 }
 
-function signInWithGoogle() { auth.signInWithPopup(provider).catch(err => showNotification("❌ Sign-in Error: " + err.message)); }
-function signOut() { if(confirm("Are you sure you want to sign out?")) auth.signOut(); }
+// Keep currentUser synced on automatic v13.4.0 ID token refreshes
+if (typeof auth !== 'undefined' && typeof auth.onIdTokenChanged === 'function') {
+    auth.onIdTokenChanged((user) => {
+        if (user) {
+            currentUser = user;
+            window.currentUser = user;
+        }
+    });
+}
+
+// Non-blocking resolution for redirect-based Google Sign-In (mobile browsers / strict popup blockers)
+if (typeof auth !== 'undefined' && typeof auth.getRedirectResult === 'function') {
+    auth.getRedirectResult().catch((err) => {
+        const ignored = ['auth/no-auth-event', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request'];
+        if (err && !ignored.includes(err.code)) {
+            showNotification("❌ Sign-in Error: " + err.message);
+        }
+    });
+}
+
+let _googleSignInInFlight = false;
+window.performGoogleSignIn = async function() {
+    if (_googleSignInInFlight) return null;
+    _googleSignInInFlight = true;
+    try {
+        const cred = await auth.signInWithPopup(provider);
+        return cred ? cred.user : auth.currentUser;
+    } catch (err) {
+        const code = err?.code || '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+            return null;
+        }
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+            showNotification("🔄 Redirecting to Google Sign-In...");
+            await auth.signInWithRedirect(provider);
+            return null;
+        }
+        showNotification("❌ Sign-in Error: " + (err?.message || 'Unable to sign in'));
+        throw err;
+    } finally {
+        _googleSignInInFlight = false;
+    }
+};
+
+function signInWithGoogle() {
+    window.performGoogleSignIn().catch(() => {});
+}
+
+function signOut() {
+    if (confirm("Are you sure you want to sign out?")) {
+        auth.signOut().catch(err => showNotification("❌ Sign-out Error: " + err.message));
+    }
+}
 
 // ==========================================
 // 3. ROUTING ENGINE & SIDEBAR RENDERER

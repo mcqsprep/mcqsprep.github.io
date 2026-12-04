@@ -183,10 +183,19 @@ async function verifyAdmin() {
     try {
         let user = (typeof auth !== 'undefined' && auth.currentUser) || null;
         if (!user) {
-            const cred = await auth.signInWithPopup(provider);
-            user = cred.user;
+            if (typeof window.performGoogleSignIn === 'function') {
+                user = await window.performGoogleSignIn();
+            } else {
+                const cred = await auth.signInWithPopup(provider);
+                user = cred.user;
+            }
         }
-        if (user && typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
+        if (!user) {
+            if (btn) { btn.innerText = "Sign In as Admin"; btn.disabled = false; }
+            return;
+        }
+        await user.getIdToken(true).catch(() => {});
+        if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
             window.location.hash = '#/admin-panel';
             showNotification("✅ Verified Admin Access Granted");
         } else {
@@ -202,8 +211,12 @@ async function verifyAdmin() {
 async function switchToAdminGoogleAccount() {
     try {
         await auth.signOut();
-        const cred = await auth.signInWithPopup(provider);
-        if (cred.user && window.isCurrentUserAdmin()) {
+        const user = typeof window.performGoogleSignIn === 'function'
+            ? await window.performGoogleSignIn()
+            : (await auth.signInWithPopup(provider)).user;
+        if (!user) return;
+        await user.getIdToken(true).catch(() => {});
+        if (window.isCurrentUserAdmin()) {
             window.location.hash = '#/admin-panel';
             showNotification("✅ Verified Admin Access Granted");
         } else {

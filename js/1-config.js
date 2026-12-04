@@ -1043,13 +1043,48 @@ if (!firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
 }
 
-const db = firebase.firestore(); 
-db.enablePersistence({synchronizeTabs:true}).catch(function(err) {
-    console.log("Offline persistence error:", err.code);
+const db = firebase.firestore();
+try {
+    db.settings({
+        ignoreUndefinedProperties: true,
+        experimentalAutoDetectLongPolling: true,
+        merge: true
+    });
+} catch (e) {}
+
+db.enablePersistence({ synchronizeTabs: true }).catch(function(err) {
+    if (err && err.code !== 'failed-precondition' && err.code !== 'unimplemented') {
+        console.warn("Offline persistence note:", err.code);
+    }
 });
 
-const auth = firebase.auth(); 
+const auth = firebase.auth();
+try {
+    auth.useDeviceLanguage();
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+} catch (e) {}
+
 const provider = new firebase.auth.GoogleAuthProvider();
+provider.setCustomParameters({ prompt: 'select_account' });
+
+// Centralized fresh ID token helper + background-tab wake refresh (Firebase v13.4.0)
+let _lastTokenActivityMs = Date.now();
+window.getFreshFirebaseIdToken = async function(forceRefresh = false) {
+    const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || null;
+    if (!activeUser) return '';
+    _lastTokenActivityMs = Date.now();
+    return activeUser.getIdToken(Boolean(forceRefresh));
+};
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && auth.currentUser) {
+        const idleMs = Date.now() - _lastTokenActivityMs;
+        if (idleMs > 45 * 60 * 1000) {
+            _lastTokenActivityMs = Date.now();
+            auth.currentUser.getIdToken(true).catch(() => {});
+        }
+    }
+});
 
 const CLOUDINARY_URL = "https://api.cloudinary.com/v1_1/h5gdez7a/auto/upload"; 
 const CLOUDINARY_PRESET = "mcq_uploads"; 
