@@ -1125,6 +1125,20 @@ async function _renderAdminPanel() {
                     <button id="btnRunPhase2Sync" class="btn-exam btn-green-glow" onclick="syncAllPhase2Caches()" style="width:100%; max-width:340px; font-size:14.5px; padding:12px 20px;">⚡ Sync All Fast Caches Now</button>
                 </div>
 
+                <div class="admin-panel-card" style="border-color: rgba(56, 189, 248, 0.45); background: linear-gradient(145deg, rgba(56,189,248,0.06), rgba(23,23,30,0.98));">
+                    <h3 class="admin-section-header" style="color:#38bdf8; border-color: rgba(56, 189, 248, 0.25);">🗺️ SEO Sitemap Generator (<code>sitemap.xml</code>)</h3>
+                    <p style="color:var(--text-muted); font-size:13px; line-height:1.6; margin-bottom:14px;">
+                        Automatically scans all live Exams, Subjects, Chapters, PYQs &amp; NCERT PDF folders from Firestore and generates a fresh, Google-ready <b>sitemap.xml</b>. Whenever you add new exams or chapters, generate &amp; paste into <code>sitemap.xml</code> on GitHub.
+                    </p>
+                    <div id="adminSitemapGenStatus" style="font-size:12.5px; color:#94a3b8; background:#090d17; border:1px solid #1e293b; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+                        Ready to generate sitemap from your live Firestore syllabus tree.
+                    </div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button type="button" class="btn-exam btn-yellow-glow" onclick="generateAndDownloadSitemapXml('download')" style="padding:10px 18px; font-size:13px;">⬇️ Download sitemap.xml</button>
+                        <button type="button" class="btn-exam" onclick="generateAndDownloadSitemapXml('copy')" style="background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:10px 18px; font-size:13px; font-weight:800;">📋 Copy sitemap.xml</button>
+                    </div>
+                </div>
+
                 <div class="admin-grid-2">
                     <div class="admin-panel-card" style="margin-bottom: 0; border-color: rgba(56, 189, 248, 0.4);">
                         <h3 class="admin-section-header" style="color:#38bdf8;">🛡️ Firebase Auth Admin Security</h3>
@@ -5084,7 +5098,8 @@ if (!window._origClearAdminUploadFormWrapped) {
 // Self-Healing Guard: Ensures refreshing #/admin-panel never leaves a blank screen
 (function ensureAdminPanelRendersOnRefresh() {
     function checkAndRenderAdmin() {
-        if (window.location.hash === '#/admin-panel') {
+        const isAdmPanel = window.McqsRouter ? window.McqsRouter.getRoute().type === 'admin-panel' : window.location.hash === '#/admin-panel';
+        if (isAdmPanel) {
             const dyn = document.getElementById('dynamic-content');
             if (dyn && !dyn.innerHTML.trim() && typeof _renderAdminPanel === 'function') {
                 _renderAdminPanel();
@@ -6311,5 +6326,86 @@ async function syncAllPhase2Caches() {
         showNotification('❌ Sync Failed: ' + err.message);
     } finally {
         if (btn) { btn.disabled = false; btn.innerText = '⚡ Sync All Fast Caches Now'; }
+    }
+}
+
+// ==========================================
+// MILESTONE 3.5: 1-CLICK DYNAMIC SITEMAP.XML GENERATOR FOR GOOGLE SEARCH CONSOLE
+// ==========================================
+async function generateAndDownloadSitemapXml(action = 'download') {
+    const statusEl = document.getElementById('adminSitemapGenStatus');
+    const setStatus = (msg) => { if (statusEl) statusEl.innerHTML = msg; };
+
+    try {
+        setStatus('⏳ Scanning live Exams, Subjects, Chapters, PYQs &amp; PDF folders...');
+        if (typeof loadCustomTopics === 'function') await loadCustomTopics();
+
+        const origin = (window.McqsRouter && window.McqsRouter.SITE_ORIGIN) || 'https://mcqsprep.web.app';
+        const today = new Date().toISOString().slice(0, 10);
+        const deletedSet = new Set((topicOverrides && topicOverrides.deletedPaths) || []);
+        const skipLeaves = new Set(['easy', 'medium', 'hard', 'mixed']);
+
+        const urlMap = new Map();
+        const addUrl = (pathStr, changefreq, priority) => {
+            const clean = pathStr.startsWith('/') ? pathStr : '/' + pathStr;
+            const full = origin + clean;
+            if (!urlMap.has(full)) urlMap.set(full, { loc: full, changefreq, priority });
+        };
+
+        addUrl('/', 'daily', '1.0');
+        addUrl('/custom-setup', 'weekly', '0.80');
+        addUrl('/leaderboard', 'daily', '0.75');
+
+        const walkForSitemap = (trail) => {
+            const children = getMergedChildKeysAtPath(trail);
+            children.forEach(key => {
+                if (trail.length === 0 && key === 'Daily Quiz Challenge') return;
+                const nextTrail = [...trail, key];
+                const fullPathStr = nextTrail.join(' > ');
+                if (deletedSet.has(fullPathStr)) return;
+
+                const cleanLeaf = key.replace(/^\d+\.\s*/, '').trim().toLowerCase();
+                if (skipLeaves.has(cleanLeaf)) return;
+
+                const urlPath = window.McqsRouter
+                    ? window.McqsRouter.buildPathUrl(nextTrail)
+                    : '/' + nextTrail.map(encodeURIComponent).join('/');
+
+                const depth = nextTrail.length;
+                const prio = depth === 1 ? '0.95' : (depth === 2 ? '0.88' : (depth === 3 ? '0.80' : '0.72'));
+                const freq = depth <= 2 ? 'daily' : 'weekly';
+                addUrl(urlPath, freq, prio);
+
+                if (depth < 5) walkForSitemap(nextTrail);
+            });
+        };
+        walkForSitemap([]);
+
+        const escXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const entries = Array.from(urlMap.values()).map(u =>
+            `  <url>\n    <loc>${escXml(u.loc)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+        ).join('\n');
+
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
+
+        if (action === 'copy' && navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(xml);
+            setStatus(`✅ <b style="color:#10b981;">Copied ${urlMap.size} clean SEO URLs</b> to clipboard! Paste into <code>sitemap.xml</code> on GitHub.`);
+            showNotification(`📋 Copied sitemap.xml (${urlMap.size} URLs)!`);
+        } else {
+            const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+            const dlUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = dlUrl;
+            a.download = 'sitemap.xml';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(dlUrl);
+            setStatus(`✅ <b style="color:#10b981;">Downloaded sitemap.xml with ${urlMap.size} clean SEO URLs!</b> Upload it to your repo root to update Google Search.`);
+            showNotification(`⬇️ Downloaded sitemap.xml (${urlMap.size} URLs)!`);
+        }
+    } catch (err) {
+        setStatus(`❌ <span style="color:#ef4444;">Error: ${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</span>`);
     }
 }

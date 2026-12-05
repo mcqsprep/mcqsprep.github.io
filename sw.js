@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mcqsprep-cache-v115';
+const CACHE_NAME = 'mcqsprep-cache-v116';
 const ASSETS = [
   '/',
   '/index.html',
@@ -6,12 +6,13 @@ const ASSETS = [
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
-  '/js/1-config.js?v=115',
-  '/js/2-auth-router.js?v=115',
-  '/js/3-ui-progress.js?v=115',
-  '/js/4-quiz-engine.js?v=115',
-  '/js/5-ai-tutor.js?v=115'
+  '/js/1-config.js?v=116',
+  '/js/2-auth-router.js?v=116',
+  '/js/3-ui-progress.js?v=116',
+  '/js/4-quiz-engine.js?v=116',
+  '/js/5-ai-tutor.js?v=116'
 ];
+
 self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
@@ -42,7 +43,7 @@ self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     const url = event.request.url;
 
-    // Skip non-HTTP schemes (e.g. chrome-extension://) and live Firebase / AI Worker APIs
+    // Skip non-HTTP schemes, live Firebase / AI APIs, and static SEO/verification files
     if (
         !url.startsWith('http') ||
         url.includes('firestore.googleapis.com') ||
@@ -53,12 +54,24 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    try {
+        const pathname = new URL(url).pathname;
+        if (
+            pathname === '/sitemap.xml' ||
+            pathname === '/robots.txt' ||
+            /^\/google[a-z0-9]+\.html$/i.test(pathname)
+        ) {
+            return;
+        }
+    } catch (e) {}
+
     if (event.request.mode === 'navigate') {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
                 try {
                     const networkResponse = await fetch(event.request);
-                    if (networkResponse && networkResponse.status === 200) {
+                    const cType = networkResponse.headers.get('content-type') || '';
+                    if (networkResponse && networkResponse.status === 200 && cType.includes('text/html')) {
                         cache.put('/index.html', networkResponse.clone());
                     }
                     return networkResponse;

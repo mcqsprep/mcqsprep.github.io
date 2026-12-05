@@ -174,13 +174,15 @@ function openAIModal() {
     lastExtractedQuestion = null;
 }
 
-function closeAIModal() { 
-    document.getElementById('aiModal').style.display = 'none'; 
-    let rawHash = window.location.hash.replace(/^#\/?/, '');
-    if (rawHash !== 'quiz' && rawHash !== 'admin' && rawHash !== 'admin-panel') {
+function closeAIModal() {
+    document.getElementById('aiModal').style.display = 'none';
+    const routeType = window.McqsRouter
+        ? window.McqsRouter.getRoute().type
+        : window.location.hash.replace(/^#\/?/, '');
+    if (routeType !== 'quiz' && routeType !== 'admin' && routeType !== 'admin-panel') {
         document.body.classList.remove('hide-bottom-bar');
     }
-    if(cropper) { cropper.destroy(); cropper = null; } 
+    if (cropper) { cropper.destroy(); cropper = null; }
 }
 
 function handleAIFuzzySuggestions() {

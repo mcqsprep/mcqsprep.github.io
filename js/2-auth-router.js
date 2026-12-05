@@ -220,8 +220,8 @@ function openInAppMaterialViewer(encodedUrl, encodedTitle) {
 let _pdfRenderToken = 0;
 async function ensureUploadedPdfsVisible(pathArray) {
     if (!Array.isArray(pathArray) || pathArray.length === 0) return;
-    let rawHash = window.location.hash.replace(/^#\/?/, '');
-    if (!rawHash.startsWith('path/')) return;
+    const activeRoute = window.McqsRouter ? window.McqsRouter.getRoute() : null;
+    if (activeRoute && activeRoute.type !== 'path') return;
 
     const myToken = ++_pdfRenderToken;
     const fullPath = pathArray.join(' > ');
@@ -441,7 +441,8 @@ auth.onAuthStateChanged(async (user) => {
         if (typeof window.verifyAndSyncAccurateDailyStreak === 'function') {
             window.verifyAndSyncAccurateDailyStreak();
         }
-        if (window.location.hash !== '#/admin' && window.location.hash !== '#/admin-panel' && !sessionStorage.getItem('auth_skipped')) {
+        const isAdmRoute = window.McqsRouter ? window.McqsRouter.isAdmin() : (window.location.hash === '#/admin' || window.location.hash === '#/admin-panel');
+     if (!isAdmRoute && !sessionStorage.getItem('auth_skipped')) {
             const authModal = document.getElementById('authModal');
             if (authModal) authModal.style.display = 'flex';
         }
@@ -533,8 +534,7 @@ if (!window._mcqsPwaInstallListenerBound) {
 async function trackSiteVisitorAnalytics() {
     try {
         if (typeof db === 'undefined' || typeof firebase === 'undefined') return;
-        const rawHash = (window.location.hash || '').toLowerCase();
-        if (rawHash === '#/admin' || rawHash === '#/admin-panel') return;
+        if (window.McqsRouter && window.McqsRouter.isAdmin()) return;
 
         const todayYMD = getLocalYMDForAnalytics();
         const dev = getVisitorDeviceInfo();
@@ -623,8 +623,7 @@ async function trackSiteVisitorAnalytics() {
 async function trackSignedInVisitorAnalytics(uid) {
     try {
         if (!uid || typeof db === 'undefined' || typeof firebase === 'undefined') return;
-        const rawHash = (window.location.hash || '').toLowerCase();
-        if (rawHash === '#/admin' || rawHash === '#/admin-panel') return;
+        if (window.McqsRouter && window.McqsRouter.isAdmin()) return;
 
         const todayYMD = getLocalYMDForAnalytics();
         const signDayKey = `mcqs_va_signin_${todayYMD}_${uid}`;
@@ -655,19 +654,24 @@ async function trackSignedInVisitorAnalytics(uid) {
     } catch (e) {}
 }
 
-async function initApp() { 
-    dataLoaded = true; 
-    if (!window.location.hash) window.location.hash = '#/home'; 
+async function initApp() {
+    dataLoaded = true;
+    if (window.McqsRouter) {
+        window.McqsRouter.migrateLegacyHashIfPresent(true);
+    }
     trackSiteVisitorAnalytics();
-    
-    handleRouting(); 
-    
+
+    handleRouting();
+
     await Promise.allSettled([
         loadCustomTopics(),
         typeof loadGlobalRating === 'function' ? loadGlobalRating() : Promise.resolve(),
         Promise.race([initialAuthReadyPromise, new Promise(r => setTimeout(r, 1400))])
     ]);
 
+    if (window.McqsRouter) {
+        window.McqsRouter.canonicalizeCurrentUrl();
+    }
     handleRouting();
     _bootSequenceComplete = true;
 
@@ -737,9 +741,453 @@ function signOut() {
 }
 
 // ==========================================
-// 3. ROUTING ENGINE & SIDEBAR RENDERER
+// 3. HISTORY API SEO ROUTER, DYNAMIC META TAGS & SIDEBAR RENDERER (MILESTONE 3.5)
 // ==========================================
-window.addEventListener('hashchange', handleRouting);
+window.McqsRouter = (function() {
+    const SITE_ORIGIN = 'https://mcqsprep.web.app';
+    const DEFAULT_TITLE = 'MCQsPrep — Free NEET, JEE, Boards & GK Mock Test Platform';
+    const DEFAULT_DESC = 'MCQsPrep is India’s free exam preparation platform for NEET-UG, JEE Main, Boards (Class 9–12) & GK. Practice chapter-wise MCQs, full-length custom mock tests, NCERT PDFs, PYQs, deep subject-wise analytics, All-India leaderboards, and 24/7 AI Tutor.';
+
+    const RESERVED_ROOTS = new Set([
+        'home', 'index.html', 'custom-setup', 'leaderboard', 'board',
+        'progress', 'bookmarks', 'diary', 'quiz', 'admin', 'admin-panel', 'path'
+    ]);
+
+    function slugifySegment(str) {
+        const cleaned = String(str || '')
+            .replace(/^\d+\.\s*/, '')
+            .normalize('NFKD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/&/g, ' and ')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+        return cleaned || encodeURIComponent(String(str || '').trim().toLowerCase());
+    }
+
+    function getDisplayLabel(pathArr, fallbackKey) {
+        if (typeof getTopicDisplayName === 'function') {
+            return getTopicDisplayName(pathArr, fallbackKey);
+        }
+        const pathStr = Array.isArray(pathArr) ? pathArr.join(' > ') : String(pathArr || '');
+        const edited = (typeof topicOverrides !== 'undefined' && topicOverrides?.editedPaths?.[pathStr]) || null;
+        const custom = (typeof customTopicTypes !== 'undefined' && customTopicTypes?.[pathStr]) || null;
+        const raw = edited?.displayName || edited?.name || custom?.displayName || custom?.name || fallbackKey || '';
+        return String(raw).replace(/^\d+\.\s*/, '').trim();
+    }
+
+    function getAvailableChildren(parentArr) {
+        const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides?.deletedPaths) || []);
+        const prefix = parentArr.join(' > ');
+        const keys = new Set();
+
+        let node = typeof appData !== 'undefined' ? appData : {};
+        for (const seg of parentArr) {
+            node = (node && typeof node === 'object') ? node[seg] : null;
+        }
+        if (node && typeof node === 'object' && !Array.isArray(node)) {
+            Object.keys(node).forEach(k => {
+                const full = prefix ? `${prefix} > ${k}` : k;
+                if (!deletedSet.has(full)) keys.add(k);
+            });
+        }
+        if (typeof customTopicTypes !== 'undefined') {
+            const prefArrow = prefix ? `${prefix} > ` : '';
+            Object.keys(customTopicTypes).forEach(dbKey => {
+                if (deletedSet.has(dbKey)) return;
+                if (!prefix) {
+                    const root = dbKey.split(' > ')[0];
+                    if (root && !deletedSet.has(root)) keys.add(root);
+                } else if (dbKey.startsWith(prefArrow)) {
+                    const nextSeg = dbKey.slice(prefArrow.length).split(' > ')[0];
+                    const nextFull = `${prefix} > ${nextSeg}`;
+                    if (nextSeg && !deletedSet.has(nextFull)) keys.add(nextSeg);
+                }
+            });
+        }
+        return Array.from(keys);
+    }
+
+    function matchCandidateKey(rawSeg, candidates, parentArr) {
+        let decoded = rawSeg;
+        try { decoded = decodeURIComponent(rawSeg); } catch (e) {}
+        const decodedLower = decoded.trim().toLowerCase();
+        const targetSlug = slugifySegment(decoded);
+
+        // 1. Exact raw key or display name match
+        for (const key of candidates) {
+            const disp = getDisplayLabel([...parentArr, key], key);
+            if (key.toLowerCase() === decodedLower || disp.toLowerCase() === decodedLower) {
+                return key;
+            }
+        }
+        // 2. Slug match against display name or raw key
+        for (const key of candidates) {
+            const disp = getDisplayLabel([...parentArr, key], key);
+            if (slugifySegment(disp) === targetSlug || slugifySegment(key) === targetSlug) {
+                return key;
+            }
+        }
+        // 3. Root exam friendly aliases (e.g. /neet <-> /neet-ug, /boards <-> /board, /gk <-> /general-knowledge)
+        if (parentArr.length === 0) {
+            const aliasGroups = [
+                ['neet', 'neet-ug'],
+                ['jee', 'jee-main', 'iit-jee'],
+                ['board', 'boards', 'board-exam'],
+                ['gk', 'general-knowledge', 'general-studies']
+            ];
+            const group = aliasGroups.find(g => g.includes(targetSlug));
+            if (group) {
+                for (const key of candidates) {
+                    const dispSlug = slugifySegment(getDisplayLabel([key], key));
+                    const rawSlug = slugifySegment(key);
+                    if (group.includes(dispSlug) || group.includes(rawSlug)) return key;
+                }
+            }
+        }
+        return null;
+    }
+
+    function resolveSlugSegmentsToPath(rawSegments) {
+        const resolved = [];
+        let allMatched = true;
+        for (let i = 0; i < rawSegments.length; i++) {
+            const candidates = getAvailableChildren(resolved);
+            const hit = matchCandidateKey(rawSegments[i], candidates, resolved);
+            if (hit) {
+                resolved.push(hit);
+            } else {
+                allMatched = false;
+                let fallback = rawSegments[i];
+                try { fallback = decodeURIComponent(rawSegments[i]); } catch (e) {}
+                resolved.push(fallback);
+            }
+        }
+        return { pathArray: resolved, allMatched };
+    }
+
+    function resolveExamCategorySlug(rawSlug) {
+        const roots = getAvailableChildren([]).filter(k => k !== 'Daily Quiz Challenge');
+        const hit = matchCandidateKey(rawSlug, roots, []);
+        if (hit) return hit;
+        try { return decodeURIComponent(rawSlug); } catch (e) { return rawSlug; }
+    }
+
+    function buildPathUrl(pathArray) {
+        if (!Array.isArray(pathArray) || pathArray.length === 0) return '/';
+        const slugs = pathArray.map((seg, idx) => {
+            const label = getDisplayLabel(pathArray.slice(0, idx + 1), seg);
+            return slugifySegment(label || seg);
+        }).filter(Boolean);
+        return slugs.length ? ('/' + slugs.join('/')) : '/';
+    }
+
+    function buildBoardUrl(examKey) {
+        if (!examKey) return '/leaderboard';
+        const label = getDisplayLabel([examKey], examKey);
+        return '/leaderboard/' + slugifySegment(label || examKey);
+    }
+
+    function buildProgressUrl(examKey) {
+        if (!examKey) return '/progress';
+        const label = getDisplayLabel([examKey], examKey);
+        return '/progress/' + slugifySegment(label || examKey);
+    }
+
+    function legacyHashToCleanUrl(rawHashStr) {
+        const clean = String(rawHashStr || '').replace(/^#\/?/, '').trim();
+        if (!clean || clean === 'home') return '/';
+
+        const parts = clean.split('/').filter(Boolean);
+        const head = (parts[0] || '').toLowerCase();
+
+        if (head === 'custom-setup') return '/custom-setup';
+        if (head === 'leaderboard') return parts[1] ? buildBoardUrl(resolveExamCategorySlug(parts[1])) : '/leaderboard';
+        if (head === 'board') return parts[1] ? buildBoardUrl(resolveExamCategorySlug(parts[1])) : '/leaderboard';
+        if (head === 'progress') return parts[1] ? buildProgressUrl(resolveExamCategorySlug(parts[1])) : '/progress';
+        if (head === 'bookmarks') return '/bookmarks';
+        if (head === 'diary') return '/diary';
+        if (head === 'quiz') return '/quiz';
+        if (head === 'admin') return '/admin';
+        if (head === 'admin-panel') return '/admin-panel';
+
+        if (head === 'path') {
+            const rawSegs = parts.slice(1);
+            const { pathArray } = resolveSlugSegmentsToPath(rawSegs);
+            return buildPathUrl(pathArray);
+        }
+
+        const { pathArray } = resolveSlugSegmentsToPath(parts);
+        return buildPathUrl(pathArray);
+    }
+
+    function migrateLegacyHashIfPresent(useReplace = true) {
+        const hash = window.location.hash || '';
+        if (!hash.startsWith('#/')) {
+            if (window.location.pathname === '/index.html') {
+                try { history.replaceState(null, '', '/'); } catch (e) {}
+            }
+            return false;
+        }
+        const targetUrl = legacyHashToCleanUrl(hash);
+        try {
+            if (useReplace) history.replaceState(null, '', targetUrl);
+            else history.pushState(null, '', targetUrl);
+        } catch (e) {}
+        return true;
+    }
+
+    function parseLocation() {
+        if (window.location.hash && window.location.hash.startsWith('#/')) {
+            migrateLegacyHashIfPresent(true);
+        }
+        const rawPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+        if (rawPath === '/' || rawPath.toLowerCase() === '/index.html') {
+            return { type: 'home', key: 'home', segments: [] };
+        }
+
+        const segs = rawPath.replace(/^\/+/, '').split('/').filter(Boolean);
+        const head = (segs[0] || '').toLowerCase();
+
+        if (head === 'home') return { type: 'home', key: 'home', segments: [] };
+        if (head === 'custom-setup') return { type: 'custom-setup', key: 'custom-setup', segments: segs };
+        if (head === 'leaderboard' || head === 'board') {
+            if (segs[1]) {
+                const cat = resolveExamCategorySlug(segs[1]);
+                return { type: 'board', category: cat, key: 'board/' + encodeURIComponent(cat), segments: segs };
+            }
+            return { type: 'leaderboard', key: 'leaderboard', segments: segs };
+        }
+        if (head === 'progress') {
+            if (segs[1]) {
+                const cat = resolveExamCategorySlug(segs[1]);
+                return { type: 'progress-detail', category: cat, key: 'progress/' + encodeURIComponent(cat), segments: segs };
+            }
+            return { type: 'progress', key: 'progress', segments: segs };
+        }
+        if (head === 'bookmarks') return { type: 'bookmarks', key: 'bookmarks', segments: segs };
+        if (head === 'diary') return { type: 'diary', key: 'diary', segments: segs };
+        if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
+        if (head === 'admin') return { type: 'admin', key: 'admin', segments: segs };
+        if (head === 'admin-panel') return { type: 'admin-panel', key: 'admin-panel', segments: segs };
+
+        const topicSegs = head === 'path' ? segs.slice(1) : segs;
+        if (!topicSegs.length) return { type: 'home', key: 'home', segments: [] };
+
+        const { pathArray, allMatched } = resolveSlugSegmentsToPath(topicSegs);
+        return {
+            type: 'path',
+            pathArray,
+            allMatched,
+            key: 'path/' + pathArray.map(encodeURIComponent).join('/'),
+            segments: topicSegs
+        };
+    }
+
+    function canonicalizeCurrentUrl() {
+        const route = parseLocation();
+        let ideal = null;
+        if (route.type === 'home' && window.location.pathname !== '/') ideal = '/';
+        else if (route.type === 'path' && route.allMatched) ideal = buildPathUrl(route.pathArray);
+        else if (route.type === 'board') ideal = buildBoardUrl(route.category);
+        else if (route.type === 'progress-detail') ideal = buildProgressUrl(route.category);
+
+        if (ideal && window.location.pathname !== ideal) {
+            try { history.replaceState(null, '', ideal); } catch (e) {}
+        }
+    }
+
+    function setMetaTag(selector, attrName, attrVal, content) {
+        let el = document.querySelector(selector);
+        if (!el) {
+            el = document.createElement('meta');
+            el.setAttribute(attrName, attrVal);
+            document.head.appendChild(el);
+        }
+        el.setAttribute('content', content);
+    }
+
+    function updateBreadcrumbJsonLd(items) {
+        let script = document.getElementById('mcqs-dynamic-breadcrumb-ld');
+        if (!items || items.length === 0) {
+            if (script) script.remove();
+            return;
+        }
+        if (!script) {
+            script = document.createElement('script');
+            script.id = 'mcqs-dynamic-breadcrumb-ld';
+            script.type = 'application/ld+json';
+            document.head.appendChild(script);
+        }
+        const list = {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            'itemListElement': items.map((it, idx) => ({
+                '@type': 'ListItem',
+                'position': idx + 1,
+                'name': it.name,
+                'item': it.url
+            }))
+        };
+        script.textContent = JSON.stringify(list);
+    }
+
+    function updateSeoMeta(route) {
+        let title = DEFAULT_TITLE;
+        let desc = DEFAULT_DESC;
+        let canonicalPath = '/';
+        let robots = 'index, follow';
+        let crumbs = [{ name: 'Home', url: SITE_ORIGIN + '/' }];
+
+        if (route.type === 'path' && Array.isArray(route.pathArray) && route.pathArray.length > 0) {
+            const dispNames = route.pathArray.map((seg, i) => getDisplayLabel(route.pathArray.slice(0, i + 1), seg));
+            const leaf = dispNames[dispNames.length - 1];
+            const rootExam = dispNames[0];
+            const fullTrail = dispNames.join(' — ');
+            canonicalPath = buildPathUrl(route.pathArray);
+
+            if (dispNames.length === 1) {
+                title = `${rootExam} Free MCQs, NCERT PDFs, PYQs & Mock Tests | MCQsPrep`;
+                desc = `Prepare for ${rootExam} with free chapter-wise NCERT MCQs, previous year questions (PYQs), downloadable PDFs, full-length mock tests, and live performance analytics on MCQsPrep.`;
+            } else {
+                title = `${leaf} (${rootExam}) — Free Practice & Study Material | MCQsPrep`;
+                desc = `Access ${fullTrail} on MCQsPrep. Practice free exam-level MCQs, NCERT books, PYQs, detailed step-by-step explanations, and speed-vs-accuracy diagnostics.`;
+            }
+
+            if (route.pathArray[0] === 'Daily Quiz Challenge' || !route.allMatched) {
+                robots = 'noindex, follow';
+            }
+
+            dispNames.forEach((name, idx) => {
+                crumbs.push({
+                    name,
+                    url: SITE_ORIGIN + buildPathUrl(route.pathArray.slice(0, idx + 1))
+                });
+            });
+        } else if (route.type === 'custom-setup') {
+            title = 'Custom Mock Test Builder (20–250 MCQs) | MCQsPrep';
+            desc = 'Create free multi-subject and multi-chapter NEET, JEE, Boards & GK mock tests with Easy, Medium, Hard & Mixed difficulty tiers on MCQsPrep.';
+            canonicalPath = '/custom-setup';
+            crumbs.push({ name: 'Custom Mock Test Builder', url: SITE_ORIGIN + '/custom-setup' });
+        } else if (route.type === 'leaderboard') {
+            title = 'All-India Exam Leaderboards — NEET, JEE, Boards & GK | MCQsPrep';
+            desc = 'Compare your All-India rank and cumulative accuracy across NEET-UG, JEE, Boards, and General Knowledge on MCQsPrep.';
+            canonicalPath = '/leaderboard';
+            crumbs.push({ name: 'Leaderboards', url: SITE_ORIGIN + '/leaderboard' });
+        } else if (route.type === 'board') {
+            const catDisp = getDisplayLabel([route.category], route.category);
+            title = `${catDisp} All-India Leaderboard | MCQsPrep`;
+            desc = `View top performers and national rankings for ${catDisp} on MCQsPrep.`;
+            canonicalPath = buildBoardUrl(route.category);
+            crumbs.push({ name: 'Leaderboards', url: SITE_ORIGIN + '/leaderboard' });
+            crumbs.push({ name: `${catDisp} Leaderboard`, url: SITE_ORIGIN + canonicalPath });
+        } else if (route.type === 'progress' || route.type === 'progress-detail') {
+            const catDisp = route.category ? getDisplayLabel([route.category], route.category) : '';
+            title = catDisp ? `${catDisp} Performance Analytics | MCQsPrep` : 'Student Performance Analytics | MCQsPrep';
+            canonicalPath = route.category ? buildProgressUrl(route.category) : '/progress';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'bookmarks') {
+            title = 'My Saved Bookmarks | MCQsPrep';
+            canonicalPath = '/bookmarks';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'diary') {
+            title = 'Personal Doubt Diary | MCQsPrep';
+            canonicalPath = '/diary';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'quiz') {
+            title = 'Live MCQ Practice Session | MCQsPrep';
+            canonicalPath = '/quiz';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'admin' || route.type === 'admin-panel') {
+            title = 'Admin Workspace | MCQsPrep';
+            canonicalPath = '/' + route.type;
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        }
+
+        const canonicalUrl = SITE_ORIGIN + canonicalPath;
+        document.title = title;
+        setMetaTag('meta[name="description"]', 'name', 'description', desc);
+        setMetaTag('meta[name="robots"]', 'name', 'robots', robots);
+        setMetaTag('meta[property="og:title"]', 'property', 'og:title', title);
+        setMetaTag('meta[property="og:description"]', 'property', 'og:description', desc);
+        setMetaTag('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+
+        let canonEl = document.querySelector('link[rel="canonical"]');
+        if (!canonEl) {
+            canonEl = document.createElement('link');
+            canonEl.setAttribute('rel', 'canonical');
+            document.head.appendChild(canonEl);
+        }
+        canonEl.setAttribute('href', canonicalUrl);
+
+        updateBreadcrumbJsonLd(route.type === 'home' ? [] : crumbs);
+    }
+
+    function navigate(targetUrl, opts = {}) {
+        const cleanUrl = (targetUrl || '/').startsWith('#/')
+            ? legacyHashToCleanUrl(targetUrl)
+            : (targetUrl || '/');
+
+        const currUrl = (window.location.pathname || '/') + (window.location.search || '');
+        if (currUrl !== cleanUrl || window.location.hash) {
+            try {
+                if (opts.replace) history.replaceState(null, '', cleanUrl);
+                else history.pushState(null, '', cleanUrl);
+            } catch (e) {}
+        }
+
+        window.dispatchEvent(new CustomEvent('mcqs:routechange', { detail: { url: cleanUrl } }));
+        if (typeof handleRouting === 'function') handleRouting();
+    }
+
+    function getRoute() {
+        return parseLocation();
+    }
+
+    function isHome() {
+        const r = parseLocation();
+        return r.type === 'home' && (!Array.isArray(currentPath) || currentPath.length === 0);
+    }
+
+    function isAdmin() {
+        const r = parseLocation();
+        return r.type === 'admin' || r.type === 'admin-panel' || document.body.classList.contains('admin-mode');
+    }
+
+    return {
+        SITE_ORIGIN,
+        slugifySegment,
+        buildPathUrl,
+        buildBoardUrl,
+        buildProgressUrl,
+        legacyHashToCleanUrl,
+        migrateLegacyHashIfPresent,
+        canonicalizeCurrentUrl,
+        getRoute,
+        isHome,
+        isAdmin,
+        navigate,
+        updateSeoMeta
+    };
+})();
+
+window.addEventListener('popstate', () => {
+    window.dispatchEvent(new CustomEvent('mcqs:routechange', { detail: { url: window.location.pathname } }));
+    handleRouting();
+});
+
+window.addEventListener('hashchange', () => {
+    if (window.location.hash && window.location.hash.startsWith('#/')) {
+        window.McqsRouter.migrateLegacyHashIfPresent(true);
+    }
+    window.dispatchEvent(new CustomEvent('mcqs:routechange', { detail: { url: window.location.pathname } }));
+    handleRouting();
+});
 
 function openSidebarItem(encodedPath) {
     let fullPath = decodeURIComponent(encodedPath);
@@ -749,10 +1197,11 @@ function openSidebarItem(encodedPath) {
     }
 }
 
-function updateBottomNav(hash) {
+function updateBottomNav(routeKey) {
     document.querySelectorAll('.app-tab').forEach(tab => tab.classList.remove('active'));
-    
-    if (hash === 'quiz' || hash === 'custom-setup' || hash === 'admin' || hash === 'admin-panel') {
+    const key = String(routeKey || '').replace(/^\/+/, '');
+
+    if (key === 'quiz' || key === 'custom-setup' || key === 'admin' || key === 'admin-panel') {
         document.body.classList.add('hide-bottom-bar');
         document.body.classList.add('hide-ai-btn');
     } else {
@@ -760,24 +1209,24 @@ function updateBottomNav(hash) {
         document.body.classList.remove('hide-ai-btn');
     }
 
-    if (hash === 'admin' || hash === 'admin-panel') {
+    if (key === 'admin' || key === 'admin-panel') {
         document.body.classList.add('admin-mode');
     } else {
         document.body.classList.remove('admin-mode');
     }
 
-    if (!hash || hash === 'home') {
+    if (!key || key === 'home') {
         const homeTab = document.querySelector('.app-tab[onclick="goHome()"]');
-        if(homeTab) homeTab.classList.add('active');
-    } else if (hash.includes('leaderboard') || hash.includes('board/')) {
-        const rankTab = document.querySelector('.app-tab[onclick="window.location.hash=\'#/leaderboard\'"]');
-        if(rankTab) rankTab.classList.add('active');
-    } else if (hash.startsWith('progress')) {
-        const statsTab = document.querySelector('.app-tab[onclick="window.location.hash=\'#/progress\'"]');
-        if(statsTab) statsTab.classList.add('active');
-    } else if (hash === 'bookmarks') {
-        const savedTab = document.querySelector('.app-tab[onclick="window.location.hash=\'#/bookmarks\'"]');
-        if(savedTab) savedTab.classList.add('active');
+        if (homeTab) homeTab.classList.add('active');
+    } else if (key.includes('leaderboard') || key.includes('board/')) {
+        const rankTab = document.querySelector('.app-tab[onclick*="leaderboard"]');
+        if (rankTab) rankTab.classList.add('active');
+    } else if (key.startsWith('progress')) {
+        const statsTab = document.querySelector('.app-tab[onclick*="progress"]');
+        if (statsTab) statsTab.classList.add('active');
+    } else if (key === 'bookmarks') {
+        const savedTab = document.querySelector('.app-tab[onclick*="bookmarks"]');
+        if (savedTab) savedTab.classList.add('active');
     }
 }
 
@@ -785,9 +1234,7 @@ function updateSidebarLinks() {
     const sidebar = document.getElementById('main-sidebar');
     if (!sidebar) return;
 
-    let hash = window.location.hash.replace(/^#\/?/, '');
-    let isRootHome = (!hash || hash === 'home') && (!currentPath || currentPath.length === 0);
-
+    const isRootHome = window.McqsRouter.isHome();
     if (!isRootHome) {
         sidebar.style.display = 'none';
         return;
@@ -856,7 +1303,7 @@ function updateSidebarLinks() {
 }
 
 // ==========================================
-// PHASE 3.1: ON-DEMAND LAZY LOADER FOR ADMIN MODULE
+// PHASE 3.1: ON-DEMAND LAZY LOADER FOR ADMIN MODULE (ROOT-RELATIVE FOR NESTED URLS)
 // ==========================================
 window.__mcqsAdminLoadPromise = null;
 let _adminRouteRenderToken = 0;
@@ -867,7 +1314,7 @@ function _getAppBundleVersion() {
         const m = (el.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
         if (m && m[1]) return m[1];
     }
-    return '107';
+    return '116';
 }
 
 window.loadAdminModule = function() {
@@ -880,7 +1327,7 @@ window.loadAdminModule = function() {
 
     window.__mcqsAdminLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `js/6-admin.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = `/js/6-admin.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -911,9 +1358,8 @@ async function openAdminRoute(mode) {
         await window.loadAdminModule();
         if (token !== _adminRouteRenderToken) return;
 
-        // Abort render if the user navigated away while the script was downloading
-        const currentHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, ''));
-        if (currentHash !== 'admin' && currentHash !== 'admin-panel') return;
+        const r = window.McqsRouter.getRoute();
+        if (r.type !== 'admin' && r.type !== 'admin-panel') return;
 
         if (mode === 'panel' && typeof window._renderAdminPanel === 'function') {
             window._renderAdminPanel();
@@ -939,10 +1385,10 @@ function handleRouting() {
         if (typeof window.__mcqsInterceptQuizExit === 'function' && window.__mcqsInterceptQuizExit()) {
             return;
         }
-        let rawHash = window.location.hash.replace(/^#\/?/, ''); 
-        let hash = decodeURIComponent(rawHash);
-        
-        const isAdminRoute = (hash === 'admin' || hash === 'admin-panel');
+
+        const route = window.McqsRouter.getRoute();
+        const isAdminRoute = (route.type === 'admin' || route.type === 'admin-panel');
+
         if (isAdminRoute) {
             window.__mcqsWasInAdminWorkspace = true;
             document.body.classList.add('admin-mode');
@@ -958,90 +1404,111 @@ function handleRouting() {
                 return;
             }
         }
-        
-        let isRootHome = (!hash || hash === 'home');
-        
+
         const bottomBackBtn = document.getElementById('dynamic-back-container');
         if (bottomBackBtn) bottomBackBtn.style.display = 'none';
-        
+
         if (typeof handlePCBackButton === 'function') handlePCBackButton();
-        updateBottomNav(rawHash);
-        
-        if (isRootHome) {
+        updateBottomNav(route.key);
+        window.McqsRouter.updateSeoMeta(route);
+
+        if (route.type === 'home') {
             currentPath = [];
             if (typeof _renderView === 'function') _renderView();
-        } else if (hash === 'custom-setup') {
+        } else if (route.type === 'custom-setup') {
             if (typeof cwStep1 === 'function') cwStep1();
-        } else if (hash.startsWith('path/')) {
-            currentPath = hash.replace('path/', '').split('/').filter(Boolean);
+        } else if (route.type === 'path') {
+            if (_bootSequenceComplete && !route.allMatched && route.pathArray.length === 1) {
+                const mc = document.getElementById('dynamic-content');
+                if (mc) {
+                    mc.innerHTML = `
+                        <div class="card page-transition" style="text-align:center; max-width:540px; margin:28px auto; padding:40px 22px;">
+                            <div style="font-size:44px; margin-bottom:10px;">🔎</div>
+                            <h2 style="margin:0 0 8px 0; color:var(--text-primary);">Page Not Found</h2>
+                            <p style="color:var(--text-secondary); font-size:14px; line-height:1.6; margin-bottom:22px;">
+                                The exam or chapter URL you opened doesn't match an active section on MCQsPrep.
+                            </p>
+                            <button class="btn-exam btn-yellow-glow" onclick="goHome()" style="padding:11px 22px;">🏠 Back to MCQsPrep Home</button>
+                        </div>`;
+                }
+                return;
+            }
+            currentPath = route.pathArray;
             if (typeof _renderView === 'function') _renderView();
-            // Automatically check & render any uploaded PDFs at this path (even in parent categories like NCERT Book!)
             ensureUploadedPdfsVisible(currentPath);
-        } else if (hash === 'leaderboard') {
+        } else if (route.type === 'leaderboard') {
             if (typeof _renderLeaderboardOptions === 'function') _renderLeaderboardOptions();
-        } else if (hash.startsWith('board/')) {
-            if (typeof fetchLiveLeaderboard === 'function') fetchLiveLeaderboard(decodeURIComponent(hash.replace('board/', '')));
-        } else if (hash === 'quiz') {
+        } else if (route.type === 'board') {
+            if (typeof fetchLiveLeaderboard === 'function') fetchLiveLeaderboard(route.category);
+        } else if (route.type === 'quiz') {
             if (typeof _initiateQuizEngine === 'function') _initiateQuizEngine();
-        } else if (hash === 'progress') {
+        } else if (route.type === 'progress') {
             if (typeof _renderProgressSelection === 'function') _renderProgressSelection();
-        } else if (hash.startsWith('progress/')) {
-            if (typeof _renderProgressDashboard === 'function') _renderProgressDashboard(decodeURIComponent(hash.split('/')[1]));
-        } else if (hash === 'bookmarks') {
+        } else if (route.type === 'progress-detail') {
+            if (typeof _renderProgressDashboard === 'function') _renderProgressDashboard(route.category);
+        } else if (route.type === 'bookmarks') {
             if (typeof _initiateBookmarkQuiz === 'function') _initiateBookmarkQuiz();
-        } else if (hash === 'diary') {
+        } else if (route.type === 'diary') {
             if (typeof _renderDoubtDiary === 'function') _renderDoubtDiary();
-        } else if (hash === 'admin') {
+        } else if (route.type === 'admin') {
             openAdminRoute('login');
-        } else if (hash === 'admin-panel') {
+        } else if (route.type === 'admin-panel') {
             openAdminRoute('panel');
         }
-        
+
         updateSidebarLinks();
     } catch (err) { console.error("Routing Error:", err); }
 }
 
-function goHome() { 
+function goHome() {
     if (typeof currentTimer !== 'undefined' && currentTimer) clearInterval(currentTimer);
     document.body.classList.remove('hide-ai-btn');
     document.body.classList.remove('hide-bottom-bar');
-    if (window.location.hash === '#/home' || window.location.hash === '') {
-        currentPath = [];
+    currentPath = [];
+    if (window.McqsRouter.isHome()) {
         if (typeof _renderView === 'function') _renderView();
         updateSidebarLinks();
         if (typeof handlePCBackButton === 'function') handlePCBackButton();
     } else {
-        window.location.hash = '#/home';
+        window.McqsRouter.navigate('/');
     }
 }
 
-function navigateTo(key) { window.location.hash = '#/path/' + [...currentPath, key].map(encodeURIComponent).join('/'); }
-function jumpToSection(pathArray) { window.location.hash = '#/path/' + pathArray.map(encodeURIComponent).join('/'); }
-function showLeaderboardOptions() { window.location.hash = '#/leaderboard'; }
+function navigateTo(key) {
+    const nextArr = [...currentPath, key];
+    window.McqsRouter.navigate(window.McqsRouter.buildPathUrl(nextArr));
+}
 
-function goBack() { 
+function jumpToSection(pathArray) {
+    window.McqsRouter.navigate(window.McqsRouter.buildPathUrl(pathArray));
+}
+
+function showLeaderboardOptions() {
+    window.McqsRouter.navigate('/leaderboard');
+}
+
+function goBack() {
     if (typeof currentTimer !== 'undefined' && currentTimer) clearInterval(currentTimer);
-    let rawHash = window.location.hash.replace(/^#\/?/, '');
-    let hash = decodeURIComponent(rawHash);
+    const route = window.McqsRouter.getRoute();
 
-    if (hash.startsWith('path/')) {
-        let parts = hash.replace('path/', '').split('/').filter(Boolean);
+    if (route.type === 'path') {
+        const parts = [...(route.pathArray || [])];
         if (parts.length > 1) {
             parts.pop();
             jumpToSection(parts);
         } else {
             goHome();
         }
-    } else if (hash === 'quiz') {
+    } else if (route.type === 'quiz') {
         if (currentPath && currentPath.length > 0) {
             jumpToSection(currentPath);
         } else {
             goHome();
         }
-    } else if (hash.startsWith('board/')) {
-        window.location.hash = '#/leaderboard';
-    } else if (hash.startsWith('progress/')) {
-        window.location.hash = '#/progress';
+    } else if (route.type === 'board') {
+        window.McqsRouter.navigate('/leaderboard');
+    } else if (route.type === 'progress-detail') {
+        window.McqsRouter.navigate('/progress');
     } else {
         goHome();
     }

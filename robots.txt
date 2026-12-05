@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin-panel
+Disallow: /quiz
+Disallow: /bookmarks
+Disallow: /diary
+Disallow: /progress
+
+Sitemap: https://mcqsprep.web.app/sitemap.xml

@@ -121,7 +121,8 @@ window.subtopicSearchConfig = window.subtopicSearchConfig || {
                         autoThreshold: doc.data().autoThreshold !== undefined ? Number(doc.data().autoThreshold) : 8
                     };
                     localStorage.setItem('mcqs_subtopic_search_cfg_v1', JSON.stringify(window.subtopicSearchConfig));
-                    if (window.location.hash.startsWith('#/path/') && typeof _renderView === 'function') {
+                    const isOnPath = window.McqsRouter ? window.McqsRouter.getRoute().type === 'path' : window.location.hash.startsWith('#/path/');
+                    if (isOnPath && typeof _renderView === 'function') {
                         _renderView();
                     }
                 }
@@ -1230,6 +1231,9 @@ window.McqsViewDispatcher = (function() {
     }
 
     function isAdminRoute() {
+        if (window.McqsRouter && typeof window.McqsRouter.isAdmin === 'function') {
+            return window.McqsRouter.isAdmin();
+        }
         const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim().toLowerCase();
         return rawHash === 'admin' || rawHash === 'admin-panel' || document.body.classList.contains('admin-mode');
     }
@@ -1259,6 +1263,9 @@ window.McqsViewDispatcher = (function() {
     }
 
     function isRootHomeRoute() {
+        if (window.McqsRouter && typeof window.McqsRouter.isHome === 'function') {
+            return window.McqsRouter.isHome();
+        }
         const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
         return (!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0);
     }
@@ -1346,8 +1353,8 @@ window.McqsViewDispatcher = (function() {
             resizeTimer = setTimeout(() => {
                 const nextMode = getMode();
                 if (lastRenderedMode && nextMode !== lastRenderedMode) {
-                    const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
-                    const isViewRoute = !rawHash || rawHash === 'home' || rawHash.startsWith('path/');
+                    const rType = window.McqsRouter ? window.McqsRouter.getRoute().type : 'home';
+                    const isViewRoute = rType === 'home' || rType === 'path';
                     if (isViewRoute) {
                         render();
                     } else {
@@ -1366,6 +1373,8 @@ window.McqsViewDispatcher = (function() {
     }
 
     window.addEventListener('hashchange', () => syncDocumentTheme());
+    window.addEventListener('popstate', () => syncDocumentTheme());
+    window.addEventListener('mcqs:routechange', () => syncDocumentTheme());
     syncDocumentTheme();
 
     return {
@@ -2708,7 +2717,8 @@ async function bookmarkQuestion(qId) {
             list: savedBookmarks, lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
         }, {merge:true});
         showNotification("🔖 Question saved to Bookmarks!");
-        if (typeof renderQuizInterface === 'function' && window.location.hash === '#/quiz') renderQuizInterface();
+        const onQuiz = window.McqsRouter ? window.McqsRouter.getRoute().type === 'quiz' : window.location.hash === '#/quiz';
+        if (typeof renderQuizInterface === 'function' && onQuiz) renderQuizInterface();
     } catch(e) { showNotification("❌ Failed to bookmark"); }
 }
 
@@ -4430,6 +4440,9 @@ function handleLiveSearch() {
     // COLLISION-PROOF FLOATING CENTER PILL BAR ALIGNMENT
     // ==========================================
     function isStrictHomepageView() {
+        if (window.McqsRouter && typeof window.McqsRouter.isHome === 'function') {
+            return window.McqsRouter.isHome();
+        }
         const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
         const isRootRoute = (!rawHash || rawHash === 'home');
         const isRootPath = (!Array.isArray(currentPath) || currentPath.length === 0);
@@ -4517,7 +4530,7 @@ function handleLiveSearch() {
     // ==========================================
     window.__mcqsQuizGuardArmed = false;
     window.__mcqsAllowQuizExit = false;
-    window.__mcqsQuizActiveHash = '#/quiz';
+    window.__mcqsQuizActiveUrl = '/quiz';
 
     window.isQuizPracticeActive = function() {
         const dyn = document.getElementById('dynamic-content');
@@ -4534,9 +4547,9 @@ function handleLiveSearch() {
         window.__mcqsAllowQuizExit = false;
         if (!window.__mcqsQuizGuardArmed) {
             window.__mcqsQuizGuardArmed = true;
-            window.__mcqsQuizActiveHash = window.location.hash || '#/quiz';
+            window.__mcqsQuizActiveUrl = window.location.pathname || '/quiz';
             try {
-                history.pushState({ mcqsQuizGuard: true }, '', window.__mcqsQuizActiveHash);
+                history.pushState({ mcqsQuizGuard: true }, '', window.__mcqsQuizActiveUrl);
             } catch (e) {}
         }
     }
@@ -4623,10 +4636,10 @@ function handleLiveSearch() {
     // Intercept Mobile & PC Hardware/Browser Back Button via popstate + hashchange belt-and-suspenders
     window.__mcqsInterceptQuizExit = function() {
         if (!window.isQuizPracticeActive() || window.__mcqsAllowQuizExit) return false;
-        const activeHash = window.__mcqsQuizActiveHash || '#/quiz';
-        if (window.location.hash !== activeHash) {
+        const activeUrl = window.__mcqsQuizActiveUrl || '/quiz';
+        if (window.location.pathname !== activeUrl) {
             try {
-                history.pushState({ mcqsQuizGuard: true }, '', activeHash);
+                history.pushState({ mcqsQuizGuard: true }, '', activeUrl);
             } catch (e) {}
             window.openQuizExitConfirmModal();
             return true;
@@ -4638,9 +4651,9 @@ function handleLiveSearch() {
         window._mcqsQuizPopstateGuardBound = true;
         window.addEventListener('popstate', function() {
             if (window.isQuizPracticeActive() && !window.__mcqsAllowQuizExit) {
-                const activeHash = window.__mcqsQuizActiveHash || '#/quiz';
+                const activeUrl = window.__mcqsQuizActiveUrl || '/quiz';
                 try {
-                    history.pushState({ mcqsQuizGuard: true }, '', activeHash);
+                    history.pushState({ mcqsQuizGuard: true }, '', activeUrl);
                 } catch (e) {}
                 window.openQuizExitConfirmModal();
             }
@@ -4692,22 +4705,20 @@ function handleLiveSearch() {
     }
 
     function syncQuizScreenAndAntiCheatState() {
-        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).toLowerCase();
+        const routeType = window.McqsRouter ? window.McqsRouter.getRoute().type : decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).toLowerCase();
         const isQuizDomMounted = ensureQuizTopBackBarInjected();
         const dyn = document.getElementById('dynamic-content');
         const isReviewOrResult = Boolean(
             dyn && (dyn.querySelector('.review-tabs') || dyn.innerHTML.includes('Quiz Completed!'))
         );
-        const isQuizRoute = isQuizDomMounted || (rawHash === 'quiz' && !isReviewOrResult);
+        const isQuizRoute = isQuizDomMounted || (routeType === 'quiz' && !isReviewOrResult);
 
         document.body.classList.toggle('mcqs-quiz-screen-active', isQuizRoute);
 
         const onRootHome = isStrictHomepageView() && !isQuizRoute;
         document.body.classList.toggle('mcqs-on-root-home', onRootHome);
 
-        // STRICT FIX FOR IMAGE 3: Only activate anti-cheat / hide Ask AI inside an ACTIVE quiz or setup/admin.
-        // Never leave mcqs-anti-cheat-active stuck on chapter folders like "MCQs Practice > Botany"!
-        const isRestrictedRoute = rawHash === 'custom-setup' || rawHash === 'admin' || rawHash === 'admin-panel';
+        const isRestrictedRoute = routeType === 'custom-setup' || routeType === 'admin' || routeType === 'admin-panel';
         const shouldHideAi = isQuizRoute || isRestrictedRoute;
 
         const aiBtn = document.getElementById('ai-floating-btn');
@@ -6848,9 +6859,10 @@ function handleLiveSearch() {
     }
 
     window.scrollToWebsiteSection = function(anchorId) {
-        const rawHash = window.location.hash.replace(/^#\/?/, '');
-        if (rawHash && rawHash !== 'home') {
-            window.location.hash = '#/home';
+        const isHome = window.McqsRouter ? window.McqsRouter.isHome() : (!window.location.hash || window.location.hash === '#/home');
+        if (!isHome) {
+            if (window.McqsRouter) window.McqsRouter.navigate('/');
+            else window.location.hash = '#/home';
             setTimeout(() => {
                 const el = document.getElementById(anchorId);
                 if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -7024,16 +7036,17 @@ function handleLiveSearch() {
         };
     }
 
-    window.addEventListener('hashchange', () => {
-        const rawHash = window.location.hash.replace(/^#\/?/, '');
-        const isRootHome = (!rawHash || rawHash === 'home') && Array.isArray(currentPath) && currentPath.length === 0;
-        if (!isRootHome) {
+    const onModernSuiteRouteChange = () => {
+        if (!isStrictHomepageView()) {
             document.body.classList.remove('mcqs-on-root-home');
         }
         syncQuizScreenAndAntiCheatState();
         setTimeout(syncQuizScreenAndAntiCheatState, 200);
         setTimeout(syncQuizScreenAndAntiCheatState, 650);
-    });
+    };
+    window.addEventListener('hashchange', onModernSuiteRouteChange);
+    window.addEventListener('popstate', onModernSuiteRouteChange);
+    window.addEventListener('mcqs:routechange', onModernSuiteRouteChange);
 
     window.addEventListener('click', function(e) {
         const drop = document.getElementById('webCoursesDropWrap');
@@ -7095,8 +7108,9 @@ function handleLiveSearch() {
     }
 
     function enforceNavigationBarsVisibility() {
-        const rawHash = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')).trim();
-        const isRootHome = (!rawHash || rawHash === 'home') && (!Array.isArray(currentPath) || currentPath.length === 0);
+        const isRootHome = window.McqsRouter
+            ? window.McqsRouter.isHome()
+            : ((!window.location.hash || window.location.hash === '#/home') && (!Array.isArray(currentPath) || currentPath.length === 0));
         const modalOpen = isAnyOverlayModalOpen();
         const quizActive = document.body.classList.contains('mcqs-quiz-screen-active');
         const adminActive = document.body.classList.contains('admin-mode');
@@ -7484,10 +7498,13 @@ function handleLiveSearch() {
             });
         };
 
-        window.addEventListener('hashchange', () => {
+        const onV6RouteChange = () => {
             installSafeQuizAndModalHooks();
             setTimeout(runPostQuizRenderEnhancements, 0);
-        });
+        };
+        window.addEventListener('hashchange', onV6RouteChange);
+        window.addEventListener('popstate', onV6RouteChange);
+        window.addEventListener('mcqs:routechange', onV6RouteChange);
         window.addEventListener('resize', scheduleVisibilitySync, { passive: true });
         window.addEventListener('scroll', scheduleVisibilitySync, { passive: true, capture: true });
 
@@ -12338,7 +12355,7 @@ renderSaAppCustomMockCard();
             <div onclick="event.stopPropagation()" style="width:100%; max-width:410px; background:#ffffff; border-radius:18px; border:1px solid #cbd5e1; padding:20px 18px; box-shadow:0 24px 60px rgba(15,23,42,0.3); color:#0f172a; max-height:88vh; overflow-y:auto; box-sizing:border-box;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
                     <div style="display:flex; align-items:center; gap:10px;">
-                        <img src="icon-192.png" alt="MCQsPrep" style="width:42px; height:42px; border-radius:11px; border:1px solid #e2e8f0;">
+                        <img src="/icon-192.png" alt="MCQsPrep" alt="MCQsPrep" style="width:42px; height:42px; border-radius:11px; border:1px solid #e2e8f0;">
                         <div>
                             <h3 style="margin:0; font-size:17px; font-weight:900; color:#0f172a;">Install MCQsPrep App</h3>
                             <div style="font-size:11.5px; color:#2563eb; font-weight:700;">Detected: ${prof.browserLabel}</div>
@@ -13161,9 +13178,9 @@ renderSaAppCustomMockCard();
         }
     });
 
-    window.addEventListener('hashchange', () => {
-        syncMobileWebsiteModeState();
-    });
+    window.addEventListener('hashchange', syncMobileWebsiteModeState);
+    window.addEventListener('popstate', syncMobileWebsiteModeState);
+    window.addEventListener('mcqs:routechange', syncMobileWebsiteModeState);
 
     injectMobileWebsiteWhiteThemeCSS();
     syncMobileWebsiteModeState();

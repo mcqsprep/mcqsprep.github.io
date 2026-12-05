@@ -559,12 +559,12 @@ function handlePCBackButton() {
             else window.history.back();
         };
 
-        const hash = window.location.hash || '';
-        if (hash === '' || hash === '#/' || hash === '#/home') {
-            backBtn.style.display = 'none';
-        } else {
-            backBtn.style.display = 'flex';
-        }
+        const isHome = (window.McqsRouter && typeof window.McqsRouter.isHome === 'function')
+            ? window.McqsRouter.isHome()
+            : ((window.location.pathname === '/' || window.location.pathname === '/index.html') &&
+               (!window.location.hash || window.location.hash === '#/' || window.location.hash === '#/home'));
+
+        backBtn.style.display = isHome ? 'none' : 'flex';
     }
 
     const mobInstall = document.getElementById('installAppBtnMobile');
@@ -579,6 +579,8 @@ function handlePCBackButton() {
     }
 }
 window.addEventListener('hashchange', handlePCBackButton);
+window.addEventListener('popstate', handlePCBackButton);
+window.addEventListener('mcqs:routechange', handlePCBackButton);
 window.addEventListener('DOMContentLoaded', handlePCBackButton);
 
 const styleSheet = document.createElement('style');

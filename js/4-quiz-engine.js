@@ -1594,7 +1594,8 @@ function toggleViewAnswer(id) {
     let lastChecked = '';
 
     async function checkAndAutoLaunchLeafMcqFolder() {
-        if (!window.location.hash.startsWith('#/path/')) return;
+        const isPathRoute = window.McqsRouter ? window.McqsRouter.getRoute().type === 'path' : window.location.hash.startsWith('#/path/');
+        if (!isPathRoute) return;
         const dyn = document.getElementById('dynamic-content');
         if (!dyn || !(dyn.innerText || '').includes('no subtopics yet')) return;
 
@@ -1625,8 +1626,11 @@ function toggleViewAnswer(id) {
         } catch (e) {}
     }
 
-    window.addEventListener('hashchange', () => {
+    const onAutoHealRouteChange = () => {
         lastChecked = '';
         setTimeout(checkAndAutoLaunchLeafMcqFolder, 200);
-    });
+    };
+    window.addEventListener('hashchange', onAutoHealRouteChange);
+    window.addEventListener('popstate', onAutoHealRouteChange);
+    window.addEventListener('mcqs:routechange', onAutoHealRouteChange);
 })();

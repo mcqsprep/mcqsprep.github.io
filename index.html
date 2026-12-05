@@ -40,11 +40,11 @@
     <link rel="shortcut icon" type="image/png" href="/icon-192.png">
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
     
-    <link rel="manifest" href="manifest.json">
+    <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#000000">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="preload" as="image" href="icon-192.png">
+    <link rel="preload" as="image" href="/icon-192.png">
 
     <!-- 🏆 STRICT GOOGLE SITE NAME + AI OVERVIEW STRUCTURED DATA -->
     <script type="application/ld+json">
@@ -284,13 +284,14 @@
                                window.navigator.standalone === true ||
                                document.referrer.indexOf('android-app://') !== -1;
             var hash = (window.location.hash || '').toLowerCase();
-            var isAdmin = hash === '#/admin' || hash === '#/admin-panel';
+            var pathLower = (window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
+            var isAdmin = hash === '#/admin' || hash === '#/admin-panel' || pathLower === '/admin' || pathLower === '/admin-panel';
             var theme = (!isStandalone && !isAdmin && window.innerWidth <= 860) ? 'light' : 'dark';
             document.documentElement.setAttribute('data-theme', theme);
         })();
     </script>
 
-    <link rel="stylesheet" href="style.css?v=32">
+    <link rel="stylesheet" href="/style.css?v=32">
 
     <!-- Non-blocking external stylesheets -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" media="print" onload="this.media='all'">
@@ -319,7 +320,7 @@
                 <div class="splash-gyro-ring ring-rose"></div>
                 <div class="splash-3d-core-card">
                     <div class="splash-core-sheen"></div>
-                    <img src="icon-192.png" alt="MCQsPrep" class="splash-3d-logo">
+                    <img src="/icon-192.png" alt="MCQsPrep" class="splash-3d-logo">
                 </div>
             </div>
         </div>
@@ -576,10 +577,10 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="js/1-config.js?v=115"></script>
-    <script defer src="js/2-auth-router.js?v=115"></script>
-    <script defer src="js/3-ui-progress.js?v=115"></script>
-    <script defer src="js/4-quiz-engine.js?v=115"></script>
-    <script defer src="js/5-ai-tutor.js?v=115"></script>
+    <script defer src="/js/1-config.js?v=116"></script>
+    <script defer src="/js/2-auth-router.js?v=116"></script>
+    <script defer src="/js/3-ui-progress.js?v=116"></script>
+    <script defer src="/js/4-quiz-engine.js?v=116"></script>
+    <script defer src="/js/5-ai-tutor.js?v=116"></script>
 </body>
 </html>
