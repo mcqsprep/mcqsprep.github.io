@@ -4225,38 +4225,58 @@ function handleLiveSearch() {
                 gap: 15px;
                 width: 100%;
             }
+            html .mcqs-inner-subtopics-grid .mcqs-modern-subtopic-card,
+            html.is-standalone-pwa .mcqs-inner-subtopics-grid .mcqs-modern-subtopic-card,
             .mcqs-modern-subtopic-card {
-                background: var(--bg-card);
-                border: 1.5px solid var(--border-subtle);
-                border-left: 5px solid var(--topic-color, var(--accent-primary));
-                border-radius: 16px;
-                padding: 16px 18px;
-                box-shadow: var(--shadow-card);
-                display: flex;
-                flex-direction: column;
-                justify-content: space-between;
-                align-items: stretch;
-                text-align: left;
-                cursor: pointer;
-                min-width: 0;
-                width: 100%;
-                height: auto;
-                color: var(--text-primary);
-                transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+                background: var(--bg-card) !important;
+                border: 1.5px solid var(--border-subtle) !important;
+                border-left: 5px solid var(--topic-color, var(--accent-primary)) !important;
+                border-radius: 16px !important;
+                padding: 16px 18px !important;
+                box-shadow: var(--shadow-card) !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                align-items: stretch !important;
+                text-align: left !important;
+                cursor: pointer !important;
+                min-width: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                min-height: 0 !important;
+                max-height: none !important;
+                overflow: visible !important;
+                box-sizing: border-box !important;
+                color: var(--text-primary) !important;
+                transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
             }
+            .mcqs-modern-subtopic-card > div {
+                width: 100% !important;
+                box-sizing: border-box !important;
+            }
+            :root[data-theme="dark"] .mcqs-inner-subtopics-grid .mcqs-modern-subtopic-card,
             :root[data-theme="dark"] .mcqs-modern-subtopic-card {
-                background: linear-gradient(155deg, rgba(20, 27, 45, 0.96) 0%, rgba(10, 14, 24, 0.99) 100%);
-                border-color: var(--topic-border, rgba(255, 255, 255, 0.12));
-                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+                background: linear-gradient(155deg, rgba(20, 27, 45, 0.96) 0%, rgba(10, 14, 24, 0.99) 100%) !important;
+                border-color: var(--topic-border, rgba(255, 255, 255, 0.12)) !important;
+                border-left: 5px solid var(--topic-color, var(--accent-primary)) !important;
+                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+            }
+            :root[data-theme="light"] .mcqs-inner-subtopics-grid .mcqs-modern-subtopic-card,
+            :root[data-theme="light"] .mcqs-modern-subtopic-card {
+                background: #ffffff !important;
+                border: 1px solid #e2e8f0 !important;
+                border-left: 5px solid var(--topic-color, #2563eb) !important;
+                box-shadow: 0 3px 12px rgba(15, 23, 42, 0.06) !important;
             }
             .mcqs-modern-subtopic-card:hover {
-                transform: translateY(-3px);
-                box-shadow: 0 14px 32px var(--topic-glow, var(--accent-glow));
+                transform: translateY(-3px) !important;
+                box-shadow: 0 14px 32px var(--topic-glow, var(--accent-glow)) !important;
+            }
+            :root[data-theme="light"] .mcqs-modern-subtopic-card:hover {
+                box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1) !important;
             }
             :root[data-theme="light"] .mcqs-subfolder-chip {
-                background: var(--bg-elevated);
-                border: 1px solid var(--border-strong);
-                color: var(--text-primary);
+                color: #0f172a !important;
             }
 
             /* ==========================================
