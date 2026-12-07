@@ -216,13 +216,91 @@ function _qeGetTopicProgressRecord(pathStr) {
     return map[pathStr] || { correctIds: [], wrongIds: [], skippedIds: [], inProgress: null };
 }
 
-function _qeIsAnsweredCorrectly(qObj, selectedVal) {
-    if (!qObj || !selectedVal) return false;
+window.evaluateMcqsQuestionAnswer = function(qObj, selectedVal) {
+    if (!qObj || selectedVal === undefined || selectedVal === null || String(selectedVal).trim() === '') return false;
+    if (qObj.questionType === 'numerical') {
+        const uNum = Number(String(selectedVal).trim());
+        const cNum = Number(String(qObj.numericalAnswer ?? '').trim());
+        if (!Number.isFinite(uNum) || !Number.isFinite(cNum)) return false;
+        const tol = Number.isFinite(Number(qObj.numericalTolerance)) ? Math.abs(Number(qObj.numericalTolerance)) : 0;
+        return Math.abs(uNum - cNum) <= (tol + 1e-6);
+    }
     const correctArr = Array.isArray(qObj.correctAnswers) ? qObj.correctAnswers : [qObj.correctAnswer || 'A'];
-    const userArr = Array.isArray(selectedVal) ? selectedVal : [selectedVal];
+    const userArr = Array.isArray(selectedVal) ? selectedVal : [String(selectedVal).trim().toUpperCase()];
     if (userArr.length === 0) return false;
     return userArr.every(ans => correctArr.includes(ans)) && correctArr.every(ans => userArr.includes(ans));
+};
+
+function _qeIsAnsweredCorrectly(qObj, selectedVal) {
+    return window.evaluateMcqsQuestionAnswer(qObj, selectedVal);
 }
+
+// Universal CBT Launcher for any Chapter / PYQ / Mock Test folder
+window.launchFolderAsTimedCbt = async function(optionalPathStr) {
+    const targetPath = (typeof optionalPathStr === 'string' && optionalPathStr.trim())
+        ? optionalPathStr.trim()
+        : (Array.isArray(currentPath) ? currentPath.join(' > ') : '');
+    if (!targetPath) return;
+
+    const mc = document.getElementById('dynamic-content');
+    if (mc) {
+        mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding:45px 20px;">
+            <h2 class="section-title" style="justify-content:center;">🖥️ Preparing NTA CBT Paper...</h2>
+            <p style="color:var(--text-muted);">Loading questions for ${window.escapeHtml ? window.escapeHtml(targetPath) : targetPath}...</p>
+        </div>`;
+    }
+
+    try {
+        const rootExam = targetPath.split(' > ')[0];
+        let pool = typeof window.getFastExamPoolForTools === 'function'
+            ? await window.getFastExamPoolForTools(rootExam, 0)
+            : [];
+        let exact = [], child = [];
+        pool.forEach(item => {
+            const p = String(item.path || '').trim();
+            if (p === targetPath) exact.push(item);
+            else if (p.startsWith(targetPath + ' > ')) child.push(item);
+        });
+        let docs = exact.length > 0 ? exact : child;
+
+        if (docs.length === 0) {
+            const snap = await db.collection('content')
+                .where('path', '>=', targetPath)
+                .where('path', '<=', targetPath + '\uf8ff')
+                .limit(250)
+                .get();
+            const fetched = [];
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (!d.type || d.type === 'mcq') fetched.push({ id: doc.id, ...d });
+            });
+            fetched.forEach(item => {
+                const p = String(item.path || '').trim();
+                if (p === targetPath) exact.push(item);
+                else if (p.startsWith(targetPath + ' > ')) child.push(item);
+            });
+            docs = exact.length > 0 ? exact : child;
+        }
+
+        if (docs.length === 0) {
+            if (typeof showNotification === 'function') showNotification('⚠️ No questions uploaded to this folder yet.');
+            if (typeof goBack === 'function') goBack();
+            return;
+        }
+
+        const niceTitle = targetPath.split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).slice(-2).join(' — ');
+        if (typeof window.launchCbtExamSession === 'function') {
+            await window.launchCbtExamSession({
+                title: niceTitle || targetPath,
+                examKey: rootExam,
+                quizPath: targetPath,
+                questions: shuffleArrayNonSerial(docs)
+            });
+        }
+    } catch (err) {
+        if (typeof showNotification === 'function') showNotification('❌ CBT Load Error: ' + err.message);
+    }
+};
 
 window.saveLiveQuizSessionProgress = function() {
     if (!currentQuizPath || currentQuizPath === 'Daily Quiz Challenge' || currentQuizPath.startsWith('Daily Quiz Challenge > ')) return;
@@ -1060,6 +1138,10 @@ async function _initiateQuizEngine(optionalPathString) {
                         <span style="font-size:18px;">&rarr;</span>
                     </button>
 
+                    <button type="button" id="btnLaunchTopicAsCbt" class="btn-exam" style="background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#fff; border:none; padding:12px 18px; font-size:13.5px; font-weight:800; border-radius:12px; cursor:pointer; text-align:center;" onclick="window.launchFolderAsTimedCbt('${safeTargetPath.replace(/'/g, "\\'")}')">
+                        🖥️ Attempt All ${allDocs.length} Questions as Timed NTA CBT Exam &rarr;
+                    </button>
+
                     <button type="button" id="btnResetAllPracticeFresh" class="btn-exam" style="background:var(--bg-elevated); color:var(--text-secondary); border:1px solid var(--border-strong); padding:10px 16px; font-size:12.5px; font-weight:700; border-radius:10px; cursor:pointer; text-align:center;">
                         🔄 Reset Topic History &amp; Practice All ${allDocs.length} Questions from Scratch
                     </button>
@@ -1182,18 +1264,21 @@ function renderQuizInterface() {
         <div class="quiz-question-text" id="qText">${window.sanitizeHtml(q.question)}</div>${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
         
         <div id="options-container">
-            ${['A', 'B', 'C', 'D'].map(opt => {
-                let text = q.options ? q.options[opt] : '';
-                if (!text) return '';
-                
-                let btnClass = 'quiz-option';
-                if (savedAnswer === opt) btnClass += ' selected';
-                
-                return `<div class="${btnClass}" onclick="selectOption('${opt}')">
-                    <span class="q-opt-badge">${opt}</span>
-                    <span id="optText_${opt}" style="flex:1;">${window.sanitizeHtml(text)}</span>
-                </div>`;
-            }).join('')}
+            ${q.questionType === 'numerical'
+                ? `<div style="background:var(--bg-elevated); border:1.5px solid var(--border-strong); border-radius:12px; padding:16px; max-width:360px;">
+                       <label style="display:block; font-size:11.5px; font-weight:800; color:var(--accent-primary); text-transform:uppercase; margin-bottom:8px;">🔢 Enter Numerical / Integer Answer</label>
+                       <input type="text" inputmode="decimal" class="input-field" value="${window.escapeHtml ? window.escapeHtml(savedAnswer || '') : (savedAnswer || '')}" placeholder="Type numeric value (e.g. 42 or 3.14)" oninput="userAnswers['${q.id}'] = this.value.trim(); if(!this.value.trim()) delete userAnswers['${q.id}'];" style="margin:0; font-size:16px; font-weight:800;">
+                   </div>`
+                : ['A', 'B', 'C', 'D'].map(opt => {
+                    let text = q.options ? q.options[opt] : '';
+                    if (!text) return '';
+                    let btnClass = 'quiz-option';
+                    if (savedAnswer === opt) btnClass += ' selected';
+                    return `<div class="${btnClass}" onclick="selectOption('${opt}')">
+                        <span class="q-opt-badge">${opt}</span>
+                        <span id="optText_${opt}" style="flex:1;">${window.sanitizeHtml(text)}</span>
+                    </div>`;
+                }).join('')}
         </div>
 
         <div style="display:flex; justify-content:space-between; margin-top:30px; gap:10px; flex-wrap:wrap;">
@@ -1298,7 +1383,7 @@ async function submitQuiz(skipConfirm = false) {
 
     currentQuestions.forEach(q => {
         let uAns = userAnswers[q.id];
-        let isCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(uAns);
+        let isCorrect = _qeIsAnsweredCorrectly(q, uAns);
         let tSpent = Math.floor((timeSpent[q.id] || 0) / 1000);
 
         let pathParts = (q.path || currentQuizPath).split(' > ').map(s => s.trim()).filter(Boolean);
@@ -1515,7 +1600,7 @@ function _renderQuizReview(filterMode) {
     let count = 0;
     currentQuestions.forEach((q, index) => {
         let uAns = userAnswers[q.id];
-        let isCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(uAns);
+        let isCorrect = _qeIsAnsweredCorrectly(q, uAns);
 
         if (filterMode === 'wrong' && (isCorrect || !uAns)) return;
         if (filterMode === 'skipped' && uAns) return;

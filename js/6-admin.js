@@ -718,20 +718,42 @@ async function _renderAdminPanel() {
                                 </div>
                             </div>
                             
-                            <label class="admin-label" style="margin-top: 20px;">Multiple Choice Options (Supports Formulas &amp; Reactions)</label>
-                            <div class="admin-grid-2">
-                                <input type="text" id="admOptA" class="input-field" placeholder="Option A (e.g. a-iii, b-iv, c-i, d-ii)" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
-                                <input type="text" id="admOptB" class="input-field" placeholder="Option B" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
-                                <input type="text" id="admOptC" class="input-field" placeholder="Option C" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
-                                <input type="text" id="admOptD" class="input-field" placeholder="Option D" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:20px; margin-bottom:10px;">
+                                <label class="admin-label" style="margin:0;">Question Format</label>
+                                <select id="admQuestionFormat" class="input-field" style="width:auto; min-width:230px; margin:0; padding:7px 12px; font-weight:700; border-color:#38bdf8;" onchange="document.getElementById('admMcqOptsWrap').style.display=this.value==='numerical'?'none':'block'; document.getElementById('admNumericalWrap').style.display=this.value==='numerical'?'block':'none';">
+                                    <option value="mcq">🔘 Multiple Choice (A / B / C / D)</option>
+                                    <option value="numerical">🔢 JEE Numerical / Integer Value</option>
+                                </select>
                             </div>
-                            
-                            <label class="admin-label" style="margin-top: 15px;">Select Correct Answer(s)</label>
-                            <div class="admin-checkbox-group">
-                                <label class="admin-cb-label"><input type="checkbox" value="A" class="admCorrectCb"> A</label>
-                                <label class="admin-cb-label"><input type="checkbox" value="B" class="admCorrectCb"> B</label>
-                                <label class="admin-cb-label"><input type="checkbox" value="C" class="admCorrectCb"> C</label>
-                                <label class="admin-cb-label"><input type="checkbox" value="D" class="admCorrectCb"> D</label>
+
+                            <div id="admMcqOptsWrap">
+                                <label class="admin-label">Multiple Choice Options (Supports Formulas &amp; Reactions)</label>
+                                <div class="admin-grid-2">
+                                    <input type="text" id="admOptA" class="input-field" placeholder="Option A (e.g. a-iii, b-iv, c-i, d-ii)" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
+                                    <input type="text" id="admOptB" class="input-field" placeholder="Option B" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
+                                    <input type="text" id="admOptC" class="input-field" placeholder="Option C" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
+                                    <input type="text" id="admOptD" class="input-field" placeholder="Option D" onfocus="setLastFocusedFormulaInput(this)" oninput="updateAdminLiveFormulaPreview()">
+                                </div>
+                                <label class="admin-label" style="margin-top: 15px;">Select Correct Answer(s)</label>
+                                <div class="admin-checkbox-group">
+                                    <label class="admin-cb-label"><input type="checkbox" value="A" class="admCorrectCb"> A</label>
+                                    <label class="admin-cb-label"><input type="checkbox" value="B" class="admCorrectCb"> B</label>
+                                    <label class="admin-cb-label"><input type="checkbox" value="C" class="admCorrectCb"> C</label>
+                                    <label class="admin-cb-label"><input type="checkbox" value="D" class="admCorrectCb"> D</label>
+                                </div>
+                            </div>
+
+                            <div id="admNumericalWrap" style="display:none; background:#111522; border:1px solid rgba(168,85,247,0.45); border-left:4px solid #a855f7; border-radius:10px; padding:14px; margin-bottom:16px;">
+                                <div class="admin-grid-2">
+                                    <div>
+                                        <label class="admin-label" style="color:#c084fc;">Exact Numerical / Integer Answer</label>
+                                        <input type="text" id="admNumericalAns" class="input-field" placeholder="e.g. 42 or 3.14 or -5" style="margin-bottom:0;">
+                                    </div>
+                                    <div>
+                                        <label class="admin-label" style="color:#94a3b8;">Tolerance (± Optional, default 0)</label>
+                                        <input type="number" step="0.01" id="admNumericalTol" class="input-field" value="0" placeholder="e.g. 0.05" style="margin-bottom:0;">
+                                    </div>
+                                </div>
                             </div>
                             
                             <!-- EXPLANATION TEXT + SCREENSHOT PASTE & UPLOAD -->
@@ -5163,7 +5185,15 @@ async function processAdminUpload() {
             const leaf = (adminSelectedPath[adminSelectedPath.length - 1] || '').replace(/^\d+\.\s*/, '').trim();
             if (['Easy', 'Medium', 'Hard', 'Mixed'].includes(leaf) && level === 'Mixed') level = leaf;
 
-            if ((!questionTextFormatted && !qTextImgFile && !matchTableHtml && !diagram1File && !hasExtraDiag) || !options.A || !options.B || !correctAnswers.length) {
+            const qFormat = document.getElementById('admQuestionFormat')?.value || 'mcq';
+            const numAnsVal = document.getElementById('admNumericalAns')?.value.trim() || '';
+            const numTolVal = Number(document.getElementById('admNumericalTol')?.value || 0);
+            const hasStem = Boolean(questionTextFormatted || qTextImgFile || matchTableHtml || diagram1File || hasExtraDiag);
+            if (qFormat === 'numerical') {
+                if (!hasStem || numAnsVal === '' || isNaN(Number(numAnsVal))) {
+                    throw new Error('Provide the Question stem and a valid Numerical/Integer Answer.');
+                }
+            } else if (!hasStem || !options.A || !options.B || !correctAnswers.length) {
                 throw new Error('Provide Question Text, Question Screenshot, Diagram, or Match Table, plus Option A, Option B, and Correct Answer.');
             }
 
@@ -5227,8 +5257,11 @@ async function processAdminUpload() {
                 level,
                 question: finalQuestionHtml,
                 rawQuestionText: questionTextRaw,
-                options,
-                correctAnswers,
+                questionType: qFormat,
+                numericalAnswer: qFormat === 'numerical' ? numAnsVal : null,
+                numericalTolerance: qFormat === 'numerical' ? (Number.isFinite(numTolVal) ? numTolVal : 0) : 0,
+                options: qFormat === 'numerical' ? {} : options,
+                correctAnswers: qFormat === 'numerical' ? [] : correctAnswers,
                 explanation: finalExplanationHtml,
                 imageUrl: null,
                 questionImageUrl,
@@ -6186,7 +6219,9 @@ async function syncAllPhase2Caches() {
 
         contentSnap.forEach(doc => {
             const d = doc.data();
-            const isValidMcq = (!d.type || d.type === 'mcq') && !d.fileUrl && (d.question || d.imageUrl) && d.options && d.options.A && d.options.B;
+            const isNumQ = d.questionType === 'numerical' && d.numericalAnswer !== undefined && String(d.numericalAnswer).trim() !== '';
+            const hasOpts = Boolean(d.options && d.options.A && d.options.B);
+            const isValidMcq = (!d.type || d.type === 'mcq') && !d.fileUrl && (d.question || d.imageUrl) && (hasOpts || isNumQ);
             if (!isValidMcq) return;
 
             totalMcqs++;
@@ -6197,9 +6232,12 @@ async function syncAllPhase2Caches() {
             examBuckets[examKey].push({
                 id: doc.id,
                 type: 'mcq',
+                questionType: d.questionType || 'mcq',
+                numericalAnswer: d.numericalAnswer ?? null,
+                numericalTolerance: d.numericalTolerance ?? 0,
                 path: fullPath,
                 question: d.question || '',
-                options: d.options,
+                options: d.options || {},
                 correctAnswers: d.correctAnswers || [],
                 explanation: d.explanation || '',
                 imageUrl: d.imageUrl || null,

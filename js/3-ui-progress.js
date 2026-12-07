@@ -2545,7 +2545,9 @@ window.getFastExamPoolForTools = async function(examKey, fallbackLimit = 0) {
         if (!item || (item.type && item.type !== 'mcq') || item.fileUrl) return false;
         const p = String(item.path || '').trim();
         const inExam = (p === examKey) || p.startsWith(examKey + ' > ');
-        return inExam && (item.question || item.imageUrl) && item.options && item.options.A && item.options.B;
+        const hasMcqOpts = Boolean(item.options && item.options.A && item.options.B);
+        const isNumQ = item.questionType === 'numerical' && item.numericalAnswer !== undefined && String(item.numericalAnswer).trim() !== '';
+        return inExam && (item.question || item.imageUrl) && (hasMcqOpts || isNumQ);
     });
 
     // Layer 1: IndexedDB local exam cache (0 Firestore reads)
@@ -2681,6 +2683,21 @@ async function cwLaunch() {
         }
         allDocs = allDocs.slice(0, cwLimit);
         
+        const chosenMode = window.cwExamMode || 'cbt';
+        if (chosenMode === 'cbt' && typeof window.launchCbtExamSession === 'function') {
+            const durInput = Number(document.getElementById('cwCbtDuration')?.value || 0);
+            const presetId = window.cwCbtPreset || (cwPath.toLowerCase().includes('neet') ? 'neet_latest' : (cwPath.toLowerCase().includes('jee') ? 'jee_latest' : 'custom'));
+            await window.launchCbtExamSession({
+                title: `${formatCleanTopicTitle(cwPath)} Custom Mock (${allDocs.length} Qs)`,
+                examKey: cwPath,
+                quizPath: `${cwPath} > Custom Practice`,
+                presetId,
+                durationMin: durInput > 0 ? durInput : undefined,
+                questions: allDocs
+            });
+            return;
+        }
+
         currentQuestions = allDocs; 
         currentQuizPath = `${cwPath} > Custom Practice`;
         currentIndex = 0;
@@ -4533,6 +4550,9 @@ function handleLiveSearch() {
     window.__mcqsQuizActiveUrl = '/quiz';
 
     window.isQuizPracticeActive = function() {
+        if (window.McqsCbtSimulator && typeof window.McqsCbtSimulator.isExamRunning === 'function' && window.McqsCbtSimulator.isExamRunning()) {
+            return true;
+        }
         const dyn = document.getElementById('dynamic-content');
         if (!dyn) return false;
         return Boolean(
@@ -4601,6 +4621,9 @@ function handleLiveSearch() {
         disarmQuizExitBackGuard();
 
         if (typeof currentTimer !== 'undefined' && currentTimer) clearInterval(currentTimer);
+        if (window.McqsCbtSimulator && typeof window.McqsCbtSimulator.pauseAndPersistForExit === 'function') {
+            window.McqsCbtSimulator.pauseAndPersistForExit();
+        }
         if (typeof window.saveLiveQuizSessionProgress === 'function') {
             try { window.saveLiveQuizSessionProgress(); } catch (e) {}
         }
@@ -4711,7 +4734,8 @@ function handleLiveSearch() {
         const isReviewOrResult = Boolean(
             dyn && (dyn.querySelector('.review-tabs') || dyn.innerHTML.includes('Quiz Completed!'))
         );
-        const isQuizRoute = isQuizDomMounted || (routeType === 'quiz' && !isReviewOrResult);
+        const isCbtActive = routeType === 'cbt' && Boolean(window.McqsCbtSimulator && window.McqsCbtSimulator.isCbtScreenActive());
+        const isQuizRoute = isCbtActive || isQuizDomMounted || (routeType === 'quiz' && !isReviewOrResult);
 
         document.body.classList.toggle('mcqs-quiz-screen-active', isQuizRoute);
 
@@ -10956,9 +10980,29 @@ renderSaAppCustomMockCard();
                         </div>
                     </div>
 
+                    <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:14px; padding:14px; margin-bottom:16px;">
+                        <div style="font-size:12px; font-weight:900; color:var(--text-primary); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:9px;"><span style="color:var(--accent-primary);">5.</span> Exam Mode &amp; NTA CBT Presets</div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+                            <button type="button" class="mv-quick-pill cw-mode-pill ${(window.cwExamMode || 'cbt') === 'cbt' ? 'active' : ''}" data-mode="cbt" onclick="window.cwExamMode='cbt'; document.querySelectorAll('.cw-mode-pill').forEach(b=>b.classList.toggle('active',b.dataset.mode==='cbt')); document.getElementById('cwCbtPresetBox').style.display='block'; document.getElementById('cwLaunchBtn').innerHTML='🖥️ Launch NTA CBT Exam &rarr;';">🖥️ NTA CBT Exam Mode</button>
+                            <button type="button" class="mv-quick-pill cw-mode-pill ${window.cwExamMode === 'practice' ? 'active' : ''}" data-mode="practice" onclick="window.cwExamMode='practice'; document.querySelectorAll('.cw-mode-pill').forEach(b=>b.classList.toggle('active',b.dataset.mode==='practice')); document.getElementById('cwCbtPresetBox').style.display='none'; document.getElementById('cwLaunchBtn').innerHTML='🚀 Launch Instant Practice';">⚡ Instant Practice Mode</button>
+                        </div>
+                        <div id="cwCbtPresetBox" style="display:${window.cwExamMode === 'practice' ? 'none' : 'block'};">
+                            <div class="mv-quick-pills-row" style="margin-bottom:8px;">
+                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='neet_latest'; cwSetQuickCount(180); document.getElementById('cwCbtDuration').value='180';">🩺 NEET-UG (180Q / 180m)</button>
+                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='jee_latest'; cwSetQuickCount(75); document.getElementById('cwCbtDuration').value='180';">🚀 JEE Main (75Q / 180m)</button>
+                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='neet_extended'; cwSetQuickCount(180); document.getElementById('cwCbtDuration').value='200';">⏱️ NEET Extended (200m)</button>
+                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='custom'; document.getElementById('cwCbtDuration').value='';">⚙️ Board / Custom</button>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <label style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">Custom Timer (mins, optional):</label>
+                                <input type="number" id="cwCbtDuration" class="input-field" placeholder="Auto (1m/Q NEET, 2.4m/Q JEE)" min="5" max="240" style="width:210px; margin:0; padding:7px 10px; font-size:12.5px;">
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="mv-sticky-launch-bar">
                         <button type="button" class="mcqs-btn-glass" onclick="cwStep1()" style="flex:1; min-width:140px;">❮ Change Exam</button>
-                        <button type="button" id="cwLaunchBtn" class="mcqs-btn-gold" onclick="cwLaunch()" style="flex:2; min-width:210px; padding:13px 20px; font-size:14.5px;">🚀 Launch Custom Practice</button>
+                        <button type="button" id="cwLaunchBtn" class="mcqs-btn-gold" onclick="cwLaunch()" style="flex:2; min-width:210px; padding:13px 20px; font-size:14.5px;">${window.cwExamMode === 'practice' ? '🚀 Launch Instant Practice' : '🖥️ Launch NTA CBT Exam &rarr;'}</button>
                     </div>
                 </div>
             </div>
@@ -11391,8 +11435,12 @@ renderSaAppCustomMockCard();
                     `}
 
                     <div class="mv-endpoint-actions" style="margin-top:4px;">
-                        <button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="forceStartQuiz()">${primaryCtaLabel}</button>
-                        <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="goBack()">❮ Go Back</button>
+                        ${(!isDaily && /mock test|all.?india test|test series|grand test|full test/i.test(currentPath.join(' > ')))
+                            ? `<button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="window.launchFolderAsTimedCbt()">🖥️ Start NTA CBT Mock Exam &rarr;</button>
+                               <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="forceStartQuiz()">⚡ Practice Mode</button>`
+                            : `<button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="forceStartQuiz()">${primaryCtaLabel}</button>
+                               ${!isDaily ? `<button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="window.launchFolderAsTimedCbt()" style="border-color:var(--accent-border); color:var(--accent-primary);">🖥️ Timed CBT</button>` : ''}
+                               <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="goBack()">❮ Go Back</button>`}
                     </div>
                 </div>
             </div>`;

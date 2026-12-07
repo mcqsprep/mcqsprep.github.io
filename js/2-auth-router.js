@@ -753,7 +753,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard', 'board',
-        'progress', 'bookmarks', 'diary', 'quiz', 'admin', 'admin-panel', 'path'
+        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'admin', 'admin-panel', 'path'
     ]);
 
     function slugifySegment(str) {
@@ -911,6 +911,7 @@ window.McqsRouter = (function() {
         if (head === 'bookmarks') return '/bookmarks';
         if (head === 'diary') return '/diary';
         if (head === 'quiz') return '/quiz';
+        if (head === 'cbt') return '/cbt';
         if (head === 'admin') return '/admin';
         if (head === 'admin-panel') return '/admin-panel';
 
@@ -971,6 +972,7 @@ window.McqsRouter = (function() {
         if (head === 'bookmarks') return { type: 'bookmarks', key: 'bookmarks', segments: segs };
         if (head === 'diary') return { type: 'diary', key: 'diary', segments: segs };
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
+        if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'admin') return { type: 'admin', key: 'admin', segments: segs };
         if (head === 'admin-panel') return { type: 'admin-panel', key: 'admin-panel', segments: segs };
 
@@ -1120,6 +1122,11 @@ window.McqsRouter = (function() {
             canonicalPath = '/quiz';
             robots = 'noindex, nofollow';
             crumbs = [];
+        } else if (route.type === 'cbt') {
+            title = 'NTA CBT Mock Test Simulator | MCQsPrep';
+            canonicalPath = '/cbt';
+            robots = 'noindex, nofollow';
+            crumbs = [];
         } else if (route.type === 'admin' || route.type === 'admin-panel') {
             title = 'Admin Workspace | MCQsPrep';
             canonicalPath = '/' + route.type;
@@ -1240,7 +1247,7 @@ function updateBottomNav(routeKey) {
     document.querySelectorAll('.app-tab').forEach(tab => tab.classList.remove('active'));
     const key = String(routeKey || '').replace(/^\/+/, '');
 
-    if (key === 'quiz' || key === 'custom-setup' || key === 'admin' || key === 'admin-panel') {
+    if (key === 'quiz' || key === 'cbt' || key === 'custom-setup' || key === 'admin' || key === 'admin-panel') {
         document.body.classList.add('hide-bottom-bar');
         document.body.classList.add('hide-ai-btn');
     } else {
@@ -1418,6 +1425,67 @@ async function openAdminRoute(mode) {
     }
 }
 
+// ==========================================
+// PHASE 4.1: ON-DEMAND LAZY LOADER FOR NTA CBT SIMULATOR
+// ==========================================
+window.__mcqsCbtLoadPromise = null;
+
+window.loadCbtModule = function() {
+    if (window.McqsCbtSimulator && typeof window.McqsCbtSimulator.start === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsCbtLoadPromise) return window.__mcqsCbtLoadPromise;
+
+    window.__mcqsCbtLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/7-cbt-simulator.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsCbtLoadPromise = null;
+            reject(new Error('Failed to load NTA CBT Simulator. Check your internet connection.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsCbtLoadPromise;
+};
+
+window.launchCbtExamSession = async function(payload) {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsCbtSimulator && typeof window.McqsCbtSimulator.start === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:36px 22px;">
+            <div style="font-size:36px; margin-bottom:10px;">🖥️</div>
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Loading NTA CBT Simulator...</p>
+        </div>`;
+    }
+    try {
+        await window.loadCbtModule();
+        window.McqsCbtSimulator.start(payload);
+    } catch (err) {
+        if (typeof showNotification === 'function') showNotification('❌ ' + err.message);
+    }
+};
+
+async function openCbtRoute() {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsCbtSimulator && typeof window.McqsCbtSimulator.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:36px 22px;">
+            <div style="font-size:36px; margin-bottom:10px;">🖥️</div>
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Opening NTA CBT Simulator...</p>
+        </div>`;
+    }
+    try {
+        await window.loadCbtModule();
+        if (window.McqsRouter.getRoute().type === 'cbt') {
+            window.McqsCbtSimulator.mountRoute();
+        }
+    } catch (err) {
+        if (mc) {
+            mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load CBT Simulator</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+        }
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1481,6 +1549,8 @@ function handleRouting() {
             if (typeof fetchLiveLeaderboard === 'function') fetchLiveLeaderboard(route.category);
         } else if (route.type === 'quiz') {
             if (typeof _initiateQuizEngine === 'function') _initiateQuizEngine();
+        } else if (route.type === 'cbt') {
+            openCbtRoute();
         } else if (route.type === 'progress') {
             if (typeof _renderProgressSelection === 'function') _renderProgressSelection();
         } else if (route.type === 'progress-detail') {
