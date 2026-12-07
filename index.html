@@ -291,6 +291,81 @@
         })();
     </script>
 
+    <!-- ⚡ 0ms ROUTE SEO BOOT (Sets exact title & canonical before external scripts load) -->
+    <script>
+        (function() {
+            var p = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+            if (p === '/' || p.toLowerCase() === '/index.html') return;
+            var origin = 'https://mcqsprep.web.app';
+            var segs = p.replace(/^\/+/, '').split('/').filter(Boolean);
+            var head = (segs[0] || '').toLowerCase();
+            var acronyms = {
+                'neet': 'NEET', 'neet-ug': 'NEET-UG', 'jee': 'JEE', 'gk': 'GK',
+                'pyq': 'PYQ', 'pyqs': 'PYQs', 'mcq': 'MCQ', 'mcqs': 'MCQs',
+                'ncert': 'NCERT', 'cbse': 'CBSE', 'icse': 'ICSE', 'seba': 'SEBA', 'ahsec': 'AHSEC'
+            };
+            function prettySlug(slug) {
+                if (acronyms[slug.toLowerCase()]) return acronyms[slug.toLowerCase()];
+                return slug.split('-').map(function(w) {
+                    var lw = w.toLowerCase();
+                    if (acronyms[lw]) return acronyms[lw];
+                    if (lw === 'and') return '&';
+                    return w ? (w.charAt(0).toUpperCase() + w.slice(1)) : '';
+                }).join(' ');
+            }
+            var title = document.title;
+            var desc = '';
+            var robots = 'index, follow';
+            if (head === 'admin' || head === 'admin-panel' || head === 'quiz' || head === 'bookmarks' || head === 'diary' || head === 'progress') {
+                title = prettySlug(head) + ' | MCQsPrep';
+                robots = 'noindex, nofollow';
+            } else if (head === 'custom-setup') {
+                title = 'Custom Mock Test Builder (20–250 MCQs) | MCQsPrep';
+                desc = 'Create free multi-subject and multi-chapter NEET, JEE, Boards & GK mock tests with Easy, Medium, Hard & Mixed difficulty tiers on MCQsPrep.';
+            } else if (head === 'leaderboard' || head === 'board') {
+                if (head === 'leaderboard') {
+                    title = segs[1] ? (prettySlug(segs[1]) + ' All-India Leaderboard | MCQsPrep') : 'All-India Exam Leaderboards — NEET, JEE, Boards & GK | MCQsPrep';
+                    desc = 'Compare your All-India rank and cumulative accuracy across NEET-UG, JEE, Boards, and General Knowledge on MCQsPrep.';
+                } else {
+                    title = 'Board Free MCQs, NCERT PDFs, PYQs & Mock Tests | MCQsPrep';
+                    desc = 'Prepare for Class 9–12 Board exams with free chapter-wise NCERT MCQs, PYQs, PDFs, and mock tests on MCQsPrep.';
+                }
+            } else {
+                var labels = segs.map(prettySlug);
+                var root = labels[0];
+                var leaf = labels[labels.length - 1];
+                if (labels.length === 1) {
+                    title = root + ' Free MCQs, NCERT PDFs, PYQs & Mock Tests | MCQsPrep';
+                    desc = 'Prepare for ' + root + ' with free chapter-wise NCERT MCQs, previous year questions (PYQs), downloadable PDFs, full-length mock tests, and analytics on MCQsPrep.';
+                } else {
+                    title = leaf + ' (' + root + ') — Free Practice & Study Material | MCQsPrep';
+                    desc = 'Access ' + labels.join(' — ') + ' on MCQsPrep. Practice free exam-level MCQs, NCERT books, PYQs, and detailed explanations.';
+                }
+            }
+            var canonUrl = origin + p;
+            document.title = title;
+            var cEl = document.querySelector('link[rel="canonical"]');
+            if (cEl) cEl.setAttribute('href', canonUrl);
+            var rEl = document.querySelector('meta[name="robots"]');
+            if (rEl) rEl.setAttribute('content', robots);
+            var oTitle = document.querySelector('meta[property="og:title"]');
+            if (oTitle) oTitle.setAttribute('content', title);
+            var oUrl = document.querySelector('meta[property="og:url"]');
+            if (oUrl) oUrl.setAttribute('content', canonUrl);
+            if (desc) {
+                var dEl = document.querySelector('meta[name="description"]');
+                if (dEl) dEl.setAttribute('content', desc);
+                var oDesc = document.querySelector('meta[property="og:description"]');
+                if (oDesc) oDesc.setAttribute('content', desc);
+            }
+        })();
+    </script>
+
+    <!-- 🚀 Prioritize core app scripts ahead of heavy third-party CDNs for fast mobile & Googlebot render -->
+    <link rel="preload" as="script" href="/js/1-config.js?v=117">
+    <link rel="preload" as="script" href="/js/2-auth-router.js?v=117">
+    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=117">
+
     <link rel="stylesheet" href="/style.css?v=32">
 
     <!-- Non-blocking external stylesheets -->
@@ -408,8 +483,8 @@
         
         <div class="nav-right">
             <button id="installAppBtn" class="install-btn hide-in-app-mode hide-on-mobile" onclick="installPWA()" style="display:none; background:rgba(255,255,255,0.05); color:white; border:1px solid rgba(255,255,255,0.1); padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px; text-transform:uppercase;">📱 Install App</button>
-            <a class="nav-link-item hide-on-mobile hide-in-app-mode" onclick="goHome()">Home</a>
-            <a class="nav-link-item hide-on-mobile hide-in-app-mode" onclick="showLeaderboardOptions()">Leaderboard</a>
+            <a class="nav-link-item hide-on-mobile hide-in-app-mode" href="/" onclick="event.preventDefault(); goHome();">Home</a>
+            <a class="nav-link-item hide-on-mobile hide-in-app-mode" href="/leaderboard" onclick="event.preventDefault(); showLeaderboardOptions();">Leaderboard</a>
             
             <div id="loginNavBtn" class="user-badge" onclick="showAuthModal()" style="display:none; background: white; color: #000; border: none; padding:6px 16px;">
                 <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="G"><span class="compact-hide">Sign In</span>
@@ -422,9 +497,9 @@
                     <div id="profileNotifDot" class="notification-dot"></div>
                 </div>
                 <div id="profileMenu" class="profile-menu">
-                    <div class="profile-menu-item" onclick="window.location.hash='#/progress'; toggleProfileMenu();">📊 Track Progress</div>
-                    <div class="profile-menu-item" onclick="window.location.hash='#/bookmarks'; toggleProfileMenu();">🔖 My Bookmarks</div>
-                    <div class="profile-menu-item" onclick="window.location.hash='#/diary'; toggleProfileMenu();">📔 Doubt Diary</div>
+                    <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/progress'); else window.location.hash='#/progress'; toggleProfileMenu();">📊 Track Progress</div>
+                    <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks'; toggleProfileMenu();">🔖 My Bookmarks</div>
+                    <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/diary'); else window.location.hash='#/diary'; toggleProfileMenu();">📔 Doubt Diary</div>
                     <div class="profile-menu-item" onclick="openUserReportsModal(); toggleProfileMenu();">🚨 My Reports <span id="reportMenuDot" style="display:none; color:var(--wrong-red); margin-left:auto;">●</span></div>
                     <div class="profile-menu-item" onclick="signOut(); toggleProfileMenu();">🚪 Sign Out</div>
                 </div>
@@ -541,7 +616,7 @@
             <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></div>
             <div class="app-tab-label">Home</div>
         </div>
-        <div class="app-tab" onclick="window.location.hash='#/leaderboard'">
+        <div class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/leaderboard'); else window.location.hash='#/leaderboard';">
             <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0011 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 003.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM7 10.82C5.84 10.4 5 9.3 5 8V7h2v3.82zM19 8c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg></div>
             <div class="app-tab-label">Rank</div>
         </div>
@@ -551,11 +626,11 @@
             <div class="app-tab-label">Ask AI</div>
         </div>
 
-        <div class="app-tab" onclick="window.location.hash='#/progress'">
+        <div class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/progress'); else window.location.hash='#/progress';">
             <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg></div>
             <div class="app-tab-label">Stats</div>
         </div>
-        <div class="app-tab" onclick="window.location.hash='#/bookmarks'">
+        <div class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks';">
             <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg></div>
             <div class="app-tab-label">Saved</div>
         </div>
@@ -577,10 +652,10 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="/js/1-config.js?v=116"></script>
-    <script defer src="/js/2-auth-router.js?v=116"></script>
-    <script defer src="/js/3-ui-progress.js?v=116"></script>
-    <script defer src="/js/4-quiz-engine.js?v=116"></script>
-    <script defer src="/js/5-ai-tutor.js?v=116"></script>
+    <script defer src="/js/1-config.js?v=117"></script>
+    <script defer src="/js/2-auth-router.js?v=117"></script>
+    <script defer src="/js/3-ui-progress.js?v=117"></script>
+    <script defer src="/js/4-quiz-engine.js?v=117"></script>
+    <script defer src="/js/5-ai-tutor.js?v=117"></script>
 </body>
 </html>

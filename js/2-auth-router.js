@@ -161,6 +161,7 @@ async function loadCustomTopics() {
             appData["Daily Quiz Challenge"][rootExam] = [];
         });
 
+        window.__mcqsTopicsLoaded = true;
         if (typeof updateSidebarLinks === "function") {
             updateSidebarLinks();
         }
@@ -672,8 +673,8 @@ async function initApp() {
     if (window.McqsRouter) {
         window.McqsRouter.canonicalizeCurrentUrl();
     }
-    handleRouting();
     _bootSequenceComplete = true;
+    handleRouting();
 
     if (typeof window.markAppContentReady === 'function') {
         window.markAppContentReady();
@@ -1054,7 +1055,7 @@ window.McqsRouter = (function() {
                 desc = `Access ${fullTrail} on MCQsPrep. Practice free exam-level MCQs, NCERT books, PYQs, detailed step-by-step explanations, and speed-vs-accuracy diagnostics.`;
             }
 
-            if (route.pathArray[0] === 'Daily Quiz Challenge' || !route.allMatched) {
+            if (route.pathArray[0] === 'Daily Quiz Challenge' || (_bootSequenceComplete && window.__mcqsTopicsLoaded && !route.allMatched)) {
                 robots = 'noindex, follow';
             }
 
