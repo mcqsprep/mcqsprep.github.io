@@ -443,7 +443,9 @@ auth.onAuthStateChanged(async (user) => {
             window.verifyAndSyncAccurateDailyStreak();
         }
         const isAdmRoute = window.McqsRouter ? window.McqsRouter.isAdmin() : (window.location.hash === '#/admin' || window.location.hash === '#/admin-panel');
-     if (!isAdmRoute && !sessionStorage.getItem('auth_skipped')) {
+        const isBot = window.McqsRouter && typeof window.McqsRouter.isSearchBot === 'function' && window.McqsRouter.isSearchBot();
+        const isOnHome = window.McqsRouter ? window.McqsRouter.isHome() : (!window.location.pathname || window.location.pathname === '/');
+        if (!isAdmRoute && !isBot && isOnHome && !sessionStorage.getItem('auth_skipped')) {
             const authModal = document.getElementById('authModal');
             if (authModal) authModal.style.display = 'flex';
         }
@@ -535,7 +537,7 @@ if (!window._mcqsPwaInstallListenerBound) {
 async function trackSiteVisitorAnalytics() {
     try {
         if (typeof db === 'undefined' || typeof firebase === 'undefined') return;
-        if (window.McqsRouter && window.McqsRouter.isAdmin()) return;
+        if (window.McqsRouter && (window.McqsRouter.isAdmin() || (typeof window.McqsRouter.isSearchBot === 'function' && window.McqsRouter.isSearchBot()))) return;
 
         const todayYMD = getLocalYMDForAnalytics();
         const dev = getVisitorDeviceInfo();
@@ -624,7 +626,7 @@ async function trackSiteVisitorAnalytics() {
 async function trackSignedInVisitorAnalytics(uid) {
     try {
         if (!uid || typeof db === 'undefined' || typeof firebase === 'undefined') return;
-        if (window.McqsRouter && window.McqsRouter.isAdmin()) return;
+        if (window.McqsRouter && (window.McqsRouter.isAdmin() || (typeof window.McqsRouter.isSearchBot === 'function' && window.McqsRouter.isSearchBot()))) return;
 
         const todayYMD = getLocalYMDForAnalytics();
         const signDayKey = `mcqs_va_signin_${todayYMD}_${uid}`;
@@ -1041,7 +1043,12 @@ window.McqsRouter = (function() {
         let crumbs = [{ name: 'Home', url: SITE_ORIGIN + '/' }];
 
         if (route.type === 'path' && Array.isArray(route.pathArray) && route.pathArray.length > 0) {
-            const dispNames = route.pathArray.map((seg, i) => getDisplayLabel(route.pathArray.slice(0, i + 1), seg));
+            const dispNames = route.pathArray.map((seg, i) => {
+                const rawDisp = getDisplayLabel(route.pathArray.slice(0, i + 1), seg);
+                return (!route.allMatched && rawDisp === rawDisp.toLowerCase())
+                    ? formatSlugFallback(rawDisp)
+                    : rawDisp;
+            });
             const leaf = dispNames[dispNames.length - 1];
             const rootExam = dispNames[0];
             const fullTrail = dispNames.join(' — ');
@@ -1160,6 +1167,26 @@ window.McqsRouter = (function() {
         return r.type === 'admin' || r.type === 'admin-panel' || document.body.classList.contains('admin-mode');
     }
 
+    function isSearchBot() {
+        return /googlebot|google-inspectiontool|adsbot-google|bingbot|slurp|duckduckbot|baiduspider|yandexbot|lighthouse/i.test(navigator.userAgent || '');
+    }
+
+    function formatSlugFallback(raw) {
+        const acronyms = {
+            'neet': 'NEET', 'neet-ug': 'NEET-UG', 'jee': 'JEE', 'gk': 'GK',
+            'pyq': 'PYQ', 'pyqs': 'PYQs', 'mcq': 'MCQ', 'mcqs': 'MCQs',
+            'ncert': 'NCERT', 'cbse': 'CBSE', 'icse': 'ICSE', 'seba': 'SEBA', 'ahsec': 'AHSEC'
+        };
+        const clean = String(raw || '').trim();
+        if (acronyms[clean.toLowerCase()]) return acronyms[clean.toLowerCase()];
+        return clean.split('-').map(w => {
+            const lw = w.toLowerCase();
+            if (acronyms[lw]) return acronyms[lw];
+            if (lw === 'and') return '&';
+            return w ? (w.charAt(0).toUpperCase() + w.slice(1)) : '';
+        }).join(' ');
+    }
+
     return {
         SITE_ORIGIN,
         slugifySegment,
@@ -1172,6 +1199,7 @@ window.McqsRouter = (function() {
         getRoute,
         isHome,
         isAdmin,
+        isSearchBot,
         navigate,
         updateSeoMeta
     };
