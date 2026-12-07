@@ -1138,10 +1138,6 @@ async function _initiateQuizEngine(optionalPathString) {
                         <span style="font-size:18px;">&rarr;</span>
                     </button>
 
-                    <button type="button" id="btnLaunchTopicAsCbt" class="btn-exam" style="background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#fff; border:none; padding:12px 18px; font-size:13.5px; font-weight:800; border-radius:12px; cursor:pointer; text-align:center;" onclick="window.launchFolderAsTimedCbt('${safeTargetPath.replace(/'/g, "\\'")}')">
-                        🖥️ Attempt All ${allDocs.length} Questions as Timed NTA CBT Exam &rarr;
-                    </button>
-
                     <button type="button" id="btnResetAllPracticeFresh" class="btn-exam" style="background:var(--bg-elevated); color:var(--text-secondary); border:1px solid var(--border-strong); padding:10px 16px; font-size:12.5px; font-weight:700; border-radius:10px; cursor:pointer; text-align:center;">
                         🔄 Reset Topic History &amp; Practice All ${allDocs.length} Questions from Scratch
                     </button>

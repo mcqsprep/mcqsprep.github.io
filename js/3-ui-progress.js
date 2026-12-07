@@ -2682,21 +2682,6 @@ async function cwLaunch() {
             [allDocs[i], allDocs[j]] = [allDocs[j], allDocs[i]];
         }
         allDocs = allDocs.slice(0, cwLimit);
-        
-        const chosenMode = window.cwExamMode || 'cbt';
-        if (chosenMode === 'cbt' && typeof window.launchCbtExamSession === 'function') {
-            const durInput = Number(document.getElementById('cwCbtDuration')?.value || 0);
-            const presetId = window.cwCbtPreset || (cwPath.toLowerCase().includes('neet') ? 'neet_latest' : (cwPath.toLowerCase().includes('jee') ? 'jee_latest' : 'custom'));
-            await window.launchCbtExamSession({
-                title: `${formatCleanTopicTitle(cwPath)} Custom Mock (${allDocs.length} Qs)`,
-                examKey: cwPath,
-                quizPath: `${cwPath} > Custom Practice`,
-                presetId,
-                durationMin: durInput > 0 ? durInput : undefined,
-                questions: allDocs
-            });
-            return;
-        }
 
         currentQuestions = allDocs; 
         currentQuizPath = `${cwPath} > Custom Practice`;
@@ -6873,6 +6858,7 @@ function handleLiveSearch() {
                     </div>
                 </div>
             </div>
+            <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
             <button type="button" class="web-nav-pill-btn" onclick="scrollToWebsiteSection('mcqs-mistake-clinic-anchor')">🧬 Mistake Clinic</button>
             <button type="button" class="web-nav-pill-btn" onclick="window.location.hash='#/progress'">📊 Analytics</button>
             <button type="button" class="web-nav-pill-btn" onclick="showLeaderboardOptions()">🏆 Leaderboard</button>
@@ -7001,6 +6987,48 @@ function handleLiveSearch() {
 
                     <div style="min-width:0; max-width:100%;">
                         ${buildRemadeQuickLinksAndEssentialHtml()}
+                    </div>
+                </section>
+
+                <!-- DEDICATED HIGHLIGHTED SECTION: ALL-INDIA NTA CBT MOCK ARENA (PC THEME) -->
+                <section class="mcqs-tier-workspaces" style="background:linear-gradient(135deg, rgba(253,184,19,0.13) 0%, rgba(11,16,30,0.98) 46%, rgba(37,99,235,0.16) 100%); border:1.5px solid rgba(253,184,19,0.52); border-radius:20px; padding:22px 24px; box-shadow:0 16px 42px rgba(0,0,0,0.58), 0 0 26px rgba(253,184,19,0.12);">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:14px;">
+                        <div>
+                            <div style="display:inline-flex; align-items:center; gap:7px; background:rgba(253,184,19,0.18); border:1px solid rgba(253,184,19,0.5); color:#fdb813; padding:4px 11px; border-radius:999px; font-size:10.5px; font-weight:900; letter-spacing:0.5px; margin-bottom:8px;">
+                                🖥️ OFFICIAL NTA CBT SIMULATOR • ${currentUser ? '✅ UNLOCKED' : '🔐 SIGN-IN REQUIRED'}
+                            </div>
+                            <h2 style="margin:0; font-size:21px; font-weight:900; color:#ffffff;">All-India NTA CBT Mock Test Arena</h2>
+                            <p style="margin:4px 0 0 0; font-size:12.5px; color:#94a3b8; max-width:680px;">
+                                Fixed exam-day timers, official subject weightage, authentic Easy/Medium/Hard difficulty mix, <b>zero repeated correct questions</b>, and dedicated CBT AIR Leaderboards.
+                            </p>
+                        </div>
+                        <div style="display:flex; gap:9px; flex-wrap:wrap; align-items:center;">
+                            <button type="button" class="mcqs-btn-gold" onclick="window.openCbtArena('tests')" style="padding:10px 18px; font-size:13px;">🖥️ Enter CBT Arena &rarr;</button>
+                            <button type="button" class="mcqs-btn-glass" onclick="window.openCbtArena('leaderboard')" style="padding:10px 15px; font-size:12.5px; border-color:rgba(253,184,19,0.45); color:#fdb813;">🏆 CBT AIR Leaderboard</button>
+                        </div>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+                        ${inv.exams.filter(ex => {
+                            const lbl = formatCleanTopicTitle(ex).toLowerCase();
+                            return !/\bboards?\b|general\s*knowledge|\bgk\b/i.test(`${ex} ${lbl}`);
+                        }).map(ex => {
+                            const clean = formatCleanTopicTitle(ex);
+                            const isNeet = /neet/i.test(clean);
+                            const isJee = /jee/i.test(clean);
+                            const safeEx = ex.replace(/'/g, "\\'");
+                            const spec = isNeet
+                                ? '180 Fixed Qs • 180 Min • 720 Marks • Phy/Chem/Bot/Zoo (45 each)'
+                                : (isJee ? '75 Fixed Qs • 180 Min • 300 Marks • 20 MCQ + 5 Numerical/Subj' : 'Official Timed CBT • Exam Weightage • Zero Repeats');
+                            return `
+                                <div onclick="window.openCbtArena('tests', '${safeEx}')" style="background:rgba(10,14,26,0.92); border:1px solid rgba(255,255,255,0.12); border-left:4px solid ${isNeet ? '#10b981' : (isJee ? '#38bdf8' : '#fdb813')}; border-radius:14px; padding:14px 16px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:12px; transition:transform 0.16s ease;">
+                                    <div style="min-width:0;">
+                                        <div style="font-size:15.5px; font-weight:900; color:#ffffff;">${isNeet ? '🩺' : (isJee ? '🚀' : '🎯')} ${clean} Official CBT</div>
+                                        <div style="font-size:11.5px; color:#94a3b8; margin-top:3px;">${spec}</div>
+                                    </div>
+                                    <span style="background:rgba(253,184,19,0.16); color:#fdb813; border:1px solid rgba(253,184,19,0.4); padding:6px 11px; border-radius:9px; font-size:11.5px; font-weight:900; white-space:nowrap;">Start &rarr;</span>
+                                </div>`;
+                        }).join('')}
                     </div>
                 </section>
 
@@ -10219,6 +10247,36 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                     <div class="sa-carousel-dots">${dotsHtml}</div>
                 </div>
 
+                <!-- 1B. DEDICATED HIGHLIGHTED NTA CBT ARENA (MOBILE APP THEME) -->
+                <div class="sa-section-block">
+                    <div class="sa-feature-full-card" style="background:linear-gradient(150deg, rgba(253,184,19,0.15) 0%, #0e1424 52%, rgba(37,99,235,0.18) 100%); border:1.5px solid rgba(253,184,19,0.55); margin-bottom:4px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+                            <span style="background:rgba(253,184,19,0.2); color:#fdb813; border:1px solid rgba(253,184,19,0.5); padding:3px 9px; border-radius:999px; font-size:10px; font-weight:900;">🖥️ OFFICIAL NTA CBT ARENA</span>
+                            <span style="font-size:10.5px; font-weight:800; color:${currentUser ? '#10b981' : '#f59e0b'};">${currentUser ? '✅ Ready • Signed In' : '🔐 Sign-In Required'}</span>
+                        </div>
+                        <h3 style="margin:0 0 4px 0; font-size:17px; font-weight:900; color:#ffffff;">Full-Length NTA CBT Mock Exams</h3>
+                        <p style="margin:0 0 11px 0; font-size:12px; color:#cbd5e1; line-height:1.45;">
+                            Exact NEET (180Q/180m) &amp; JEE (75Q/180m) weightage, real Easy/Med/Hard mix, 5-color palette, zero repeated correct Qs &amp; AIR Leaderboard.
+                        </p>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:11px;">
+                            ${exams.filter(ex => !/\bboards?\b|general\s*knowledge|\bgk\b/i.test(`${ex} ${formatCleanTopicTitle(ex)}`)).slice(0, 2).map(ex => {
+                                const clean = formatCleanTopicTitle(ex);
+                                const isNeet = /neet/i.test(clean);
+                                const safeEx = ex.replace(/'/g, "\\'");
+                                return `
+                                    <div onclick="window.openCbtArena('tests', '${safeEx}')" style="background:rgba(9,13,22,0.85); border:1px solid ${isNeet ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.45)'}; border-radius:11px; padding:10px; cursor:pointer;">
+                                        <div style="font-size:13px; font-weight:900; color:#ffffff;">${isNeet ? '🩺' : '🚀'} ${clean}</div>
+                                        <div style="font-size:10.5px; color:${isNeet ? '#10b981' : '#38bdf8'}; font-weight:800; margin-top:2px;">${isNeet ? '180Q • 180m • 720M' : '75Q • 180m • 300M'}</div>
+                                    </div>`;
+                            }).join('')}
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" onclick="window.openCbtArena('tests')" style="flex:1.5; background:linear-gradient(135deg, #fdb813, #f59e0b); color:#000; border:none; padding:10px 12px; border-radius:11px; font-size:12.5px; font-weight:900; cursor:pointer;">🖥️ Open CBT Arena &rarr;</button>
+                            <button type="button" onclick="window.openCbtArena('leaderboard')" style="flex:1; background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:10px 10px; border-radius:11px; font-size:12px; font-weight:800; cursor:pointer;">🏆 AIR Board</button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- 2. ORGANISED CATEGORY-WISE STUDY MODULES -->
                 <div class="sa-section-block">
                     <div class="sa-section-header">
@@ -10980,29 +11038,9 @@ renderSaAppCustomMockCard();
                         </div>
                     </div>
 
-                    <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:14px; padding:14px; margin-bottom:16px;">
-                        <div style="font-size:12px; font-weight:900; color:var(--text-primary); text-transform:uppercase; letter-spacing:0.4px; margin-bottom:9px;"><span style="color:var(--accent-primary);">5.</span> Exam Mode &amp; NTA CBT Presets</div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
-                            <button type="button" class="mv-quick-pill cw-mode-pill ${(window.cwExamMode || 'cbt') === 'cbt' ? 'active' : ''}" data-mode="cbt" onclick="window.cwExamMode='cbt'; document.querySelectorAll('.cw-mode-pill').forEach(b=>b.classList.toggle('active',b.dataset.mode==='cbt')); document.getElementById('cwCbtPresetBox').style.display='block'; document.getElementById('cwLaunchBtn').innerHTML='🖥️ Launch NTA CBT Exam &rarr;';">🖥️ NTA CBT Exam Mode</button>
-                            <button type="button" class="mv-quick-pill cw-mode-pill ${window.cwExamMode === 'practice' ? 'active' : ''}" data-mode="practice" onclick="window.cwExamMode='practice'; document.querySelectorAll('.cw-mode-pill').forEach(b=>b.classList.toggle('active',b.dataset.mode==='practice')); document.getElementById('cwCbtPresetBox').style.display='none'; document.getElementById('cwLaunchBtn').innerHTML='🚀 Launch Instant Practice';">⚡ Instant Practice Mode</button>
-                        </div>
-                        <div id="cwCbtPresetBox" style="display:${window.cwExamMode === 'practice' ? 'none' : 'block'};">
-                            <div class="mv-quick-pills-row" style="margin-bottom:8px;">
-                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='neet_latest'; cwSetQuickCount(180); document.getElementById('cwCbtDuration').value='180';">🩺 NEET-UG (180Q / 180m)</button>
-                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='jee_latest'; cwSetQuickCount(75); document.getElementById('cwCbtDuration').value='180';">🚀 JEE Main (75Q / 180m)</button>
-                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='neet_extended'; cwSetQuickCount(180); document.getElementById('cwCbtDuration').value='200';">⏱️ NEET Extended (200m)</button>
-                                <button type="button" class="mv-quick-pill" onclick="window.cwCbtPreset='custom'; document.getElementById('cwCbtDuration').value='';">⚙️ Board / Custom</button>
-                            </div>
-                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                                <label style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">Custom Timer (mins, optional):</label>
-                                <input type="number" id="cwCbtDuration" class="input-field" placeholder="Auto (1m/Q NEET, 2.4m/Q JEE)" min="5" max="240" style="width:210px; margin:0; padding:7px 10px; font-size:12.5px;">
-                            </div>
-                        </div>
-                    </div>
-
                     <div class="mv-sticky-launch-bar">
                         <button type="button" class="mcqs-btn-glass" onclick="cwStep1()" style="flex:1; min-width:140px;">❮ Change Exam</button>
-                        <button type="button" id="cwLaunchBtn" class="mcqs-btn-gold" onclick="cwLaunch()" style="flex:2; min-width:210px; padding:13px 20px; font-size:14.5px;">${window.cwExamMode === 'practice' ? '🚀 Launch Instant Practice' : '🖥️ Launch NTA CBT Exam &rarr;'}</button>
+                        <button type="button" id="cwLaunchBtn" class="mcqs-btn-gold" onclick="cwLaunch()" style="flex:2; min-width:210px; padding:13px 20px; font-size:14.5px;">🚀 Launch Custom Practice</button>
                     </div>
                 </div>
             </div>
@@ -11435,12 +11473,8 @@ renderSaAppCustomMockCard();
                     `}
 
                     <div class="mv-endpoint-actions" style="margin-top:4px;">
-                        ${(!isDaily && /mock test|all.?india test|test series|grand test|full test/i.test(currentPath.join(' > ')))
-                            ? `<button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="window.launchFolderAsTimedCbt()">🖥️ Start NTA CBT Mock Exam &rarr;</button>
-                               <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="forceStartQuiz()">⚡ Practice Mode</button>`
-                            : `<button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="forceStartQuiz()">${primaryCtaLabel}</button>
-                               ${!isDaily ? `<button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="window.launchFolderAsTimedCbt()" style="border-color:var(--accent-border); color:var(--accent-primary);">🖥️ Timed CBT</button>` : ''}
-                               <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="goBack()">❮ Go Back</button>`}
+                        <button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="forceStartQuiz()">${primaryCtaLabel}</button>
+                        <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="goBack()">❮ Go Back</button>
                     </div>
                 </div>
             </div>`;
@@ -12826,6 +12860,7 @@ renderSaAppCustomMockCard();
 
                 <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:0 12px 6px 12px;">Website Navigation</div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); goHome()"><span>🏠 Home</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" style="color:#1d4ed8; background:#eff6ff;" onclick="toggleMobileWebDrawer(false); window.openCbtArena('tests')"><span>🖥️ All-India NTA CBT Arena</span><span style="color:#2563eb;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); forceCwStep1()"><span>🎯 Custom Mock Builder</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
@@ -13078,6 +13113,34 @@ renderSaAppCustomMockCard();
                         <button type="button" onclick="window.location.hash='#/progress'" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#1d4ed8; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">📊 My Stats</button>
                     </div>
                     <div id="mwExamPortalMount"></div>
+                </section>
+
+                <!-- 2B. DEDICATED HIGHLIGHTED NTA CBT ARENA (WHITE EDITORIAL MOBILE WEBSITE THEME) -->
+                <section class="mw-section-card" style="background:linear-gradient(160deg, #eff6ff 0%, #ffffff 55%, #f0fdf4 100%); border:2px solid #2563eb; box-shadow:0 8px 24px rgba(37,99,235,0.12);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+                        <span style="background:#2563eb; color:#ffffff; font-size:10px; font-weight:900; padding:3px 10px; border-radius:999px; letter-spacing:0.4px;">🖥️ OFFICIAL NTA CBT ARENA</span>
+                        <span style="font-size:11px; font-weight:800; color:${currentUser ? '#059669' : '#b45309'};">${currentUser ? '✅ Signed In' : '🔐 Sign-In Required'}</span>
+                    </div>
+                    <h2 style="margin:0 0 5px 0; font-size:18px; font-weight:900; color:#0f172a; line-height:1.25;">All-India NTA CBT Mock Tests &amp; AIR Board</h2>
+                    <p style="margin:0 0 12px 0; font-size:12.5px; color:#475569; line-height:1.5;">
+                        Attempt full-length timed NEET (180Q/180m) &amp; JEE Main (75Q/180m) papers with official subject weightage, Easy/Med/Hard balance, 5-color palette, and <b>zero repeated correct questions</b>.
+                    </p>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+                        ${exams.filter(ex => !/\bboards?\b|general\s*knowledge|\bgk\b/i.test(`${ex} ${formatCleanTopicTitle(ex)}`)).slice(0, 2).map(ex => {
+                            const clean = formatCleanTopicTitle(ex);
+                            const isNeet = /neet/i.test(clean);
+                            const safeEx = ex.replace(/'/g, "\\'");
+                            return `
+                                <div onclick="window.openCbtArena('tests', '${safeEx}')" style="background:#ffffff; border:1.5px solid ${isNeet ? '#86efac' : '#93c5fd'}; border-radius:11px; padding:10px; cursor:pointer;">
+                                    <div style="font-size:13px; font-weight:900; color:#0f172a;">${isNeet ? '🩺' : '🚀'} ${escHtml(clean)} CBT</div>
+                                    <div style="font-size:10.5px; color:${isNeet ? '#047857' : '#1d4ed8'}; font-weight:800; margin-top:2px;">${isNeet ? '180Q • 180m • 720M' : '75Q • 180m • 300M'}</div>
+                                </div>`;
+                        }).join('')}
+                    </div>
+                    <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:8px;">
+                        <button type="button" class="mw-btn-primary" onclick="window.openCbtArena('tests')" style="width:100%;">🖥️ Open CBT Arena &rarr;</button>
+                        <button type="button" class="mw-btn-outline" onclick="window.openCbtArena('leaderboard')" style="width:100%; border-color:#2563eb !important; color:#1d4ed8 !important;">🏆 AIR Board</button>
+                    </div>
                 </section>
 
                 <!-- 3. HIGHLIGHTED INSTALLED APP BENEFITS (INCLUDES DAILY QUIZ & STREAKS) -->

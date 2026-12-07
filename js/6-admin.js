@@ -1236,6 +1236,8 @@ function clearAdminUploadForm(isSmartClear = false) {
     if (document.getElementById('admOptC')) document.getElementById('admOptC').value = ""; 
     if (document.getElementById('admOptD')) document.getElementById('admOptD').value = "";
     if (document.getElementById('admSmartPasteInput')) document.getElementById('admSmartPasteInput').value = "";
+    if (document.getElementById('admNumericalAns')) document.getElementById('admNumericalAns').value = "";
+    if (document.getElementById('admNumericalTol')) document.getElementById('admNumericalTol').value = "0";
     document.querySelectorAll('.admCorrectCb').forEach(cb => cb.checked = false); 
     if (document.getElementById('admPdfTitle')) document.getElementById('admPdfTitle').value = ""; 
     if (document.getElementById('admPdfFile')) document.getElementById('admPdfFile').value = ""; 
@@ -5058,6 +5060,9 @@ async function generateAutoMixedQuestionsForSubtopic() {
                     path: mixedPath,
                     level: 'Mixed',
                     sourceDifficulty: q.sourceLevel || q.level || 'Mixed',
+                    questionType: q.questionType || 'mcq',
+                    numericalAnswer: q.numericalAnswer ?? null,
+                    numericalTolerance: q.numericalTolerance ?? 0,
                     question: q.question || '',
                     options: q.options || {},
                     correctAnswers: q.correctAnswers || [],

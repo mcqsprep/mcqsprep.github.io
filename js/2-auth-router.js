@@ -1429,9 +1429,10 @@ async function openAdminRoute(mode) {
 // PHASE 4.1: ON-DEMAND LAZY LOADER FOR NTA CBT SIMULATOR
 // ==========================================
 window.__mcqsCbtLoadPromise = null;
+window.__mcqsPendingCbtAction = null;
 
 window.loadCbtModule = function() {
-    if (window.McqsCbtSimulator && typeof window.McqsCbtSimulator.start === 'function') {
+    if (window.McqsCbtSimulator && typeof window.McqsCbtSimulator.mountRoute === 'function') {
         return Promise.resolve(true);
     }
     if (window.__mcqsCbtLoadPromise) return window.__mcqsCbtLoadPromise;
@@ -1443,26 +1444,19 @@ window.loadCbtModule = function() {
         script.onload = () => resolve(true);
         script.onerror = () => {
             window.__mcqsCbtLoadPromise = null;
-            reject(new Error('Failed to load NTA CBT Simulator. Check your internet connection.'));
+            reject(new Error('Failed to load NTA CBT Arena. Check your internet connection.'));
         };
         document.body.appendChild(script);
     });
     return window.__mcqsCbtLoadPromise;
 };
 
-window.launchCbtExamSession = async function(payload) {
-    const mc = document.getElementById('dynamic-content');
-    if (mc && !(window.McqsCbtSimulator && typeof window.McqsCbtSimulator.start === 'function')) {
-        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:36px 22px;">
-            <div style="font-size:36px; margin-bottom:10px;">🖥️</div>
-            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Loading NTA CBT Simulator...</p>
-        </div>`;
-    }
-    try {
-        await window.loadCbtModule();
-        window.McqsCbtSimulator.start(payload);
-    } catch (err) {
-        if (typeof showNotification === 'function') showNotification('❌ ' + err.message);
+window.openCbtArena = function(tab = 'tests', examKey = '') {
+    window.__mcqsPendingCbtAction = { tab, examKey };
+    if (window.McqsRouter) {
+        window.McqsRouter.navigate('/cbt');
+    } else {
+        window.location.hash = '#/cbt';
     }
 };
 
@@ -1471,17 +1465,28 @@ async function openCbtRoute() {
     if (mc && !(window.McqsCbtSimulator && typeof window.McqsCbtSimulator.mountRoute === 'function')) {
         mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:36px 22px;">
             <div style="font-size:36px; margin-bottom:10px;">🖥️</div>
-            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Opening NTA CBT Simulator...</p>
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Opening All-India NTA CBT Arena...</p>
         </div>`;
     }
     try {
         await window.loadCbtModule();
-        if (window.McqsRouter.getRoute().type === 'cbt') {
+        if (window.McqsRouter.getRoute().type !== 'cbt') return;
+        const pending = window.__mcqsPendingCbtAction;
+        window.__mcqsPendingCbtAction = null;
+
+        if (pending && pending.tab === 'leaderboard') {
+            window.McqsCbtSimulator.openLeaderboard(pending.examKey || '');
+        } else if (pending && pending.examKey) {
+            const disp = typeof getTopicDisplayName === 'function'
+                ? getTopicDisplayName([pending.examKey], pending.examKey)
+                : String(pending.examKey).replace(/^\d+\.\s*/, '').trim();
+            window.McqsCbtSimulator.launchOfficialExam(pending.examKey, disp);
+        } else {
             window.McqsCbtSimulator.mountRoute();
         }
     } catch (err) {
         if (mc) {
-            mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load CBT Simulator</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+            mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load CBT Arena</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
         }
     }
 }
