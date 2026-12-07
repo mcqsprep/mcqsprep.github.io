@@ -991,9 +991,9 @@ window.McqsRouter = (function() {
         const route = parseLocation();
         let ideal = null;
         if (route.type === 'home' && window.location.pathname !== '/') ideal = '/';
-        else if (route.type === 'path' && route.allMatched) ideal = buildPathUrl(route.pathArray);
-        else if (route.type === 'board') ideal = buildBoardUrl(route.category);
-        else if (route.type === 'progress-detail') ideal = buildProgressUrl(route.category);
+        else if (route.type === 'path' && route.allMatched && window.__mcqsTopicsLoaded) ideal = buildPathUrl(route.pathArray);
+        else if (route.type === 'board' && window.__mcqsTopicsLoaded) ideal = buildBoardUrl(route.category);
+        else if (route.type === 'progress-detail' && window.__mcqsTopicsLoaded) ideal = buildProgressUrl(route.category);
 
         if (ideal && window.location.pathname !== ideal) {
             try { history.replaceState(null, '', ideal); } catch (e) {}
@@ -1043,8 +1043,13 @@ window.McqsRouter = (function() {
         let crumbs = [{ name: 'Home', url: SITE_ORIGIN + '/' }];
 
         if (route.type === 'path' && Array.isArray(route.pathArray) && route.pathArray.length > 0) {
+            const useLiveCanonical = Boolean(window.__mcqsTopicsLoaded && route.allMatched);
             const dispNames = route.pathArray.map((seg, i) => {
                 const rawDisp = getDisplayLabel(route.pathArray.slice(0, i + 1), seg);
+                const urlSeg = route.segments && route.segments[i];
+                if (!window.__mcqsTopicsLoaded && urlSeg && slugifySegment(rawDisp) !== slugifySegment(urlSeg)) {
+                    return formatSlugFallback(urlSeg);
+                }
                 return (!route.allMatched && rawDisp === rawDisp.toLowerCase())
                     ? formatSlugFallback(rawDisp)
                     : rawDisp;
@@ -1052,7 +1057,9 @@ window.McqsRouter = (function() {
             const leaf = dispNames[dispNames.length - 1];
             const rootExam = dispNames[0];
             const fullTrail = dispNames.join(' — ');
-            canonicalPath = buildPathUrl(route.pathArray);
+            canonicalPath = useLiveCanonical
+                ? buildPathUrl(route.pathArray)
+                : '/' + (route.segments || []).map(slugifySegment).filter(Boolean).join('/');
 
             if (dispNames.length === 1) {
                 title = `${rootExam} Free MCQs, NCERT PDFs, PYQs & Mock Tests | MCQsPrep`;
@@ -1067,9 +1074,12 @@ window.McqsRouter = (function() {
             }
 
             dispNames.forEach((name, idx) => {
+                const crumbPath = useLiveCanonical
+                    ? buildPathUrl(route.pathArray.slice(0, idx + 1))
+                    : '/' + (route.segments || []).slice(0, idx + 1).map(slugifySegment).filter(Boolean).join('/');
                 crumbs.push({
                     name,
-                    url: SITE_ORIGIN + buildPathUrl(route.pathArray.slice(0, idx + 1))
+                    url: SITE_ORIGIN + crumbPath
                 });
             });
         } else if (route.type === 'custom-setup') {
