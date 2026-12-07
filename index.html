@@ -372,14 +372,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css" media="print" onload="this.media='all'">
 
-    <!-- Deferred external scripts -->
+    <!-- Deferred core external scripts -->
     <script defer src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 </head>
 <body>
@@ -523,6 +519,98 @@
 
     <div class="container">
         <div class="main-content" id="dynamic-content"></div>
+        <script>
+            (function() {
+                var mc = document.getElementById('dynamic-content');
+                if (!mc || mc.children.length > 0) return;
+                var p = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+                var segs = p === '/' ? [] : p.replace(/^\/+/, '').split('/').filter(Boolean);
+                var head = (segs[0] || '').toLowerCase();
+                if (['admin', 'admin-panel', 'quiz', 'bookmarks', 'diary', 'progress'].indexOf(head) !== -1) return;
+
+                var acronyms = {
+                    'neet': 'NEET', 'neet-ug': 'NEET-UG', 'jee': 'JEE', 'gk': 'GK',
+                    'pyq': 'PYQ', 'pyqs': 'PYQs', 'mcq': 'MCQ', 'mcqs': 'MCQs',
+                    'ncert': 'NCERT', 'cbse': 'CBSE', 'icse': 'ICSE', 'seba': 'SEBA', 'ahsec': 'AHSEC'
+                };
+                function pretty(slug) {
+                    var safe = String(slug || '').replace(/[^a-z0-9-]/gi, '');
+                    if (acronyms[safe.toLowerCase()]) return acronyms[safe.toLowerCase()];
+                    return safe.split('-').map(function(w) {
+                        var lw = w.toLowerCase();
+                        if (acronyms[lw]) return acronyms[lw];
+                        if (lw === 'and') return '&amp;';
+                        return w ? (w.charAt(0).toUpperCase() + w.slice(1)) : '';
+                    }).join(' ');
+                }
+
+                var title = 'MCQsPrep — Free NEET-UG, JEE, Boards &amp; GK Practice';
+                var desc = 'Practice chapter-wise NCERT MCQs, Previous Year Questions (PYQs), downloadable PDFs, and full-length custom mock tests for free.';
+                var links = [
+                    { href: '/neet-ug', label: 'NEET-UG Preparation' },
+                    { href: '/jee', label: 'JEE Preparation' },
+                    { href: '/board', label: 'Class 9–12 Boards' },
+                    { href: '/general-knowledge', label: 'General Knowledge' },
+                    { href: '/custom-setup', label: 'Custom Mock Test Builder' },
+                    { href: '/leaderboard', label: 'All-India Leaderboards' }
+                ];
+
+                if (segs.length > 0) {
+                    var labels = segs.map(pretty);
+                    var root = labels[0];
+                    var leaf = labels[labels.length - 1];
+                    title = labels.length === 1
+                        ? (root + ' — Free MCQs, NCERT PDFs, PYQs &amp; Mock Tests')
+                        : (leaf + ' (' + root + ') — Practice &amp; Study Material');
+                    desc = 'Explore ' + labels.join(' &rsaquo; ') + ' on MCQsPrep with free chapter-wise MCQs, detailed explanations, PYQs, and performance analytics.';
+
+                    if (head === 'neet-ug' || head === 'neet') {
+                        links = [
+                            { href: '/neet-ug/mcqs-practice', label: 'NEET-UG MCQs Practice' },
+                            { href: '/neet-ug/mcqs-practice/botany', label: 'Botany MCQs' },
+                            { href: '/neet-ug/mcqs-practice/zoology', label: 'Zoology MCQs' },
+                            { href: '/neet-ug/mcqs-practice/physics', label: 'Physics MCQs' },
+                            { href: '/neet-ug/ncert-book', label: 'NCERT Books &amp; PDFs' },
+                            { href: '/neet-ug/pyqs', label: 'Previous Year Questions (PYQs)' },
+                            { href: '/neet-ug/mock-test', label: 'NEET-UG Mock Tests' }
+                        ];
+                    } else if (head === 'jee') {
+                        links = [
+                            { href: '/custom-setup', label: 'Build Custom JEE Mock Test' },
+                            { href: '/leaderboard', label: 'All-India Leaderboards' },
+                            { href: '/neet-ug', label: 'NEET-UG Practice' },
+                            { href: '/board', label: 'Class 9–12 Boards' },
+                            { href: '/', label: 'All Exam Categories' }
+                        ];
+                    } else if (head === 'board') {
+                        links = [
+                            { href: '/board/class-9', label: 'Class 9 Board' },
+                            { href: '/board/class-10', label: 'Class 10 Board' },
+                            { href: '/board/class-11', label: 'Class 11 Board' },
+                            { href: '/board/class-12', label: 'Class 12 Board' },
+                            { href: '/', label: 'All Exam Categories' }
+                        ];
+                    } else {
+                        links = [
+                            { href: '/' + encodeURIComponent(segs[0]), label: root + ' Overview' },
+                            { href: '/custom-setup', label: 'Custom Mock Test Builder' },
+                            { href: '/leaderboard', label: 'All-India Leaderboards' },
+                            { href: '/', label: 'Back to MCQsPrep Home' }
+                        ];
+                    }
+                }
+
+                var linksHtml = links.map(function(l) {
+                    return '<a href="' + l.href + '" onclick="if(window.McqsRouter){event.preventDefault();window.McqsRouter.navigate(\'' + l.href + '\');}" style="display:block;padding:12px 14px;border-radius:10px;border:1px solid var(--border-subtle,#e2e8f0);background:var(--bg-elevated,#f8fafc);color:var(--text-primary,#0f172a);text-decoration:none;font-weight:700;font-size:14px;">' + l.label + ' &rarr;</a>';
+                }).join('');
+
+                mc.innerHTML = '<div class="card" style="padding:22px;margin:12px 0;border-radius:14px;">' +
+                    '<h1 style="margin:0 0 8px 0;font-size:21px;line-height:1.3;color:var(--text-primary,#0f172a);">' + title + '</h1>' +
+                    '<p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:var(--text-secondary,#475569);">' + desc + '</p>' +
+                    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">' + linksHtml + '</div>' +
+                '</div>';
+            })();
+        </script>
         <div class="sidebar" id="main-sidebar" style="display:none;">
             <!-- Dynamically populated by routing engine -->
         </div>
@@ -657,5 +745,9 @@
     <script defer src="/js/3-ui-progress.js?v=119"></script>
     <script defer src="/js/4-quiz-engine.js?v=119"></script>
     <script defer src="/js/5-ai-tutor.js?v=119"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
 </body>
 </html>
