@@ -1400,7 +1400,7 @@ window.recordMcqsSrsOutcome = function(qId, isCorrect, pathStr = '') {
 // PHASE 4.3: TRUE OFFLINE CHAPTER DOWNLOADS, DIAGRAM CACHE & AUTO-SYNC QUEUE
 // ==========================================
 // Paste your Firebase Console -> Project Settings -> Cloud Messaging -> Web Push VAPID Key here in Part 3:
-window.MCQS_FCM_VAPID_KEY = '';
+window.MCQS_FCM_VAPID_KEY = 'BD6-bplgfIFlYzxmkoEgYfHN_y21NnlylrupsTXA_ClzWYa1zyXS4_LVDXzcdrfWW2SVoKFTiQ6c5F2djN6AKcM';
 window.MCQS_OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 
 const _OFFLINE_MANIFEST_KEY = 'mcqsprep_offline_chapters_manifest_v1';
