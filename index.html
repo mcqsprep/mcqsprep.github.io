@@ -316,9 +316,12 @@
             var title = document.title;
             var desc = '';
             var robots = 'index, follow';
-            if (head === 'admin' || head === 'admin-panel' || head === 'quiz' || head === 'cbt' || head === 'bookmarks' || head === 'diary' || head === 'progress') {
+            if (head === 'admin' || head === 'admin-panel' || head === 'quiz' || head === 'cbt' || head === 'revision' || head === 'bookmarks' || head === 'diary' || head === 'progress') {
                 title = prettySlug(head) + ' | MCQsPrep';
                 robots = 'noindex, nofollow';
+            } else if (head === 'flashcards') {
+                title = 'NCERT Formula & High-Yield 3D Flashcards (NEET, JEE & Boards) | MCQsPrep';
+                desc = 'Revise high-yield NEET, JEE & Board formulas, chemical reactions, and NCERT lines in 5 minutes with interactive 3D flip-cards on MCQsPrep.';
             } else if (head === 'custom-setup') {
                 title = 'Custom Mock Test Builder (20–250 MCQs) | MCQsPrep';
                 desc = 'Create free multi-subject and multi-chapter NEET, JEE, Boards & GK mock tests with Easy, Medium, Hard & Mixed difficulty tiers on MCQsPrep.';
@@ -362,9 +365,9 @@
     </script>
 
     <!-- 🚀 Prioritize core app scripts ahead of heavy third-party CDNs for fast mobile & Googlebot render -->
-    <link rel="preload" as="script" href="/js/1-config.js?v=123">
-    <link rel="preload" as="script" href="/js/2-auth-router.js?v=123">
-    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=123">
+    <link rel="preload" as="script" href="/js/1-config.js?v=124">
+    <link rel="preload" as="script" href="/js/2-auth-router.js?v=124">
+    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=124">
 
     <link rel="stylesheet" href="/style.css?v=32">
 
@@ -526,7 +529,7 @@
                 var p = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
                 var segs = p === '/' ? [] : p.replace(/^\/+/, '').split('/').filter(Boolean);
                 var head = (segs[0] || '').toLowerCase();
-                if (['admin', 'admin-panel', 'quiz', 'cbt', 'bookmarks', 'diary', 'progress'].indexOf(head) !== -1) return;
+                if (['admin', 'admin-panel', 'quiz', 'cbt', 'revision', 'flashcards', 'bookmarks', 'diary', 'progress'].indexOf(head) !== -1) return;
 
                 var acronyms = {
                     'neet': 'NEET', 'neet-ug': 'NEET-UG', 'jee': 'JEE', 'gk': 'GK',
@@ -696,7 +699,7 @@
     <div id="feedbackModal" class="modal-overlay"><div class="modal-content" style="text-align: center;"><button class="close-modal" onclick="closeFeedbackModal()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">⭐ Feedback</h2><div style="background: var(--bg-elevated); padding: 22px; border-radius: 12px; border:1px solid var(--border-subtle);"><div style="margin-bottom: 20px;"><button id="star-1" class="star-btn" onclick="updateStarUI(1)">★</button><button id="star-2" class="star-btn" onclick="updateStarUI(2)">★</button><button id="star-3" class="star-btn" onclick="updateStarUI(3)">★</button><button id="star-4" class="star-btn" onclick="updateStarUI(4)">★</button><button id="star-5" class="star-btn" onclick="updateStarUI(5)">★</button></div><textarea id="platformFeedbackText" class="input-field" placeholder="Tell us what you like..."></textarea><button id="submitFeedbackBtn" class="btn-exam btn-yellow-glow" onclick="submitPlatformFeedback()" style="width: 100%; background: var(--primary-yellow); color: #000;">Submit</button></div></div></div>
     
     <div id="editTopicModal" class="modal-overlay"><div class="modal-content" style="max-width: 450px;"><button class="close-modal" onclick="closeEditTopicModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">✏️ Edit Folder</h2><input type="hidden" id="editTopicId"><input type="text" id="editTopicName" class="input-field"><input type="text" id="editTopicIcon" class="input-field" placeholder="Paste any icon/emoji here, or click Auto / Delete Icon below" maxlength="16"><select id="editTopicType" class="input-field"><option value="both">📂 Parent Category</option><option value="mcq">📝 MCQs Practice</option><option value="pdf">📄 PDF Material</option></select><button class="btn-exam btn-green-glow" onclick="saveEditedTopic()" style="width:100%; background:var(--correct-green);">Save Changes</button></div></div>
-    <div id="editModal" class="modal-overlay"><div class="modal-content" style="max-width: 600px;"><button class="close-modal" onclick="closeEditModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">✏️ Edit MCQ</h2><input type="hidden" id="editDocId"><textarea id="editQuestion" class="input-field" style="min-height:80px;"></textarea><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptA" class="input-field" placeholder="A"><input type="text" id="editOptB" class="input-field" placeholder="B"></div><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptC" class="input-field" placeholder="C"><input type="text" id="editOptD" class="input-field" placeholder="D"></div><div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;"><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="A" class="editCorrectCb"> A</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="B" class="editCorrectCb"> B</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="C" class="editCorrectCb"> C</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="D" class="editCorrectCb"> D</label></div><select id="editDifficulty" class="input-field"><option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option><option value="Mixed">Mixed</option></select><textarea id="editExplanation" class="input-field" placeholder="Explanation..."></textarea><button class="btn-exam btn-green-glow" onclick="saveEditedMCQ()" style="width:100%; background:var(--correct-green);">Save Changes</button></div></div>
+    <div id="editModal" class="modal-overlay"><div class="modal-content" style="max-width: 600px;"><button class="close-modal" onclick="closeEditModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">✏️ Edit MCQ</h2><input type="hidden" id="editDocId"><textarea id="editQuestion" class="input-field" style="min-height:80px;"></textarea><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptA" class="input-field" placeholder="A"><input type="text" id="editOptB" class="input-field" placeholder="B"></div><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptC" class="input-field" placeholder="C"><input type="text" id="editOptD" class="input-field" placeholder="D"></div><div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;"><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="A" class="editCorrectCb"> A</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="B" class="editCorrectCb"> B</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="C" class="editCorrectCb"> C</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="D" class="editCorrectCb"> D</label></div><select id="editDifficulty" class="input-field"><option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option><option value="Mixed">Mixed</option></select><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editPyqTag" class="input-field" placeholder="PYQ Tag (e.g. NEET 2024)"><input type="text" id="editNcertRef" class="input-field" placeholder="NCERT Ref (e.g. Class 11 • Pg 42)"></div><textarea id="editExplanation" class="input-field" placeholder="Explanation..."></textarea><button class="btn-exam btn-green-glow" onclick="saveEditedMCQ()" style="width:100%; background:var(--correct-green);">Save Changes</button></div></div>
 
     <!-- 📱 FLOATING LIGHT DOCK -->
     <div class="mobile-app-bottom-bar" id="mobileAppDock">
@@ -740,11 +743,11 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="/js/1-config.js?v=123"></script>
-    <script defer src="/js/2-auth-router.js?v=123"></script>
-    <script defer src="/js/3-ui-progress.js?v=123"></script>
-    <script defer src="/js/4-quiz-engine.js?v=123"></script>
-    <script defer src="/js/5-ai-tutor.js?v=123"></script>
+    <script defer src="/js/1-config.js?v=124"></script>
+    <script defer src="/js/2-auth-router.js?v=124"></script>
+    <script defer src="/js/3-ui-progress.js?v=124"></script>
+    <script defer src="/js/4-quiz-engine.js?v=124"></script>
+    <script defer src="/js/5-ai-tutor.js?v=124"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>

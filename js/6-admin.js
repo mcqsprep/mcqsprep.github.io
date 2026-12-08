@@ -463,6 +463,7 @@ async function _renderAdminPanel() {
                 <div class="admin-pill ${adminCurrentTab === 'subtopic-search' ? 'active' : ''}" onclick="switchAdminTab('subtopic-search')">🔍 Subtopic Search Bars</div>
                 <div class="admin-pill ${adminCurrentTab === 'sidebar-links' ? 'active' : ''}" onclick="switchAdminTab('sidebar-links')">🔗 Quick Links & Essential</div>
                 <div class="admin-pill ${adminCurrentTab === 'custom-practice' ? 'active' : ''}" onclick="switchAdminTab('custom-practice')">🎯 Custom Practice</div>
+                <div class="admin-pill ${adminCurrentTab === 'flashcards' ? 'active' : ''}" onclick="switchAdminTab('flashcards')">🃏 Flashcards</div>
                 <div class="admin-pill ${adminCurrentTab === 'manage' ? 'active' : ''}" onclick="switchAdminTab('manage')">📋 Edit MCQs / PDFs</div>
                 <div class="admin-pill ${adminCurrentTab === 'reports' ? 'active' : ''}" onclick="switchAdminTab('reports')">🚨 Reports</div>
                 <div class="admin-pill ${adminCurrentTab === 'users' ? 'active' : ''}" onclick="switchAdminTab('users')">👥 Users</div>
@@ -712,6 +713,16 @@ async function _renderAdminPanel() {
                                         <option value="Medium">Medium</option>
                                         <option value="Hard">Hard</option>
                                     </select>
+                                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+                                        <div>
+                                            <label class="admin-label" style="color:#fdb813; margin-bottom:4px;">🏆 PYQ Year Tag (Optional)</label>
+                                            <input type="text" id="admPyqTag" class="input-field" placeholder="e.g. NEET 2024" style="margin:0; padding:8px 10px; font-size:12.5px;">
+                                        </div>
+                                        <div>
+                                            <label class="admin-label" style="color:#38bdf8; margin-bottom:4px;">📖 NCERT Ref (Optional)</label>
+                                            <input type="text" id="admNcertRef" class="input-field" placeholder="e.g. Class 11 • Pg 42" style="margin:0; padding:8px 10px; font-size:12.5px;">
+                                        </div>
+                                    </div>
                                     <div style="background:#111522; border:1px solid #2b2b36; border-radius:10px; padding:10px 12px; font-size:12px; color:#94a3b8; line-height:1.5;">
                                         💡 <b>Tip:</b> Upload your questions into <b>Easy</b>, <b>Medium</b>, and <b>Hard</b> folders, then use the <b>🎲 Auto-Generate Mixed Level</b> box above to build your <b>Mixed</b> set automatically!
                                     </div>
@@ -1097,6 +1108,52 @@ async function _renderAdminPanel() {
                 <div id="admin-cp-configured-list"></div>
             </div>
 
+            <!-- 6B. FLASHCARDS STUDIO TAB (PHASE 4.2) -->
+            <div id="admin-flashcards-view" style="display:${adminCurrentTab === 'flashcards' ? 'block' : 'none'};">
+                <div class="admin-panel-card" style="border-color:rgba(168,85,247,0.45);">
+                    <h3 class="admin-section-header" style="color:#c084fc;">🃏 Formula &amp; NCERT Flashcards Studio</h3>
+                    <label class="admin-label">1. Select Target Exam / Subject / Chapter Path</label>
+                    <div id="admin-fc-path-selectors" style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px;"></div>
+                    <div style="font-size:12.5px; color:#c084fc; margin-bottom:16px;"><b>Flashcard Path:</b> <span id="admin-fc-path-text" style="color:#fff;">None selected</span></div>
+
+                    <div class="admin-grid-2">
+                        <div>
+                            <label class="admin-label">Front Side (Formula Name / Prompt / Concept — Supports $LaTeX$)</label>
+                            <textarea id="admFcFront" class="input-field" style="min-height:80px;" placeholder="e.g. State the Nernst Equation at 298 K."></textarea>
+                        </div>
+                        <div>
+                            <label class="admin-label">Back Side (Formula / Mnemonic / NCERT Line — Supports $LaTeX$)</label>
+                            <textarea id="admFcBack" class="input-field" style="min-height:80px;" placeholder="e.g. $E_{cell} = E^\\circ_{cell} - \\frac{0.0591}{n}\\log Q$"></textarea>
+                        </div>
+                    </div>
+                    <div class="admin-grid-2">
+                        <div>
+                            <label class="admin-label">PYQ Year Tag (Optional)</label>
+                            <input type="text" id="admFcPyq" class="input-field" placeholder="e.g. NEET 2024 / JEE Main 2025">
+                        </div>
+                        <div>
+                            <label class="admin-label">NCERT Page Ref (Optional)</label>
+                            <input type="text" id="admFcNcert" class="input-field" placeholder="e.g. NCERT Class 12 • Pg 71">
+                        </div>
+                    </div>
+                    <button type="button" id="btnSaveSingleFc" class="btn-exam btn-green-glow" onclick="saveAdminSingleFlashcard()" style="padding:11px 22px; font-size:13.5px;">☁️ Save Flashcard</button>
+
+                    <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #334155;">
+                        <label class="admin-label" style="color:#38bdf8;">⚡ Bulk Quick-Add Flashcards (1 card per line: Front || Back || Optional NCERT Ref)</label>
+                        <textarea id="admFcBulkInput" class="input-field" style="min-height:90px; font-size:12.5px;" placeholder="Powerhouse of Cell || Mitochondria (Site of aerobic respiration & ATP synthesis) || NCERT Class 11 • Pg 134&#10;Escape Velocity Formula || $v_e = \\sqrt{\\frac{2GM}{R}} = \\sqrt{2gR}$ || NCERT Class 11 • Pg 193"></textarea>
+                        <button type="button" id="btnSaveBulkFc" class="btn-exam btn-yellow-glow" onclick="saveAdminBulkFlashcards()" style="padding:10px 20px; font-size:13px;">📚 Upload All Bulk Flashcards</button>
+                    </div>
+                </div>
+
+                <div class="admin-panel-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                        <h3 style="margin:0; font-size:16px; color:#fff;">📋 Uploaded Flashcards</h3>
+                        <button type="button" class="btn-exam" onclick="loadAdminFlashcardsList()" style="padding:6px 12px; font-size:12px;">🔄 Refresh</button>
+                    </div>
+                    <div id="admin-fc-list-mount"></div>
+                </div>
+            </div>
+
             <!-- 7. MANAGE CONTENT TAB -->
             <div id="admin-manage-view" style="display:${adminCurrentTab === 'manage' ? 'block' : 'none'};">
                 <div class="admin-panel-card">
@@ -1190,6 +1247,7 @@ async function _renderAdminPanel() {
     else if (adminCurrentTab === 'subtopic-search') { initAdminSubtopicSearchTab(); }
     else if (adminCurrentTab === 'sidebar-links') { initAdminSidebarLinksTab(); }
     else if (adminCurrentTab === 'custom-practice') { initAdminCustomPracticeTab(); }
+    else if (adminCurrentTab === 'flashcards') { initAdminFlashcardsTab(); }
     else if (adminCurrentTab === 'manage') { _buildManageSelectors(); loadContentForManagement(false); }
     else if (adminCurrentTab === 'reports') loadAdminReports();
     else if (adminCurrentTab === 'users') loadAdminUsers();
@@ -1238,6 +1296,8 @@ function clearAdminUploadForm(isSmartClear = false) {
     if (document.getElementById('admSmartPasteInput')) document.getElementById('admSmartPasteInput').value = "";
     if (document.getElementById('admNumericalAns')) document.getElementById('admNumericalAns').value = "";
     if (document.getElementById('admNumericalTol')) document.getElementById('admNumericalTol').value = "0";
+    if (document.getElementById('admPyqTag')) document.getElementById('admPyqTag').value = "";
+    if (document.getElementById('admNcertRef')) document.getElementById('admNcertRef').value = "";
     document.querySelectorAll('.admCorrectCb').forEach(cb => cb.checked = false); 
     if (document.getElementById('admPdfTitle')) document.getElementById('admPdfTitle').value = ""; 
     if (document.getElementById('admPdfFile')) document.getElementById('admPdfFile').value = ""; 
@@ -3765,6 +3825,18 @@ function parseSingleMCQBlockAccurate(rawBlock, defaultDifficulty = 'Mixed') {
         .trim();
 
     // 6. Automatically detect Match-the-Column written in ANY style (2 to 15 rows) and build the table!
+    let detectedPyqTag = '';
+    let detectedNcertRef = '';
+    const pyqRe = /[\[\(]\s*((?:NEET|AIPMT|AIIMS|JEE\s*(?:Main|Adv(?:anced)?)?|CBSE|Board|CUET|KVPY)[^\]\)]{0,28}\b(?:19|20)\d{2}[^\]\)]{0,20})\s*[\]\)]/i;
+    const pyqHit = questionStem.match(pyqRe);
+    if (pyqHit) {
+        detectedPyqTag = pyqHit[1].trim();
+        questionStem = questionStem.replace(pyqHit[0], ' ').replace(/\s{2,}/g, ' ').trim();
+    }
+    const ncertRe = /[\[\(]\s*(NCERT[^\]\)]{1,36})\s*[\]\)]/i;
+    const ncertHit = (questionStem + ' ' + explanation).match(ncertRe);
+    if (ncertHit) detectedNcertRef = ncertHit[1].trim();
+
     const matchDetection = autoExtractUniversalMatchTableFromQuestionStem(questionStem);
     questionStem = matchDetection.cleanQuestion;
 
@@ -3787,6 +3859,8 @@ function parseSingleMCQBlockAccurate(rawBlock, defaultDifficulty = 'Mixed') {
         correctAnswers,
         explanation: explanation.trim(),
         level: defaultDifficulty,
+        pyqTag: detectedPyqTag,
+        ncertRef: detectedNcertRef,
         showTools: Boolean(matchDetection.matchTable),
         questionImageBlob: null,
         questionImagePreviewUrl: '',
@@ -4572,6 +4646,8 @@ async function uploadAllBulkStagedMCQs() {
                 },
                 correctAnswers: item.correctAnswers,
                 explanation: finalExplanationHtml,
+                pyqTag: (item.pyqTag || '').trim(),
+                ncertRef: (item.ncertRef || '').trim(),
                 imageUrl: null,
                 questionImageUrl,
                 diagramUrl: uploadedDiagrams[0]?.url || null,
@@ -5063,6 +5139,8 @@ async function generateAutoMixedQuestionsForSubtopic() {
                     questionType: q.questionType || 'mcq',
                     numericalAnswer: q.numericalAnswer ?? null,
                     numericalTolerance: q.numericalTolerance ?? 0,
+                    pyqTag: q.pyqTag || '',
+                    ncertRef: q.ncertRef || '',
                     question: q.question || '',
                     options: q.options || {},
                     correctAnswers: q.correctAnswers || [],
@@ -5268,6 +5346,8 @@ async function processAdminUpload() {
                 options: qFormat === 'numerical' ? {} : options,
                 correctAnswers: qFormat === 'numerical' ? [] : correctAnswers,
                 explanation: finalExplanationHtml,
+                pyqTag: (document.getElementById('admPyqTag')?.value || '').trim(),
+                ncertRef: (document.getElementById('admNcertRef')?.value || '').trim(),
                 imageUrl: null,
                 questionImageUrl,
                 diagramUrl: uploadedDiagrams[0]?.url || null,
@@ -5477,6 +5557,8 @@ function openEditModal(docId) {
     document.getElementById('editOptD').value = d.options?.D || '';
     document.getElementById('editExplanation').value = d.explanation || '';
     document.getElementById('editDifficulty').value = d.level || 'Mixed';
+    if (document.getElementById('editPyqTag')) document.getElementById('editPyqTag').value = d.pyqTag || '';
+    if (document.getElementById('editNcertRef')) document.getElementById('editNcertRef').value = d.ncertRef || '';
     const corr = d.correctAnswers || [];
     document.querySelectorAll('.editCorrectCb').forEach(cb => { cb.checked = corr.includes(cb.value); });
     document.getElementById('editModal').style.display = 'flex';
@@ -5500,7 +5582,9 @@ async function saveEditedMCQ() {
     const level = document.getElementById('editDifficulty').value;
     if (!question || !options.A || !options.B || !correctAnswers.length) return alert('Fill required fields.');
 
-   await db.collection('content').doc(docId).update({ question, options, correctAnswers, explanation, level });
+   const pyqTag = (document.getElementById('editPyqTag')?.value || '').trim();
+    const ncertRef = (document.getElementById('editNcertRef')?.value || '').trim();
+    await db.collection('content').doc(docId).update({ question, options, correctAnswers, explanation, level, pyqTag, ncertRef });
     if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
     closeEditModal();
     showNotification('✅ Saved!');
@@ -6248,6 +6332,8 @@ async function syncAllPhase2Caches() {
                 imageUrl: d.imageUrl || null,
                 rawQuestionText: d.rawQuestionText || '',
                 sourceDifficulty: d.sourceDifficulty || '',
+                pyqTag: d.pyqTag || '',
+                ncertRef: d.ncertRef || '',
                 level: d.level || ''
             });
 
@@ -6336,6 +6422,35 @@ async function syncAllPhase2Caches() {
             sBytes += b;
         });
         flushSearchChunk();
+
+        // Pack custom flashcards into 1-read flashcard_packs chunks
+        let fcPackCount = 0;
+        try {
+            const oldFcPacks = await db.collection('flashcard_packs').get();
+            const fcCleanup = [];
+            oldFcPacks.forEach(d => fcCleanup.push({ type: 'delete', ref: d.ref }));
+            if (fcCleanup.length) await _commitBatchedFirestoreOps(fcCleanup);
+
+            const fcSnap = await db.collection('flashcards').get();
+            let fcChunk = [], fcBytes = 0, fcIdx = 0;
+            const flushFc = () => {
+                if (!fcChunk.length) return;
+                packOps.push({
+                    type: 'set',
+                    ref: db.collection('flashcard_packs').doc(`fc_chunk_${fcIdx}`),
+                    data: { chunkIndex: fcIdx, itemCount: fcChunk.length, items: fcChunk, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }
+                });
+                fcPackCount++; fcIdx++; fcChunk = []; fcBytes = 0;
+            };
+            fcSnap.forEach(doc => {
+                const f = { id: doc.id, ...doc.data() };
+                delete f.timestamp;
+                const b = encoder.encode(JSON.stringify(f)).length + 12;
+                if (fcChunk.length > 0 && (fcBytes + b) > MAX_CHUNK_BYTES) flushFc();
+                fcChunk.push(f); fcBytes += b;
+            });
+            flushFc();
+        } catch (fcErr) {}
 
         await _commitBatchedFirestoreOps(packOps);
 
@@ -6451,4 +6566,154 @@ async function generateAndDownloadSitemapXml(action = 'download') {
     } catch (err) {
         setStatus(`❌ <span style="color:#ef4444;">Error: ${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</span>`);
     }
+}
+
+// ==========================================
+// PHASE 4.2: ADMIN FLASHCARDS STUDIO FUNCTIONS
+// ==========================================
+let adminFcPickPath = [];
+
+function initAdminFlashcardsTab() {
+    _buildAdminFcPathSelectors();
+    loadAdminFlashcardsList();
+}
+
+function _buildAdminFcPathSelectors() {
+    const box = document.getElementById('admin-fc-path-selectors');
+    if (!box) return;
+    let html = '';
+    for (let i = 0; i <= adminFcPickPath.length; i++) {
+        const keys = getMergedChildKeysAtPath(adminFcPickPath.slice(0, i));
+        if (!keys.length) break;
+        html += `<select class="input-field" style="flex:1; min-width:165px; margin-bottom:0;" onchange="handleAdminFcPathChange(event, ${i})">`;
+        html += `<option value="" ${!adminFcPickPath[i] ? 'selected' : ''}>${i === 0 ? '-- Select Exam --' : '-- Stop Here / Select Subtopic --'}</option>`;
+        keys.forEach(k => {
+            html += `<option value="${k.replace(/"/g, '&quot;')}" ${adminFcPickPath[i] === k ? 'selected' : ''}>${k}</option>`;
+        });
+        html += `</select>`;
+        if (!adminFcPickPath[i]) break;
+    }
+    box.innerHTML = html;
+    const txt = document.getElementById('admin-fc-path-text');
+    if (txt) txt.innerText = adminFcPickPath.length ? adminFcPickPath.join(' > ') : 'None selected';
+}
+
+function handleAdminFcPathChange(event, depth) {
+    adminFcPickPath = adminFcPickPath.slice(0, depth);
+    if (event.target.value !== '') adminFcPickPath.push(event.target.value);
+    _buildAdminFcPathSelectors();
+}
+
+async function saveAdminSingleFlashcard() {
+    const targetPath = adminFcPickPath.join(' > ');
+    const front = (document.getElementById('admFcFront')?.value || '').trim();
+    const back = (document.getElementById('admFcBack')?.value || '').trim();
+    const pyqTag = (document.getElementById('admFcPyq')?.value || '').trim();
+    const ncertRef = (document.getElementById('admFcNcert')?.value || '').trim();
+    if (!targetPath || !front || !back) return showNotification('⚠️ Select a path and fill both Front and Back sides.');
+
+    const btn = document.getElementById('btnSaveSingleFc');
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+    try {
+        await db.collection('flashcards').add({
+            path: targetPath,
+            front: formatMultilineTextToHtml(front),
+            back: formatMultilineTextToHtml(back),
+            pyqTag,
+            ncertRef,
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+        document.getElementById('admFcFront').value = '';
+        document.getElementById('admFcBack').value = '';
+        document.getElementById('admFcPyq').value = '';
+        document.getElementById('admFcNcert').value = '';
+        showNotification('✅ Flashcard saved!');
+        loadAdminFlashcardsList();
+    } catch (e) {
+        showNotification('❌ Error: ' + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '☁️ Save Flashcard'; }
+    }
+}
+
+async function saveAdminBulkFlashcards() {
+    const targetPath = adminFcPickPath.join(' > ');
+    const raw = (document.getElementById('admFcBulkInput')?.value || '').trim();
+    if (!targetPath || !raw) return showNotification('⚠️ Select a path and paste at least one Front || Back line.');
+
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const items = [];
+    lines.forEach(line => {
+        const parts = line.split('||').map(s => s.trim());
+        if (parts.length >= 2 && parts[0] && parts[1]) {
+            items.push({
+                path: targetPath,
+                front: formatMultilineTextToHtml(parts[0]),
+                back: formatMultilineTextToHtml(parts[1]),
+                ncertRef: parts[2] || '',
+                pyqTag: parts[3] || ''
+            });
+        }
+    });
+    if (!items.length) return showNotification('⚠️ Use format: Front || Back (1 card per line).');
+
+    const btn = document.getElementById('btnSaveBulkFc');
+    if (btn) { btn.disabled = true; btn.innerText = 'Uploading...'; }
+    try {
+        for (let i = 0; i < items.length; i += 400) {
+            const batch = db.batch();
+            items.slice(i, i + 400).forEach(it => {
+                batch.set(db.collection('flashcards').doc(), { ...it, timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+            });
+            await batch.commit();
+        }
+        if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+        document.getElementById('admFcBulkInput').value = '';
+        showNotification(`🎉 Uploaded ${items.length} flashcards!`);
+        loadAdminFlashcardsList();
+    } catch (e) {
+        showNotification('❌ Bulk error: ' + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '📚 Upload All Bulk Flashcards'; }
+    }
+}
+
+async function loadAdminFlashcardsList() {
+    const mount = document.getElementById('admin-fc-list-mount');
+    if (!mount) return;
+    mount.innerHTML = `<p style="color:#94a3b8; text-align:center;">Loading flashcards...</p>`;
+    try {
+        const snap = await db.collection('flashcards').orderBy('timestamp', 'desc').limit(40).get();
+        if (snap.empty) {
+            mount.innerHTML = `<p style="color:#888; text-align:center; padding:24px;">No custom flashcards uploaded yet.</p>`;
+            return;
+        }
+        let html = '';
+        snap.forEach(doc => {
+            const d = doc.data();
+            html += `<div style="background:#1c1c24; border:1px solid #2b2b36; border-left:4px solid #a855f7; border-radius:10px; padding:12px 15px; margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                    <span class="badge-path">${window.escapeHtml(d.path || 'General')}</span>
+                    <button type="button" onclick="deleteAdminFlashcard('${doc.id}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:var(--wrong-red); padding:4px 10px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:700;">🗑️ Delete</button>
+                </div>
+                <div style="font-size:13.5px; color:#fff; font-weight:700; margin-bottom:4px;">Front: ${window.sanitizeHtml(d.front || '')}</div>
+                <div style="font-size:12.5px; color:#10b981;">Back: ${window.sanitizeHtml(d.back || '')}</div>
+                ${(d.pyqTag || d.ncertRef) ? `<div style="font-size:11px; color:#fdb813; margin-top:5px;">${window.escapeHtml([d.pyqTag, d.ncertRef].filter(Boolean).join(' • '))}</div>` : ''}
+            </div>`;
+        });
+        mount.innerHTML = html;
+    } catch (e) {
+        mount.innerHTML = `<p style="color:var(--wrong-red);">Error: ${window.escapeHtml(e.message)}</p>`;
+    }
+}
+
+async function deleteAdminFlashcard(docId) {
+    if (!confirm('Delete this flashcard?')) return;
+    try {
+        await db.collection('flashcards').doc(docId).delete();
+        if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+        showNotification('🗑️ Flashcard deleted!');
+        loadAdminFlashcardsList();
+    } catch (e) { showNotification('❌ Error: ' + e.message); }
 }

@@ -6025,6 +6025,14 @@ function handleLiveSearch() {
                     </div>
                 </div>
 
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:9px;">
+                    <button type="button" onclick="window.openRevisionHub('srs')" style="background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.45); padding:9px 10px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer;">
+                        🧠 SRS Queue (${typeof window.getMcqsSrsDueCount === 'function' ? window.getMcqsSrsDueCount().due : 0} Due)
+                    </button>
+                    <button type="button" onclick="window.openRevisionHub('flashcards')" style="background:rgba(168,85,247,0.16); color:#c084fc; border:1px solid rgba(168,85,247,0.45); padding:9px 10px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer;">
+                        🃏 3D NCERT Flashcards
+                    </button>
+                </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button type="button" id="btnLaunchSmartClinic" onclick="launchSmartMistakeClinicSession()" style="flex:2; min-width:180px; background:linear-gradient(135deg, #38bdf8, #0284c7); color:#fff; border:none; padding:11px 16px; border-radius:10px; font-size:13px; font-weight:900; cursor:pointer; box-shadow:0 6px 20px rgba(56,189,248,0.3);">
                         ⚡ Launch Selected Clinic Session &rarr;
@@ -6888,7 +6896,7 @@ function handleLiveSearch() {
                 </div>
             </div>
             <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
-            <button type="button" class="web-nav-pill-btn" onclick="scrollToWebsiteSection('mcqs-mistake-clinic-anchor')">🧬 Clinic</button>
+            <button type="button" class="web-nav-pill-btn" onclick="window.openRevisionHub('srs')">🧠 Revision</button>
             <button type="button" class="web-nav-pill-btn" onclick="window.location.hash='#/progress'">📊 Analytics</button>
             <button type="button" class="web-nav-pill-btn" onclick="showLeaderboardOptions()">🏆 Ranks</button>
             <button type="button" class="web-nav-pill-btn web-nav-pill-cta" onclick="scrollToWebsiteSection('mcqs-home-categories-anchor')">Start Practicing</button>
@@ -10374,6 +10382,14 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                                 <div style="font-size:9.5px; color:#38bdf8; margin-top:2px; font-weight:700;">Open Notes &rarr;</div>
                             </div>
                         </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+                            <button type="button" onclick="window.openRevisionHub('srs')" style="background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.45); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                🧠 SRS (${typeof window.getMcqsSrsDueCount === 'function' ? window.getMcqsSrsDueCount().due : 0} Due)
+                            </button>
+                            <button type="button" onclick="window.openRevisionHub('flashcards')" style="background:rgba(168,85,247,0.18); color:#c084fc; border:1px solid rgba(168,85,247,0.45); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                🃏 3D Flashcards
+                            </button>
+                        </div>
                     </div>
 
                     <!-- CARD C: 60-SECOND SPEED BLITZ -->
@@ -11275,6 +11291,7 @@ renderSaAppCustomMockCard();
                             <span style="background:var(--status-purple-bg); color:var(--status-purple); border:1px solid var(--status-purple-border); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">#${idx + 1} • ${topicLbl}</span>
                             <button onclick="removeBookmark('${q.id}')" style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); color:var(--status-danger); border-radius:8px; padding:4px 10px; cursor:pointer; font-size:11.5px; font-weight:800;">✕ Remove</button>
                         </div>
+                        ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
                         <div style="font-weight:600; font-size:15px; line-height:1.6; margin-bottom:14px; color:var(--text-primary);" id="bmQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
                         ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:180px; max-width:100%; border-radius:10px; margin-bottom:14px; display:block; border:1px solid var(--border-subtle);">` : ''}
 
@@ -12902,6 +12919,7 @@ renderSaAppCustomMockCard();
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); goHome()"><span>🏠 Home</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" style="color:#1d4ed8; background:#eff6ff;" onclick="toggleMobileWebDrawer(false); window.openCbtArena('tests')"><span>🖥️ All-India NTA CBT Arena</span><span style="color:#2563eb;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); forceCwStep1()"><span>🎯 Custom Mock Builder</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRevisionHub('flashcards')"><span>🃏 3D NCERT Flashcards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/bookmarks'"><span>🔖 Saved Bookmarks</span><span style="color:#94a3b8;">›</span></div>
@@ -13266,6 +13284,21 @@ renderSaAppCustomMockCard();
                     </button>
                     <div style="text-align:center; font-size:11px; color:#64748b; margin-top:8px; font-weight:600;">
                         Works on Android • iPhone / iPad • Chrome • Safari • Samsung • Edge
+                    </div>
+                </section>
+
+                <!-- 3B. 5-MINUTE 3D NCERT FLASHCARDS & SRS CARD (MOBILE WEBSITE WHITE THEME) -->
+                <section class="mw-section-card" style="background:linear-gradient(155deg, #f5f3ff 0%, #ffffff 55%, #ecfdf5 100%); border:1.5px solid #c4b5fd;">
+                    <div class="mw-sec-head" style="border-bottom-color:#ede9fe;">
+                        <div>
+                            <h2 class="mw-sec-title">🃏 5-Min 3D NCERT &amp; Formula Flashcards</h2>
+                            <div class="mw-sec-sub">Flip-card revision for formulas, reactions &amp; high-yield NCERT lines</div>
+                        </div>
+                        <span style="background:#ede9fe; color:#6d28d9; font-size:10px; font-weight:900; padding:3px 8px; border-radius:999px;">NEW</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:8px;">
+                        <button type="button" class="mw-btn-primary" style="background:#7c3aed !important; width:100%;" onclick="window.openRevisionHub('flashcards')">🃏 Open Flashcards &rarr;</button>
+                        <button type="button" class="mw-btn-outline" style="width:100%; border-color:#10b981 !important; color:#047857 !important;" onclick="window.openRevisionHub('srs')">🧠 SRS Queue</button>
                     </div>
                 </section>
 

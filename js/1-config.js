@@ -1272,3 +1272,116 @@ window.bumpContentCacheVersion = async function() {
         sessionStorage.removeItem('mcqs_cache_versions_v2');
     } catch (e) {}
 };
+
+// ==========================================
+// PHASE 4.2: PYQ YEAR / NCERT PAGE TRUST BADGES & 1-DOC SRS CAPTURE ENGINE
+// ==========================================
+window.renderMcqsTrustBadgesHtml = function(q) {
+    if (!q || typeof q !== 'object') return '';
+    const pyq = String(q.pyqTag || '').trim();
+    const ncert = String(q.ncertRef || '').trim();
+    if (!pyq && !ncert) return '';
+
+    const badges = [];
+    if (pyq) {
+        badges.push(`<span style="display:inline-flex; align-items:center; gap:5px; background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:900; letter-spacing:0.2px;">🏆 ${window.escapeHtml(pyq)}</span>`);
+    }
+    if (ncert) {
+        badges.push(`<span style="display:inline-flex; align-items:center; gap:5px; background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">📖 ${window.escapeHtml(ncert)}</span>`);
+    }
+    return `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">${badges.join('')}</div>`;
+};
+
+window.getMcqsSrsDueCount = function() {
+    try {
+        const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+        const key = `mcqsprep_srs_queue_v1_${u ? u.uid : 'guest'}`;
+        const map = JSON.parse(localStorage.getItem(key) || '{}');
+        const now = Date.now();
+        let due = 0, active = 0;
+        Object.keys(map).forEach(id => {
+            const it = map[id];
+            if (!it || (Number(it.b) || 1) >= 5) return;
+            active++;
+            if ((Number(it.n) || 0) <= now) due++;
+        });
+        return { due, active };
+    } catch (e) {
+        return { due: 0, active: 0 };
+    }
+};
+
+window.recordMcqsSrsBatch = async function(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) return;
+    const INTERVALS = { 1: 1, 2: 3, 3: 7, 4: 21 };
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+    const uid = u ? u.uid : null;
+    const localKey = `mcqsprep_srs_queue_v1_${uid || 'guest'}`;
+
+    let map = {};
+    try { map = JSON.parse(localStorage.getItem(localKey) || '{}') || {}; } catch (e) { map = {}; }
+
+    const now = Date.now();
+    let changed = false;
+
+    entries.forEach(item => {
+        if (!item || !item.id) return;
+        const qId = String(item.id);
+        const prev = map[qId];
+
+        if (!item.isCorrect) {
+            // Wrong answer: enter/reset to Box 1 (1-day spaced review) and increment lapse count
+            map[qId] = {
+                b: 1,
+                n: now + (1 * DAY_MS),
+                l: (Number(prev?.l) || 0) + 1,
+                p: String(item.path || prev?.p || ''),
+                s: now
+            };
+            changed = true;
+        } else if (prev && (Number(prev.b) || 1) < 5) {
+            // Correct answer on an existing SRS mistake: promote to next interval box
+            const nextBox = Math.min(5, (Number(prev.b) || 1) + 1);
+            const days = INTERVALS[nextBox] || 3650;
+            map[qId] = {
+                b: nextBox,
+                n: now + (days * DAY_MS),
+                l: Number(prev.l) || 0,
+                p: String(item.path || prev.p || ''),
+                s: now
+            };
+            changed = true;
+        }
+    });
+
+    if (!changed) return;
+
+    // Keep single-doc SRS map safely capped at 800 items (prune oldest mastered Box 5 entries first)
+    const keys = Object.keys(map);
+    if (keys.length > 800) {
+        const masteredSorted = keys
+            .filter(k => (Number(map[k]?.b) || 1) >= 5)
+            .sort((a, b) => (Number(map[a]?.s) || 0) - (Number(map[b]?.s) || 0));
+        let excess = keys.length - 800;
+        for (let i = 0; i < masteredSorted.length && excess > 0; i++, excess--) {
+            delete map[masteredSorted[i]];
+        }
+    }
+
+    try { localStorage.setItem(localKey, JSON.stringify(map)); } catch (e) {}
+
+    if (uid && typeof db !== 'undefined') {
+        try {
+            await db.collection('users').doc(uid).collection('srs_queue').doc('main').set({
+                items: map,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: false });
+        } catch (e) {}
+    }
+};
+
+window.recordMcqsSrsOutcome = function(qId, isCorrect, pathStr = '') {
+    if (!qId) return;
+    return window.recordMcqsSrsBatch([{ id: qId, isCorrect: Boolean(isCorrect), path: pathStr }]);
+};

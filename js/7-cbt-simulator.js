@@ -1639,6 +1639,7 @@
                             </div>
                         </div>
 
+                        ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
                         <div class="quiz-question-text" id="cbtQuestionText" style="font-size:${effectiveFont}px;">${_san(q.question)}</div>
                         ${q.imageUrl ? `<img src="${_esc(q.imageUrl)}" class="quiz-image" onclick="if(typeof openStudentDiagramLightbox==='function') openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
                         ${answerHtml}
@@ -1883,6 +1884,17 @@
             } catch (e) {}
         }
 
+        if (typeof window.recordMcqsSrsBatch === 'function') {
+            const cbtSrsEntries = [];
+            _state.questions.forEach(q => {
+                const ev = evalMap[q.id];
+                if (ev && ev.evaluated) {
+                    cbtSrsEntries.push({ id: q.id, isCorrect: Boolean(ev.isCorrect), path: q.path || cfg.quizPath });
+                }
+            });
+            if (cbtSrsEntries.length > 0) window.recordMcqsSrsBatch(cbtSrsEntries);
+        }
+
         if (typeof window.recordDailyStreakProgress === 'function' && attemptedIds.length > 0) {
             try { await window.recordDailyStreakProgress(attemptedIds, true); } catch (e) {}
         }
@@ -2011,6 +2023,7 @@
                         <span style="color:var(--text-secondary); font-size:11.5px; font-weight:800;">Q${idx + 1} • ${_esc(q.__cbtSection)} • ${Math.floor((_state.timeSpent[q.id] || 0) / 1000)}s</span>
                         ${badge}
                     </div>
+                    ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
                     <div style="font-weight:600; font-size:14px; margin-bottom:10px;">${_san(q.question)}</div>
                     ${q.imageUrl ? `<img src="${_esc(q.imageUrl)}" style="max-height:150px; border-radius:8px; margin-bottom:10px; display:block; cursor:zoom-in;" onclick="if(typeof openStudentDiagramLightbox==='function') openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
                     ${ansBlock}

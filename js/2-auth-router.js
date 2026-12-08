@@ -753,7 +753,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard', 'board',
-        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'admin', 'admin-panel', 'path'
+        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'revision', 'flashcards', 'admin', 'admin-panel', 'path'
     ]);
 
     function slugifySegment(str) {
@@ -912,6 +912,8 @@ window.McqsRouter = (function() {
         if (head === 'diary') return '/diary';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
+        if (head === 'revision') return '/revision';
+        if (head === 'flashcards') return '/flashcards';
         if (head === 'admin') return '/admin';
         if (head === 'admin-panel') return '/admin-panel';
 
@@ -973,6 +975,8 @@ window.McqsRouter = (function() {
         if (head === 'diary') return { type: 'diary', key: 'diary', segments: segs };
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
+        if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
+        if (head === 'flashcards') return { type: 'flashcards', key: 'flashcards', segments: segs };
         if (head === 'admin') return { type: 'admin', key: 'admin', segments: segs };
         if (head === 'admin-panel') return { type: 'admin-panel', key: 'admin-panel', segments: segs };
 
@@ -1127,6 +1131,17 @@ window.McqsRouter = (function() {
             canonicalPath = '/cbt';
             robots = 'noindex, nofollow';
             crumbs = [];
+        } else if (route.type === 'revision') {
+            title = 'Smart Spaced Repetition (SRS) Mistake Revision | MCQsPrep';
+            canonicalPath = '/revision';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'flashcards') {
+            title = 'NCERT Formula & High-Yield 3D Flashcards (NEET, JEE & Boards) | MCQsPrep';
+            desc = 'Revise high-yield NEET, JEE & Board formulas, chemical reactions, and NCERT lines in 5 minutes with interactive 3D flip-cards on MCQsPrep.';
+            canonicalPath = '/flashcards';
+            robots = 'index, follow';
+            crumbs.push({ name: '3D Flashcards', url: SITE_ORIGIN + '/flashcards' });
         } else if (route.type === 'admin' || route.type === 'admin-panel') {
             title = 'Admin Workspace | MCQsPrep';
             canonicalPath = '/' + route.type;
@@ -1491,6 +1506,61 @@ async function openCbtRoute() {
     }
 }
 
+// ==========================================
+// PHASE 4.2: ON-DEMAND LAZY LOADER FOR SRS & 3D FLASHCARDS
+// ==========================================
+window.__mcqsSrsLoadPromise = null;
+window.__mcqsPendingSrsTab = null;
+
+window.loadSrsModule = function() {
+    if (window.McqsSrsHub && typeof window.McqsSrsHub.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsSrsLoadPromise) return window.__mcqsSrsLoadPromise;
+
+    window.__mcqsSrsLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/8-srs-flashcards.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsSrsLoadPromise = null;
+            reject(new Error('Failed to load Smart Revision & Flashcards module. Check your internet connection.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsSrsLoadPromise;
+};
+
+window.openRevisionHub = function(tab = 'srs') {
+    window.__mcqsPendingSrsTab = tab === 'flashcards' ? 'flashcards' : 'srs';
+    const targetUrl = tab === 'flashcards' ? '/flashcards' : '/revision';
+    if (window.McqsRouter) window.McqsRouter.navigate(targetUrl);
+    else window.location.hash = '#' + targetUrl;
+};
+
+async function openRevisionRoute(defaultTab) {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsSrsHub && typeof window.McqsSrsHub.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:36px 22px;">
+            <div style="font-size:36px; margin-bottom:10px;">🧠</div>
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Loading Smart Revision &amp; Flashcards...</p>
+        </div>`;
+    }
+    try {
+        await window.loadSrsModule();
+        const rType = window.McqsRouter.getRoute().type;
+        if (rType !== 'revision' && rType !== 'flashcards') return;
+        const tab = window.__mcqsPendingSrsTab || defaultTab || (rType === 'flashcards' ? 'flashcards' : 'srs');
+        window.__mcqsPendingSrsTab = null;
+        window.McqsSrsHub.mountRoute(tab);
+    } catch (err) {
+        if (mc) {
+            mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Revision Hub</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+        }
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1556,6 +1626,10 @@ function handleRouting() {
             if (typeof _initiateQuizEngine === 'function') _initiateQuizEngine();
         } else if (route.type === 'cbt') {
             openCbtRoute();
+        } else if (route.type === 'revision') {
+            openRevisionRoute('srs');
+        } else if (route.type === 'flashcards') {
+            openRevisionRoute('flashcards');
         } else if (route.type === 'progress') {
             if (typeof _renderProgressSelection === 'function') _renderProgressSelection();
         } else if (route.type === 'progress-detail') {

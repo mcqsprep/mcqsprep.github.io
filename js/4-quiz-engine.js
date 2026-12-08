@@ -1257,6 +1257,7 @@ function renderQuizInterface() {
 
         <div class="question-palette">${paletteHtml}</div>
 
+        ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
         <div class="quiz-question-text" id="qText">${window.sanitizeHtml(q.question)}</div>${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
         
         <div id="options-container">
@@ -1512,6 +1513,17 @@ async function submitQuiz(skipConfirm = false) {
         }
     }
 
+    if (typeof window.recordMcqsSrsBatch === 'function') {
+        const srsEntries = [];
+        currentQuestions.forEach(q => {
+            const uAns = userAnswers[q.id];
+            if (uAns !== undefined && uAns !== null && String(uAns).trim() !== '') {
+                srsEntries.push({ id: q.id, isCorrect: _qeIsAnsweredCorrectly(q, uAns), path: q.path || currentQuizPath });
+            }
+        });
+        if (srsEntries.length > 0) window.recordMcqsSrsBatch(srsEntries);
+    }
+
     _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown);
 }
 
@@ -1612,6 +1624,7 @@ function _renderQuizReview(filterMode) {
                 <span style="color:var(--text-secondary); font-size:12px; font-weight:bold;">Q${index + 1}</span>
                 ${badge}
             </div>
+            ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
             <div style="font-weight:500; font-size:15px; margin-bottom:15px; color:var(--text-primary);" id="revQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
             ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid var(--border-subtle); cursor:zoom-in;" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
             
