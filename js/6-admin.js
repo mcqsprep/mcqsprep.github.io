@@ -1108,47 +1108,87 @@ async function _renderAdminPanel() {
                 <div id="admin-cp-configured-list"></div>
             </div>
 
-            <!-- 6B. FLASHCARDS STUDIO TAB (PHASE 4.2) -->
+            <!-- 6B. FLASHCARDS STUDIO TAB (PHASE 4.2 COMPLETE) -->
             <div id="admin-flashcards-view" style="display:${adminCurrentTab === 'flashcards' ? 'block' : 'none'};">
                 <div class="admin-panel-card" style="border-color:rgba(168,85,247,0.45);">
-                    <h3 class="admin-section-header" style="color:#c084fc;">🃏 Formula &amp; NCERT Flashcards Studio</h3>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(168,85,247,0.25); padding-bottom:14px; margin-bottom:16px;">
+                        <div>
+                            <h3 style="margin:0; font-size:18px; color:#c084fc;">🃏 Formula &amp; NCERT Flashcards Studio</h3>
+                            <span style="font-size:12px; color:var(--text-muted);">Create 3D active-recall cards for formulas, reactions, diagrams &amp; 1-line NCERT facts.</span>
+                        </div>
+                        <button type="button" class="btn-exam" onclick="switchAdminTab('settings')" style="background:rgba(16,185,129,0.14); color:#10b981; border:1px solid rgba(16,185,129,0.4); padding:7px 13px; font-size:12px;">⚡ Sync Flashcard Packs &rarr;</button>
+                    </div>
+
                     <label class="admin-label">1. Select Target Exam / Subject / Chapter Path</label>
                     <div id="admin-fc-path-selectors" style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px;"></div>
-                    <div style="font-size:12.5px; color:#c084fc; margin-bottom:16px;"><b>Flashcard Path:</b> <span id="admin-fc-path-text" style="color:#fff;">None selected</span></div>
+                    <div style="font-size:12.5px; color:#c084fc; background:rgba(168,85,247,0.08); border:1px solid rgba(168,85,247,0.28); padding:9px 13px; border-radius:8px; margin-bottom:16px;">
+                        <b>Flashcard Path:</b> <span id="admin-fc-path-text" style="color:#fff;">None selected</span>
+                    </div>
 
                     <div class="admin-grid-2">
                         <div>
                             <label class="admin-label">Front Side (Formula Name / Prompt / Concept — Supports $LaTeX$)</label>
-                            <textarea id="admFcFront" class="input-field" style="min-height:80px;" placeholder="e.g. State the Nernst Equation at 298 K."></textarea>
+                            <textarea id="admFcFront" class="input-field" style="min-height:85px;" placeholder="e.g. State the Nernst Equation at 298 K." oninput="updateAdminFcLivePreview()" onpaste="handleAdminFcImagePaste(event)"></textarea>
                         </div>
                         <div>
                             <label class="admin-label">Back Side (Formula / Mnemonic / NCERT Line — Supports $LaTeX$)</label>
-                            <textarea id="admFcBack" class="input-field" style="min-height:80px;" placeholder="e.g. $E_{cell} = E^\\circ_{cell} - \\frac{0.0591}{n}\\log Q$"></textarea>
+                            <textarea id="admFcBack" class="input-field" style="min-height:85px;" placeholder="e.g. $E_{cell} = E^\\circ_{cell} - \\frac{0.0591}{n}\\log Q$" oninput="updateAdminFcLivePreview()" onpaste="handleAdminFcImagePaste(event)"></textarea>
                         </div>
                     </div>
+
+                    <div style="background:#111522; border:1px solid rgba(56,189,248,0.35); border-left:4px solid #38bdf8; border-radius:10px; padding:11px 14px; margin-bottom:14px;" onpaste="handleAdminFcImagePaste(event)">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div>
+                                <div style="font-size:12px; font-weight:800; color:#38bdf8;">📐 Optional Diagram / Reaction Image (Front Side)</div>
+                                <div style="font-size:11px; color:#94a3b8;">Upload an image or press Ctrl+V inside Front/Back box to attach a diagram.</div>
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <input type="file" id="admFcImageFile" accept="image/*" style="display:none;" onchange="handleAdminFcFileSelect(this)">
+                                <button type="button" class="btn-exam" onclick="document.getElementById('admFcImageFile').click()" style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.4); padding:6px 12px; font-size:11.5px;">📁 Upload Diagram</button>
+                                <button type="button" id="btnClearAdmFcImg" class="btn-exam" onclick="clearAdminFcImage()" style="display:none; background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.4); padding:6px 10px; font-size:11.5px;">✕ Remove</button>
+                            </div>
+                        </div>
+                        <div id="admFcImgPreviewWrap" style="display:none; margin-top:10px; background:#fff; padding:8px; border-radius:8px; text-align:center;">
+                            <img id="admFcImgPreview" src="" style="max-height:140px; max-width:100%; object-fit:contain; display:block; margin:0 auto;">
+                        </div>
+                    </div>
+
                     <div class="admin-grid-2">
                         <div>
-                            <label class="admin-label">PYQ Year Tag (Optional)</label>
+                            <label class="admin-label">🏆 PYQ Year Tag (Optional)</label>
                             <input type="text" id="admFcPyq" class="input-field" placeholder="e.g. NEET 2024 / JEE Main 2025">
                         </div>
                         <div>
-                            <label class="admin-label">NCERT Page Ref (Optional)</label>
+                            <label class="admin-label">📖 NCERT Page Ref (Optional)</label>
                             <input type="text" id="admFcNcert" class="input-field" placeholder="e.g. NCERT Class 12 • Pg 71">
                         </div>
                     </div>
+
+                    <div id="admFcLivePreviewBox" style="display:none; background:#090e1a; border:1px solid rgba(168,85,247,0.4); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+                        <div style="font-size:10.5px; font-weight:800; color:#c084fc; text-transform:uppercase; margin-bottom:6px;">👁️ Live KaTeX Flashcard Preview</div>
+                        <div id="admFcLivePreviewContent" style="font-size:13.5px; line-height:1.55;"></div>
+                    </div>
+
                     <button type="button" id="btnSaveSingleFc" class="btn-exam btn-green-glow" onclick="saveAdminSingleFlashcard()" style="padding:11px 22px; font-size:13.5px;">☁️ Save Flashcard</button>
 
                     <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #334155;">
-                        <label class="admin-label" style="color:#38bdf8;">⚡ Bulk Quick-Add Flashcards (1 card per line: Front || Back || Optional NCERT Ref)</label>
-                        <textarea id="admFcBulkInput" class="input-field" style="min-height:90px; font-size:12.5px;" placeholder="Powerhouse of Cell || Mitochondria (Site of aerobic respiration & ATP synthesis) || NCERT Class 11 • Pg 134&#10;Escape Velocity Formula || $v_e = \\sqrt{\\frac{2GM}{R}} = \\sqrt{2gR}$ || NCERT Class 11 • Pg 193"></textarea>
+                        <label class="admin-label" style="color:#38bdf8;">⚡ Bulk Quick-Add Flashcards (1 card per line: Front || Back || Optional NCERT Ref || Optional PYQ Tag)</label>
+                        <textarea id="admFcBulkInput" class="input-field" style="min-height:95px; font-size:12.5px;" placeholder="Powerhouse of Cell || Mitochondria (Site of aerobic respiration & ATP synthesis) || NCERT Class 11 • Pg 134&#10;Escape Velocity Formula || $v_e = \\sqrt{\\frac{2GM}{R}} = \\sqrt{2gR}$ || NCERT Class 11 • Pg 193 || NEET 2022"></textarea>
                         <button type="button" id="btnSaveBulkFc" class="btn-exam btn-yellow-glow" onclick="saveAdminBulkFlashcards()" style="padding:10px 20px; font-size:13px;">📚 Upload All Bulk Flashcards</button>
                     </div>
                 </div>
 
                 <div class="admin-panel-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-                        <h3 style="margin:0; font-size:16px; color:#fff;">📋 Uploaded Flashcards</h3>
-                        <button type="button" class="btn-exam" onclick="loadAdminFlashcardsList()" style="padding:6px 12px; font-size:12px;">🔄 Refresh</button>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                        <h3 style="margin:0; font-size:16px; color:#fff;">📋 Uploaded Flashcards <span id="adminFcTotalBadge" style="font-size:11.5px; color:#c084fc; margin-left:6px;"></span></h3>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <input type="text" id="adminFcSearchInput" class="input-field" placeholder="🔍 Search cards..." oninput="renderFilteredAdminFlashcards()" style="margin:0; width:190px; padding:7px 10px; font-size:12px;">
+                            <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#cbd5e1; cursor:pointer;">
+                                <input type="checkbox" id="adminFcFilterByPathCb" onchange="renderFilteredAdminFlashcards()" style="accent-color:#c084fc;">
+                                <span>Selected path only</span>
+                            </label>
+                            <button type="button" class="btn-exam" onclick="loadAdminFlashcardsList()" style="padding:6px 12px; font-size:12px;">🔄 Refresh</button>
+                        </div>
                     </div>
                     <div id="admin-fc-list-mount"></div>
                 </div>
@@ -6475,7 +6515,8 @@ async function syncAllPhase2Caches() {
             `✅ <b style="color:#10b981;">Phase 2 Sync Complete!</b><br>` +
             `• Global Ratings: <b>${ratingCount}</b> votes (Avg <b>${ratingCount ? (ratingSum / ratingCount).toFixed(1) : '5.0'}</b>)<br>` +
             `• Leaderboard Profiles: <b>${aggMap.size}</b> synced<br>` +
-            `• MCQs Packed: <b>${totalMcqs}</b> MCQs into <b>${quizPackCount}</b> exam pack(s) &amp; <b>${searchPackCount}</b> search pack(s)`
+            `• MCQs Packed: <b>${totalMcqs}</b> MCQs into <b>${quizPackCount}</b> exam pack(s) &amp; <b>${searchPackCount}</b> search pack(s)<br>` +
+            `• Flashcards Packed: <b>${fcPackCount}</b> fast pack(s)`
         );
         showNotification('✅ Phase 2 Fast Caches synced successfully!');
     } catch (err) {
@@ -6569,11 +6610,16 @@ async function generateAndDownloadSitemapXml(action = 'download') {
 }
 
 // ==========================================
-// PHASE 4.2: ADMIN FLASHCARDS STUDIO FUNCTIONS
+// PHASE 4.2: ADMIN FLASHCARDS STUDIO FUNCTIONS (COMPLETE)
 // ==========================================
 let adminFcPickPath = [];
+let adminFcPendingImageBlob = null;
+let adminFcLoadedList = [];
+let adminFcEditingId = null;
 
 function initAdminFlashcardsTab() {
+    adminFcPendingImageBlob = null;
+    adminFcEditingId = null;
     _buildAdminFcPathSelectors();
     loadAdminFlashcardsList();
 }
@@ -6596,12 +6642,80 @@ function _buildAdminFcPathSelectors() {
     box.innerHTML = html;
     const txt = document.getElementById('admin-fc-path-text');
     if (txt) txt.innerText = adminFcPickPath.length ? adminFcPickPath.join(' > ') : 'None selected';
+    if (document.getElementById('adminFcFilterByPathCb')?.checked) renderFilteredAdminFlashcards();
 }
 
 function handleAdminFcPathChange(event, depth) {
     adminFcPickPath = adminFcPickPath.slice(0, depth);
     if (event.target.value !== '') adminFcPickPath.push(event.target.value);
     _buildAdminFcPathSelectors();
+}
+
+function _applyAdminFcImageBlob(blob) {
+    if (!blob) return;
+    adminFcPendingImageBlob = blob;
+    const url = URL.createObjectURL(blob);
+    const img = document.getElementById('admFcImgPreview');
+    const wrap = document.getElementById('admFcImgPreviewWrap');
+    const clr = document.getElementById('btnClearAdmFcImg');
+    if (img) img.src = url;
+    if (wrap) wrap.style.display = 'block';
+    if (clr) clr.style.display = 'inline-block';
+    showNotification('📸 Diagram attached to flashcard!');
+}
+
+function handleAdminFcFileSelect(inputEl) {
+    if (inputEl && inputEl.files && inputEl.files[0]) _applyAdminFcImageBlob(inputEl.files[0]);
+}
+
+function handleAdminFcImagePaste(event) {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    for (let it of items) {
+        if (it.type && it.type.indexOf('image') !== -1) {
+            event.preventDefault();
+            event.stopPropagation();
+            _applyAdminFcImageBlob(it.getAsFile());
+            return;
+        }
+    }
+}
+
+function clearAdminFcImage() {
+    adminFcPendingImageBlob = null;
+    const f = document.getElementById('admFcImageFile');
+    const img = document.getElementById('admFcImgPreview');
+    const wrap = document.getElementById('admFcImgPreviewWrap');
+    const clr = document.getElementById('btnClearAdmFcImg');
+    if (f) f.value = '';
+    if (img) img.src = '';
+    if (wrap) wrap.style.display = 'none';
+    if (clr) clr.style.display = 'none';
+}
+
+function updateAdminFcLivePreview() {
+    const box = document.getElementById('admFcLivePreviewBox');
+    const out = document.getElementById('admFcLivePreviewContent');
+    if (!box || !out) return;
+    const f = (document.getElementById('admFcFront')?.value || '').trim();
+    const b = (document.getElementById('admFcBack')?.value || '').trim();
+    if (!f && !b) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    out.innerHTML = `
+        <div style="color:#fff; margin-bottom:6px;"><b style="color:#fdb813;">Front:</b> ${formatMultilineTextToHtml(f)}</div>
+        <div style="color:#10b981;"><b>Back:</b> ${formatMultilineTextToHtml(b)}</div>
+    `;
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(out, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false },
+                { left: '\\(', right: '\\)', display: false },
+                { left: '\\[', right: '\\]', display: true }
+            ],
+            throwOnError: false
+        });
+    }
 }
 
 async function saveAdminSingleFlashcard() {
@@ -6615,10 +6729,16 @@ async function saveAdminSingleFlashcard() {
     const btn = document.getElementById('btnSaveSingleFc');
     if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
     try {
+        let imageUrl = null;
+        if (adminFcPendingImageBlob) {
+            if (btn) btn.innerText = '☁️ Uploading Diagram...';
+            imageUrl = await uploadFileToCloudinary(adminFcPendingImageBlob);
+        }
         await db.collection('flashcards').add({
             path: targetPath,
             front: formatMultilineTextToHtml(front),
             back: formatMultilineTextToHtml(back),
+            imageUrl,
             pyqTag,
             ncertRef,
             timestamp: firebase.firestore.FieldValue.serverTimestamp()
@@ -6628,7 +6748,9 @@ async function saveAdminSingleFlashcard() {
         document.getElementById('admFcBack').value = '';
         document.getElementById('admFcPyq').value = '';
         document.getElementById('admFcNcert').value = '';
-        showNotification('✅ Flashcard saved!');
+        clearAdminFcImage();
+        updateAdminFcLivePreview();
+        showNotification('✅ Flashcard saved! Run Phase 2 Sync after finishing uploads.');
         loadAdminFlashcardsList();
     } catch (e) {
         showNotification('❌ Error: ' + e.message);
@@ -6651,6 +6773,7 @@ async function saveAdminBulkFlashcards() {
                 path: targetPath,
                 front: formatMultilineTextToHtml(parts[0]),
                 back: formatMultilineTextToHtml(parts[1]),
+                imageUrl: null,
                 ncertRef: parts[2] || '',
                 pyqTag: parts[3] || ''
             });
@@ -6684,28 +6807,106 @@ async function loadAdminFlashcardsList() {
     if (!mount) return;
     mount.innerHTML = `<p style="color:#94a3b8; text-align:center;">Loading flashcards...</p>`;
     try {
-        const snap = await db.collection('flashcards').orderBy('timestamp', 'desc').limit(40).get();
-        if (snap.empty) {
-            mount.innerHTML = `<p style="color:#888; text-align:center; padding:24px;">No custom flashcards uploaded yet.</p>`;
-            return;
-        }
-        let html = '';
-        snap.forEach(doc => {
-            const d = doc.data();
-            html += `<div style="background:#1c1c24; border:1px solid #2b2b36; border-left:4px solid #a855f7; border-radius:10px; padding:12px 15px; margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-                    <span class="badge-path">${window.escapeHtml(d.path || 'General')}</span>
-                    <button type="button" onclick="deleteAdminFlashcard('${doc.id}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:var(--wrong-red); padding:4px 10px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:700;">🗑️ Delete</button>
-                </div>
-                <div style="font-size:13.5px; color:#fff; font-weight:700; margin-bottom:4px;">Front: ${window.sanitizeHtml(d.front || '')}</div>
-                <div style="font-size:12.5px; color:#10b981;">Back: ${window.sanitizeHtml(d.back || '')}</div>
-                ${(d.pyqTag || d.ncertRef) ? `<div style="font-size:11px; color:#fdb813; margin-top:5px;">${window.escapeHtml([d.pyqTag, d.ncertRef].filter(Boolean).join(' • '))}</div>` : ''}
-            </div>`;
-        });
-        mount.innerHTML = html;
+        const snap = await db.collection('flashcards').orderBy('timestamp', 'desc').limit(150).get();
+        adminFcLoadedList = [];
+        snap.forEach(doc => adminFcLoadedList.push({ id: doc.id, ...doc.data() }));
+        renderFilteredAdminFlashcards();
     } catch (e) {
         mount.innerHTML = `<p style="color:var(--wrong-red);">Error: ${window.escapeHtml(e.message)}</p>`;
     }
+}
+
+function renderFilteredAdminFlashcards() {
+    const mount = document.getElementById('admin-fc-list-mount');
+    const badge = document.getElementById('adminFcTotalBadge');
+    if (!mount) return;
+
+    const q = (document.getElementById('adminFcSearchInput')?.value || '').trim().toLowerCase();
+    const filterByPath = Boolean(document.getElementById('adminFcFilterByPathCb')?.checked);
+    const activePath = adminFcPickPath.join(' > ');
+
+    const filtered = adminFcLoadedList.filter(d => {
+        if (filterByPath && activePath) {
+            const p = String(d.path || '');
+            if (p !== activePath && !p.startsWith(activePath + ' > ')) return false;
+        }
+        if (q) {
+            const hay = `${d.front || ''} ${d.back || ''} ${d.path || ''} ${d.pyqTag || ''} ${d.ncertRef || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    if (badge) badge.innerText = `(${filtered.length} of ${adminFcLoadedList.length})`;
+    if (!filtered.length) {
+        mount.innerHTML = `<p style="color:#888; text-align:center; padding:24px;">No matching flashcards found.</p>`;
+        return;
+    }
+
+    const brToNl = (s) => String(s || '').replace(/<br\s*\/?>/gi, '\n');
+
+    mount.innerHTML = filtered.map(d => {
+        if (adminFcEditingId === d.id) {
+            return `<div style="background:#151926; border:1.5px solid #fdb813; border-radius:10px; padding:14px; margin-bottom:10px;">
+                <div style="font-size:11.5px; color:#fdb813; font-weight:800; margin-bottom:8px;">✏️ Editing Flashcard — ${window.escapeHtml(d.path || 'General')}</div>
+                <textarea id="editFcFront_${d.id}" class="input-field" style="min-height:60px; margin-bottom:8px;" placeholder="Front">${window.escapeHtml(brToNl(d.front))}</textarea>
+                <textarea id="editFcBack_${d.id}" class="input-field" style="min-height:60px; margin-bottom:8px;" placeholder="Back">${window.escapeHtml(brToNl(d.back))}</textarea>
+                <div class="admin-grid-2" style="margin-bottom:10px;">
+                    <input type="text" id="editFcPyq_${d.id}" class="input-field" value="${window.escapeHtml(d.pyqTag || '')}" placeholder="PYQ Tag" style="margin:0;">
+                    <input type="text" id="editFcNcert_${d.id}" class="input-field" value="${window.escapeHtml(d.ncertRef || '')}" placeholder="NCERT Ref" style="margin:0;">
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button type="button" onclick="saveEditedAdminFlashcard('${d.id}')" class="btn-exam btn-green-glow" style="padding:7px 16px; font-size:12px;">💾 Save Changes</button>
+                    <button type="button" onclick="adminFcEditingId=null; renderFilteredAdminFlashcards();" class="btn-exam" style="padding:7px 14px; font-size:12px;">Cancel</button>
+                </div>
+            </div>`;
+        }
+        return `<div style="background:#1c1c24; border:1px solid #2b2b36; border-left:4px solid #a855f7; border-radius:10px; padding:12px 15px; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                <span class="badge-path">${window.escapeHtml(d.path || 'General')}</span>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" onclick="adminFcEditingId='${d.id}'; renderFilteredAdminFlashcards();" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:#38bdf8; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:700;">✏️ Edit</button>
+                    <button type="button" onclick="deleteAdminFlashcard('${d.id}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:var(--wrong-red); padding:4px 10px; border-radius:6px; cursor:pointer; font-size:11.5px; font-weight:700;">🗑️ Delete</button>
+                </div>
+            </div>
+            <div style="font-size:13.5px; color:#fff; font-weight:700; margin-bottom:4px;">Front: ${window.sanitizeHtml(d.front || '')}</div>
+            ${d.imageUrl ? `<img src="${window.escapeHtml(d.imageUrl)}" style="max-height:95px; border-radius:6px; margin:6px 0; display:block; background:#fff; padding:4px;">` : ''}
+            <div style="font-size:12.5px; color:#10b981;">Back: ${window.sanitizeHtml(d.back || '')}</div>
+            ${(d.pyqTag || d.ncertRef) ? `<div style="font-size:11px; color:#fdb813; margin-top:5px;">${window.escapeHtml([d.pyqTag, d.ncertRef].filter(Boolean).join(' • '))}</div>` : ''}
+        </div>`;
+    }).join('');
+
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(mount, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false },
+                { left: '\\(', right: '\\)', display: false },
+                { left: '\\[', right: '\\]', display: true }
+            ],
+            throwOnError: false
+        });
+    }
+}
+
+async function saveEditedAdminFlashcard(docId) {
+    const front = (document.getElementById('editFcFront_' + docId)?.value || '').trim();
+    const back = (document.getElementById('editFcBack_' + docId)?.value || '').trim();
+    const pyqTag = (document.getElementById('editFcPyq_' + docId)?.value || '').trim();
+    const ncertRef = (document.getElementById('editFcNcert_' + docId)?.value || '').trim();
+    if (!front || !back) return showNotification('⚠️ Front and Back cannot be empty.');
+    try {
+        await db.collection('flashcards').doc(docId).update({
+            front: formatMultilineTextToHtml(front),
+            back: formatMultilineTextToHtml(back),
+            pyqTag,
+            ncertRef
+        });
+        if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+        adminFcEditingId = null;
+        showNotification('✅ Flashcard updated!');
+        loadAdminFlashcardsList();
+    } catch (e) { showNotification('❌ Update error: ' + e.message); }
 }
 
 async function deleteAdminFlashcard(docId) {

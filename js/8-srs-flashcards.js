@@ -31,6 +31,7 @@
         // Flashcards Studio State
         fcExamKey: '',
         fcSubjectPath: '',
+        fcChapterPath: '',
         fcSourceMode: 'auto',  // 'auto' (MCQs->Cards + Custom) | 'custom' (Admin cards only)
         fcCustomPool: null,
         fcDeck: [],
@@ -299,6 +300,30 @@
             await window.McqsFastCache.set(cacheKey, cards, versions.contentVersion);
         }
         return cards;
+    }
+
+    // Filters out option-dependent MCQs ("Which of the following", "Match Column", "Assertion-Reason")
+    // so Auto-Cards ONLY display clean, standalone 1-line recall prompts.
+    function _isGoodAutoFlashcard(q) {
+        if (!q || !q.question) return false;
+        const rawHtml = String(q.question);
+        if (/<table\b|mcq-match-table/i.test(rawHtml)) return false;
+
+        const plain = rawHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (plain.length < 15 || plain.length > 260) return false;
+
+        const optionDependentRe = /\b(?:which\s+(?:one\s+)?of\s+the\s+following|which\s+of\s+these|select\s+the\s+(?:correct|incorrect)|choose\s+the\s+(?:correct|incorrect)|identify\s+the\s+(?:correct|incorrect)|match\s+(?:column|list|the\s+following)|statement\s*(?:i|ii|1|2)\b|assertion\s*\(?a\)?|reason\s*\(?r\)?|how\s+many\s+of\s+the\s+above|correct\s+option|incorrect\s+statement|true\s+statement|false\s+statement|given\s+below\s+are)\b/i;
+        if (optionDependentRe.test(plain)) return false;
+
+        if (q.questionType !== 'numerical') {
+            const corrKeys = Array.isArray(q.correctAnswers) && q.correctAnswers.length ? q.correctAnswers : ['A'];
+            const corrText = corrKeys.map(k => String(q.options?.[k] || '').replace(/<[^>]+>/g, '').trim()).join(' ');
+            if (!corrText) return false;
+            if (/^(?:all\s+of\s+(?:the\s+)?(?:above|these)|none\s+of\s+(?:the\s+)?(?:above|these)|both\s*\(?[a-d]\)?\s*(?:and|&)\s*\(?[a-d]\)?|only\s+[ivx1-4]+|[a-d]\s*-\s*[ivx1-4]+)$/i.test(corrText)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     function _convertMcqToFlashcard(q) {
@@ -811,6 +836,12 @@
 
         if (_state.fcSubjectPath && !catalog.some(s => s.fullPath === _state.fcSubjectPath)) {
             _state.fcSubjectPath = '';
+            _state.fcChapterPath = '';
+        }
+        const selectedSubjObj = catalog.find(s => s.fullPath === _state.fcSubjectPath) || null;
+        const chaptersList = (selectedSubjObj && Array.isArray(selectedSubjObj.chapters)) ? selectedSubjObj.chapters : [];
+        if (_state.fcChapterPath && !chaptersList.some(c => c.fullPath === _state.fcChapterPath)) {
+            _state.fcChapterPath = '';
         }
 
         const examPills = exams.map(ex => {
@@ -819,23 +850,37 @@
         }).join('');
 
         const subjPills = [
-            `<button type="button" class="srs-select-pill ${!_state.fcSubjectPath ? 'active' : ''}" onclick="window.McqsSrsHub._setFcSubject('')">All Subjects (Random 20)</button>`,
+            `<button type="button" class="srs-select-pill ${!_state.fcSubjectPath ? 'active' : ''}" onclick="window.McqsSrsHub._setFcSubject('')">All Subjects</button>`,
             ...catalog.map(s => {
                 const escS = s.fullPath.replace(/'/g, "\\'");
                 return `<button type="button" class="srs-select-pill ${_state.fcSubjectPath === s.fullPath ? 'active' : ''}" onclick="window.McqsSrsHub._setFcSubject('${escS}')">${_esc(s.label)}</button>`;
             })
         ].join('');
 
+        const chapterSelectorHtml = chaptersList.length > 0 ? `
+            <div style="margin-bottom:14px;">
+                <div style="font-size:11px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; margin-bottom:6px;">3. Specific Chapter (Optional)</div>
+                <select class="input-field" style="margin:0; max-width:460px; font-size:13px; padding:10px 12px;" onchange="window.McqsSrsHub._setFcChapter(this.value)">
+                    <option value="">All Chapters in ${_esc(selectedSubjObj.label)} (${chaptersList.length})</option>
+                    ${chaptersList.map(ch => `<option value="${_esc(ch.fullPath)}" ${_state.fcChapterPath === ch.fullPath ? 'selected' : ''}>${_esc(ch.label)}</option>`).join('')}
+                </select>
+            </div>
+        ` : '';
+
         mount.innerHTML = `
             <div class="srs-panel">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                     <div>
-                        <h2 style="margin:0; font-size:18px; font-weight:900;">🃏 5-Minute NCERT &amp; Formula Flip-Cards</h2>
-                        <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Tap any card (or press Spacebar) to flip • Active recall for formulas, reactions &amp; NCERT lines.</div>
+                        <h2 style="margin:0; font-size:18px; font-weight:900;">🃏 5-Minute Active Recall Flashcards</h2>
+                        <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Test pure memory without options — formulas, reactions &amp; 1-line NCERT facts.</div>
                     </div>
                     <span style="background:var(--status-purple-bg); color:var(--status-purple); border:1px solid var(--status-purple-border); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:900;">
-                        ${examCustomCards.length} Custom Card${examCustomCards.length === 1 ? '' : 's'} + Auto-Deck
+                        ${examCustomCards.length} Custom Card${examCustomCards.length === 1 ? '' : 's'} + Smart Auto-Deck
                     </span>
+                </div>
+
+                <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-left:3px solid var(--status-purple); border-radius:10px; padding:9px 12px; margin-bottom:14px; font-size:12px; color:var(--text-secondary); line-height:1.45;">
+                    💡 <b>How it works:</b> Think of the answer in your head → <b>Tap card (or Spacebar)</b> to flip → Tap <b>Again</b> if you forgot (auto-schedules into 1-day SRS) or <b>Easy</b> if mastered.
                 </div>
 
                 <div style="margin-bottom:12px;">
@@ -844,15 +889,17 @@
                 </div>
 
                 <div style="margin-bottom:14px;">
-                    <div style="font-size:11px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">2. Select Subject / Topic</div>
+                    <div style="font-size:11px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">2. Select Subject</div>
                     <div class="srs-pill-row">${subjPills}</div>
                 </div>
 
+                ${chapterSelectorHtml}
+
                 <div style="margin-bottom:16px;">
-                    <div style="font-size:11px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; margin-bottom:6px;">3. Deck Source</div>
+                    <div style="font-size:11px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; margin-bottom:6px;">${chaptersList.length > 0 ? '4.' : '3.'} Deck Source</div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; max-width:460px;">
-                        <button type="button" class="srs-select-pill ${_state.fcSourceMode === 'auto' ? 'active' : ''}" onclick="window.McqsSrsHub._setFcMode('auto')">⚡ Smart Mix (Custom + NCERT MCQs)</button>
-                        <button type="button" class="srs-select-pill ${_state.fcSourceMode === 'custom' ? 'active' : ''}" onclick="window.McqsSrsHub._setFcMode('custom')">🃏 Custom Formula Cards Only (${examCustomCards.length})</button>
+                        <button type="button" class="srs-select-pill ${_state.fcSourceMode === 'auto' ? 'active' : ''}" onclick="window.McqsSrsHub._setFcMode('auto')">⚡ Smart Mix (Custom + Crisp Facts)</button>
+                        <button type="button" class="srs-select-pill ${_state.fcSourceMode === 'custom' ? 'active' : ''}" onclick="window.McqsSrsHub._setFcMode('custom')">🃏 Custom Cards Only (${examCustomCards.length})</button>
                     </div>
                 </div>
 
@@ -869,10 +916,9 @@
             mc.innerHTML = `<div id="mcqsSrsRoot"><div class="srs-panel" style="text-align:center; padding:40px;"><h3>🃏 Building Your 3D Revision Deck...</h3></div></div>`;
         }
 
-        const targetPrefix = _state.fcSubjectPath || _state.fcExamKey;
+        const targetPrefix = _state.fcChapterPath || _state.fcSubjectPath || _state.fcExamKey;
         const deck = [];
 
-        // 1. Add matching Admin Custom Flashcards
         const customPool = await _loadCustomFlashcardsPool(false);
         customPool.forEach(c => {
             const p = String(c.path || '').trim();
@@ -891,17 +937,16 @@
             }
         });
 
-        // 2. If Smart Mix mode (or fewer than 20 custom cards), top up with Auto-Cards from existing MCQs
         if (_state.fcSourceMode === 'auto' && deck.length < 20) {
             let mcqPool = [];
             if (typeof window.getFastExamPoolForTools === 'function') {
-                mcqPool = await window.getFastExamPoolForTools(_state.fcExamKey, 250);
+                mcqPool = await window.getFastExamPoolForTools(_state.fcExamKey, 300);
             }
             const filtered = mcqPool.filter(q => {
                 const p = String(q.path || '').trim();
-                return p === targetPrefix || p.startsWith(targetPrefix + ' > ');
+                const inScope = (p === targetPrefix || p.startsWith(targetPrefix + ' > '));
+                return inScope && _isGoodAutoFlashcard(q);
             });
-            // Prefer questions that have explanations or PYQ/NCERT tags
             const shuffled = [...filtered].sort((a, b) => {
                 const scoreA = (a.pyqTag ? 2 : 0) + (a.ncertRef ? 2 : 0) + (a.explanation ? 1 : 0);
                 const scoreB = (b.pyqTag ? 2 : 0) + (b.ncertRef ? 2 : 0) + (b.explanation ? 1 : 0);
@@ -911,7 +956,11 @@
         }
 
         if (!deck.length) {
-            if (typeof showNotification === 'function') showNotification('⚠️ No flashcards or MCQs found under that selection yet.');
+            if (typeof showNotification === 'function') {
+                showNotification(_state.fcSourceMode === 'custom'
+                    ? '⚠️ No custom flashcards uploaded for this selection yet.'
+                    : '⚠️ No standalone 1-line fact cards found in this chapter yet. Try All Chapters or add Custom Formula Cards!');
+            }
             _renderHub();
             return;
         }
@@ -1077,8 +1126,9 @@
             _renderActiveSrsCard();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         },
-        _setFcExam: (examKey) => { _state.fcExamKey = examKey; _state.fcSubjectPath = ''; _renderFlashcardsSetupTab(); },
-        _setFcSubject: (subjPath) => { _state.fcSubjectPath = subjPath; _renderFlashcardsSetupTab(); },
+        _setFcExam: (examKey) => { _state.fcExamKey = examKey; _state.fcSubjectPath = ''; _state.fcChapterPath = ''; _renderFlashcardsSetupTab(); },
+        _setFcSubject: (subjPath) => { _state.fcSubjectPath = subjPath; _state.fcChapterPath = ''; _renderFlashcardsSetupTab(); },
+        _setFcChapter: (chapPath) => { _state.fcChapterPath = chapPath; _renderFlashcardsSetupTab(); },
         _setFcMode: (mode) => { _state.fcSourceMode = mode; _renderFlashcardsSetupTab(); },
         _flipFlashcard: () => { _state.fcFlipped = !_state.fcFlipped; _renderActiveFlashcard(); },
         _rateFlashcard
