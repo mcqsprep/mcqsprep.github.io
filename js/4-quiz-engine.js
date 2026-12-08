@@ -986,6 +986,14 @@ async function _initiateQuizEngine(optionalPathString) {
 
         let allDocs = [];
 
+        // Layer 0 (Phase 4.3): Downloaded Offline Chapter in IndexedDB (0ms, works in Airplane Mode)
+        if (typeof window.getOfflineChapterQuestions === 'function') {
+            const offlineDocs = await window.getOfflineChapterQuestions(targetPath);
+            if (Array.isArray(offlineDocs) && offlineDocs.length > 0 && (!navigator.onLine || window.isChapterDownloadedOffline(targetPath))) {
+                allDocs = offlineDocs;
+            }
+        }
+
         // Layer 1: Direct chapter cache in IndexedDB (0 reads)
         if (window.McqsFastCache) {
             const cachedChap = await window.McqsFastCache.get(chapterCacheKey);
@@ -1198,330 +1206,103 @@ function jumpToQuestion(idx) {
 async function flagQuestionDoubt(qId) {
     let q = currentQuestions.find(item => item.id === qId);
     if (!q) return;
-    let activeUser = currentUser || window.currentUser;
-    try {
-        await db.collection("flagged_doubts").add({
-            questionId: q.id,
-            questionText: q.question || '',
-            path: q.path || currentQuizPath,
-            studentId: activeUser ? activeUser.uid : 'anonymous',
-            studentName: activeUser ? (activeUser.displayName || activeUser.email) : 'Guest Student',
-            status: 'pending',
-            seenByStudent: true,
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        showNotification("🚩 Question flagged for Admin & Faculty review!");
-    } catch (e) {
-        showNotification("❌ Could not flag question: " + e.message);
-    }
-}
-
-function renderQuizInterface() {
-    document.body.classList.add('hide-ai-btn');
-    document.body.classList.add('hide-bottom-bar');
-
-    const mc = document.getElementById('dynamic-content');
-    let q = currentQuestions[currentIndex];
-    if (!q) return;
-
-    if (typeof window.saveLiveQuizSessionProgress === 'function') {
-        window.saveLiveQuizSessionProgress();
-    }
-
-    let total = currentQuestions.length;
-    let progressPct = ((currentIndex + 1) / total) * 100;
-    let savedAnswer = userAnswers[q.id];
-    let isBookmarked = Array.isArray(userBookmarks) && userBookmarks.includes(q.id);
-    let attemptedNow = Object.keys(userAnswers || {}).length;
-
-    let paletteHtml = currentQuestions.map((item, idx) => {
-        const cls = idx === currentIndex
-            ? 'q-pal-btn is-current'
-            : (userAnswers[item.id] ? 'q-pal-btn is-answered' : 'q-pal-btn');
-        return `<button type="button" class="${cls}" onclick="jumpToQuestion(${idx})">${idx + 1}</button>`;
-    }).join('');
-
-    let html = `
-    <div class="card page-transition">
-        <div class="quiz-header">
-            <div>
-                <span class="badge-path">${(q.path || currentQuizPath).split(' > ').pop().replace(/^\d+\.\s*/, '')}</span>
-                <div style="font-size: 12px; color: var(--text-secondary); margin-top: 6px; text-transform: uppercase; font-weight: 600;">Question ${currentIndex + 1} of${total}</div>
-            </div>
-            <div class="quiz-timer" id="qTimerDisplay">⏱ 00:00</div>
-        </div>
-        
-        <div class="q-progress-track">
-            <div class="q-progress-fill" style="width: ${progressPct}%;"></div>
-        </div>
-
-        <div class="question-palette">${paletteHtml}</div>
-
-        ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
-        <div class="quiz-question-text" id="qText">${window.sanitizeHtml(q.question)}</div>${q.imageUrl ? `<img src="${q.imageUrl}" class="quiz-image" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
-        
-        <div id="options-container">
-            ${q.questionType === 'numerical'
-                ? `<div style="background:var(--bg-elevated); border:1.5px solid var(--border-strong); border-radius:12px; padding:16px; max-width:360px;">
-                       <label style="display:block; font-size:11.5px; font-weight:800; color:var(--accent-primary); text-transform:uppercase; margin-bottom:8px;">🔢 Enter Numerical / Integer Answer</label>
-                       <input type="text" inputmode="decimal" class="input-field" value="${window.escapeHtml ? window.escapeHtml(savedAnswer || '') : (savedAnswer || '')}" placeholder="Type numeric value (e.g. 42 or 3.14)" oninput="userAnswers['${q.id}'] = this.value.trim(); if(!this.value.trim()) delete userAnswers['${q.id}'];" style="margin:0; font-size:16px; font-weight:800;">
-                   </div>`
-                : ['A', 'B', 'C', 'D'].map(opt => {
-                    let text = q.options ? q.options[opt] : '';
-                    if (!text) return '';
-                    let btnClass = 'quiz-option';
-                    if (savedAnswer === opt) btnClass += ' selected';
-                    return `<div class="${btnClass}" onclick="selectOption('${opt}')">
-                        <span class="q-opt-badge">${opt}</span>
-                        <span id="optText_${opt}" style="flex:1;">${window.sanitizeHtml(text)}</span>
-                    </div>`;
-                }).join('')}
-        </div>
-
-        <div style="display:flex; justify-content:space-between; margin-top:30px; gap:10px; flex-wrap:wrap;">
-            <button class="btn-exam" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''} style="flex:1; min-width: 90px; max-width: 120px; background:#1c1c24;">&larr; Prev</button>
-            <div style="display:flex; gap:8px; flex:2; justify-content:flex-end; flex-wrap:wrap;">
-                <button class="btn-exam ${isBookmarked ? 'bookmarked' : ''}" onclick="bookmarkQuestion('${q.id}')" style="background:rgba(255,255,255,0.05); color:var(--text-light); border: 1px solid rgba(255,255,255,0.1);">🔖 ${isBookmarked ? 'Saved' : 'Save'}</button>
-                <button class="btn-exam" onclick="flagQuestionDoubt('${q.id}')" style="background:rgba(253, 184, 19, 0.1); color:var(--primary-yellow); border: 1px solid rgba(253,184,19,0.3);" title="Flag for Doubt Review">🚩 Doubt</button>
-                <button class="btn-exam" onclick="openReportModal('${q.id}')" style="background:rgba(244, 67, 54, 0.1); color:var(--wrong-red); border: 1px solid rgba(244,67,54,0.3);">🚨 Report</button>
-                ${currentIndex === total - 1
-                    ? `<button class="btn-exam" onclick="submitQuiz()" style="background: var(--correct-green); color: white; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);">Submit Quiz ✔</button>`
-                    : `<button class="btn-exam" onclick="nextQuestion()" style="background: var(--primary-yellow); color: black; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(253, 184, 19, 0.3);">Next &rarr;</button><button type="button" class="btn-exam btn-anytime-submit" onclick="triggerAnytimeQuizSubmit()" title="Save and submit your attempted questions right now">✅ SUBMIT (${attemptedNow}/${total})</button>`}
-            </div>
-        </div>
-    </div>`;
-
-    mc.innerHTML = html;
-
-    if (typeof renderMathInElement === 'function') {
-        const qEl = document.getElementById('qText');
-        if (qEl) renderMathInElement(qEl, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
-        ['A', 'B', 'C', 'D'].forEach(opt => {
-            let el = document.getElementById('optText_' + opt);
-            if (el) renderMathInElement(el, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
-        });
-    }
-}
-
-function selectOption(opt) {
-    let q = currentQuestions[currentIndex];
-    if (!q) return;
-    if (userAnswers[q.id] === opt) {
-        delete userAnswers[q.id];
-    } else {
-        userAnswers[q.id] = opt;
-    }
-    renderQuizInterface();
-}
-
-function nextQuestion() {
-    stopQuestionTimer();
-    if (currentIndex < currentQuestions.length - 1) {
-        currentIndex++;
-        renderQuizInterface();
-        startQuestionTimer();
-    }
-}
-
-function prevQuestion() {
-    stopQuestionTimer();
-    if (currentIndex > 0) {
-        currentIndex--;
-        renderQuizInterface();
-        startQuestionTimer();
-    }
-}
-
-let qStartTime = 0;
-function startQuestionTimer() {
-    qStartTime = Date.now();
-    if (!currentQuestions[currentIndex]) return;
-    let qId = currentQuestions[currentIndex].id;
-    if (!timeSpent[qId]) timeSpent[qId] = 0;
-
-    if (currentTimer) clearInterval(currentTimer);
-    currentTimer = setInterval(() => {
-        let totalS = Math.floor((timeSpent[qId] + (Date.now() - qStartTime)) / 1000);
-        let m = String(Math.floor(totalS / 60)).padStart(2, '0');
-        let s = String(totalS % 60).padStart(2, '0');
-        let d = document.getElementById('qTimerDisplay');
-        if (d) d.innerText = `⏱ ${m}:${s}`;
-    }, 1000);
-}
-
-function stopQuestionTimer() {
-    if (currentTimer) clearInterval(currentTimer);
-    if (!currentQuestions[currentIndex]) return;
-    let qId = currentQuestions[currentIndex].id;
-    timeSpent[qId] = (timeSpent[qId] || 0) + (Date.now() - qStartTime);
-}
-
-async function submitQuiz(skipConfirm = false) {
-    stopQuestionTimer();
-    if (!skipConfirm && !confirm("Are you sure you want to submit your test?")) {
-        startQuestionTimer();
-        return;
-    }
-    if (typeof window.recordSubmittedQuizMastery === 'function') {
-        window.recordSubmittedQuizMastery();
-    }
-
-    const mc = document.getElementById('dynamic-content');
-    mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 50px 20px;"><h2 class="section-title" style="justify-content:center;">📊 Calculating Results...</h2></div>`;
-
-    let score = 0; let correctCount = 0; let wrongCount = 0; let skippedCount = 0; let totalTimeC = 0; let totalTimeW = 0;
-    let subjectBreakdown = {};
-
-    const scoreRootParts = String(currentQuizPath || '').split(' > ');
-    const scoreExamRaw = (scoreRootParts[0] === 'Daily Quiz Challenge' && scoreRootParts.length > 1) ? scoreRootParts[1] : scoreRootParts[0];
-    const scoreExamLower = (typeof getTopicDisplayName === 'function' ? getTopicDisplayName([scoreExamRaw], scoreExamRaw) : scoreExamRaw).toLowerCase();
-    const posMark = (scoreExamLower.includes('neet') || scoreExamLower.includes('jee')) ? 4 : 1;
-    const negMark = (scoreExamLower.includes('neet') || scoreExamLower.includes('jee')) ? 1 : 0;
-
+    const srsEntriesForSync = [];
     currentQuestions.forEach(q => {
-        let uAns = userAnswers[q.id];
-        let isCorrect = _qeIsAnsweredCorrectly(q, uAns);
-        let tSpent = Math.floor((timeSpent[q.id] || 0) / 1000);
-
-        let pathParts = (q.path || currentQuizPath).split(' > ').map(s => s.trim()).filter(Boolean);
-        let subject = pathParts.length > 1 ? pathParts[1].replace(/^\d+\.\s*/, '') : 'General';
-        let subjLower = subject.toLowerCase();
-        if (['mcqs practice', 'mcq practice', 'mock test', 'practice paper', 'pyqs', 'pyq', 'question bank'].includes(subjLower) && pathParts.length > 2) {
-            subject = pathParts[2].replace(/^\d+\.\s*/, '');
+        const uAns = userAnswers[q.id];
+        if (uAns !== undefined && uAns !== null && String(uAns).trim() !== '') {
+            srsEntriesForSync.push({ id: q.id, isCorrect: _qeIsAnsweredCorrectly(q, uAns), path: q.path || currentQuizPath });
         }
-        if (!subjectBreakdown[subject]) subjectBreakdown[subject] = { attempts: 0, correct: 0, total: 0 };
-        subjectBreakdown[subject].total++;
-
-        if (uAns) {
-            subjectBreakdown[subject].attempts++;
-            if (isCorrect) { score += posMark; correctCount++; totalTimeC += tSpent; subjectBreakdown[subject].correct++; }
-            else { score -= negMark; wrongCount++; totalTimeW += tSpent; }
-        } else { skippedCount++; }
     });
 
-    let accuracy = (correctCount + wrongCount) > 0 ? Math.round((correctCount / (correctCount + wrongCount)) * 100) : 0;
-    let avgTimeCorrect = correctCount > 0 ? Math.round(totalTimeC / correctCount) : 0;
-    let avgTimeWrong = wrongCount > 0 ? Math.round(totalTimeW / wrongCount) : 0;
-    let totalTimeTaken = Math.floor(Object.values(timeSpent).reduce((a, b) => a + b, 0) / 1000);
-
-    let timeM = Math.floor(totalTimeTaken / 60); let timeS = totalTimeTaken % 60; let timeStr = `${timeM}m ${timeS}s`;
-    let attemptedIds = currentQuestions.filter(q => !!userAnswers[q.id]).map(q => q.id);
-    const isDailySubmission = String(currentQuizPath || '').startsWith('Daily Quiz Challenge > ');
-
-    if (isDailySubmission && typeof getDailyQuizState === 'function' && typeof saveDailyQuizState === 'function') {
-        try {
-            const prevState = await getDailyQuizState(currentQuizPath);
-            const corrSet = new Set(prevState.correctIds || []);
-            const wrongSet = new Set(prevState.wrongIds || []);
-            const skipSet = new Set(prevState.skippedIds || []);
-
-            currentQuestions.forEach(q => {
-                const uAns = userAnswers[q.id];
-                const isCorr = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(uAns);
-                if (!uAns) {
-                    if (!corrSet.has(q.id) && !wrongSet.has(q.id)) skipSet.add(q.id);
-                } else if (isCorr) {
-                    corrSet.add(q.id);
-                    wrongSet.delete(q.id);
-                    skipSet.delete(q.id);
-                } else {
-                    wrongSet.add(q.id);
-                    corrSet.delete(q.id);
-                    skipSet.delete(q.id);
-                }
-            });
-
-            const cycleDate = typeof getDailyQuizCycleInfo === 'function'
-                ? getDailyQuizCycleInfo().cycleDate
-                : new Date().toISOString().slice(0, 10);
-
-            await saveDailyQuizState(currentQuizPath, {
-                correctIds: Array.from(corrSet),
-                wrongIds: Array.from(wrongSet),
-                skippedIds: Array.from(skipSet),
-                lastCompletedCycle: cycleDate,
-                lastCompletedSummary: {
-                    score,
-                    accuracy,
-                    correctCount,
-                    wrongCount,
-                    skippedCount,
-                    totalQuestions: currentQuestions.length,
-                    timeStr,
-                    completedAtMs: Date.now()
-                },
-                assignedCycle: '',
-                assignedIds: []
-            });
-        } catch (e) {
-            console.error("Error saving Daily Quiz cycle state:", e);
-        }
-    } else if (typeof saveAttemptedIdsForPath === 'function' && attemptedIds.length > 0) {
-        await saveAttemptedIdsForPath(currentQuizPath, attemptedIds);
-    }
-
     let activeUser = currentUser || window.currentUser;
+    let savedOfflinePendingSync = false;
+
     if (activeUser) {
-        try {
-            let rootParts = currentQuizPath.split(' > ');
-            let examCat = (rootParts[0] === "Daily Quiz Challenge" && rootParts.length > 1) ? rootParts[1] : rootParts[0];
+        const rootParts = currentQuizPath.split(' > ');
+        const examCat = (rootParts[0] === "Daily Quiz Challenge" && rootParts.length > 1) ? rootParts[1] : rootParts[0];
+        const attemptedNow = correctCount + wrongCount;
+        const lbPayload = {
+            userId: activeUser.uid,
+            userName: activeUser.displayName || activeUser.email || "Student",
+            quizPath: currentQuizPath,
+            examCategory: examCat,
+            score: score, accuracy: accuracy, attemptedQuestions: attemptedNow,
+            totalQuestions: currentQuestions.length,
+            correctCount: correctCount, wrongCount: wrongCount, skippedCount: skippedCount,
+            timeTakenSeconds: totalTimeTaken, timeStr: timeStr,
+            avgTimeCorrect: avgTimeCorrect, avgTimeWrong: avgTimeWrong,
+            subjectBreakdown: subjectBreakdown
+        };
 
-            await db.collection("leaderboards").add({
-                userId: activeUser.uid,
-                userName: activeUser.displayName || activeUser.email || "Student",
-                quizPath: currentQuizPath,
-                examCategory: examCat,
-                score: score, accuracy: accuracy, attemptedQuestions: correctCount + wrongCount,
-                totalQuestions: currentQuestions.length,
-                correctCount: correctCount, wrongCount: wrongCount, skippedCount: skippedCount,
-                timeTakenSeconds: totalTimeTaken, timeStr: timeStr,
-                avgTimeCorrect: avgTimeCorrect, avgTimeWrong: avgTimeWrong,
-                subjectBreakdown: subjectBreakdown, timestamp: firebase.firestore.FieldValue.serverTimestamp()
-            });
+        if (!navigator.onLine) {
+            if (typeof window.queueOfflineQuizSubmission === 'function') {
+                window.queueOfflineQuizSubmission({
+                    userId: activeUser.uid,
+                    userName: lbPayload.userName,
+                    examCategory: examCat,
+                    leaderboardDoc: lbPayload,
+                    profileDelta: { score, correctCount, attemptedNow },
+                    attemptedIds,
+                    srsEntries: srsEntriesForSync
+                });
+                savedOfflinePendingSync = true;
+            }
+        } else {
+            try {
+                await db.collection("leaderboards").add({
+                    ...lbPayload,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
 
-            // Phase 2: Atomically update cumulative leaderboard profiles (Exam-specific + All-India Overall)
-            const attemptedNow = correctCount + wrongCount;
-            const profileTargets = Array.from(new Set([examCat, 'ALL']));
-            for (const catKey of profileTargets) {
-                const profDocId = `${encodeURIComponent(catKey)}__${activeUser.uid}`;
-                try {
-                    await db.collection('leaderboard_profiles').doc(profDocId).set({
+                const profileTargets = Array.from(new Set([examCat, 'ALL']));
+                for (const catKey of profileTargets) {
+                    const profDocId = `${encodeURIComponent(catKey)}__${activeUser.uid}`;
+                    try {
+                        await db.collection('leaderboard_profiles').doc(profDocId).set({
+                            userId: activeUser.uid,
+                            userName: lbPayload.userName,
+                            examCategory: catKey,
+                            totalScore: firebase.firestore.FieldValue.increment(score),
+                            totalQuizzes: firebase.firestore.FieldValue.increment(1),
+                            totalCorrect: firebase.firestore.FieldValue.increment(correctCount),
+                            totalAttempted: firebase.firestore.FieldValue.increment(attemptedNow),
+                            lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+                        }, { merge: true });
+                        sessionStorage.removeItem(`mcqs_lb_cache_v2_${catKey}`);
+                    } catch (profErr) {
+                        console.warn('Leaderboard profile sync skipped:', profErr.message);
+                    }
+                }
+            } catch (e) {
+                console.warn("Network failed during quiz submit — queued for offline auto-sync:", e.message);
+                if (typeof window.queueOfflineQuizSubmission === 'function') {
+                    window.queueOfflineQuizSubmission({
                         userId: activeUser.uid,
-                        userName: activeUser.displayName || activeUser.email || 'Student',
-                        examCategory: catKey,
-                        totalScore: firebase.firestore.FieldValue.increment(score),
-                        totalQuizzes: firebase.firestore.FieldValue.increment(1),
-                        totalCorrect: firebase.firestore.FieldValue.increment(correctCount),
-                        totalAttempted: firebase.firestore.FieldValue.increment(attemptedNow),
-                        lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
-                    }, { merge: true });
-                    sessionStorage.removeItem(`mcqs_lb_cache_v2_${catKey}`);
-                } catch (profErr) {
-                    console.warn('Leaderboard profile sync skipped:', profErr.message);
+                        userName: lbPayload.userName,
+                        examCategory: examCat,
+                        leaderboardDoc: lbPayload,
+                        profileDelta: { score, correctCount, attemptedNow },
+                        attemptedIds,
+                        srsEntries: srsEntriesForSync
+                    });
+                    savedOfflinePendingSync = true;
                 }
             }
-        } catch (e) {
-            console.error("Error saving quiz results:", e);
         }
     }
 
     if (typeof window.recordDailyStreakProgress === 'function' && attemptedIds.length > 0) {
         try {
-            await window.recordDailyStreakProgress(attemptedIds, true);
-        } catch (e) {
-            console.error("Error updating daily streak:", e);
-        }
+            await window.recordDailyStreakProgress(attemptedIds, navigator.onLine);
+        } catch (e) {}
     }
 
-    if (typeof window.recordMcqsSrsBatch === 'function') {
-        const srsEntries = [];
-        currentQuestions.forEach(q => {
-            const uAns = userAnswers[q.id];
-            if (uAns !== undefined && uAns !== null && String(uAns).trim() !== '') {
-                srsEntries.push({ id: q.id, isCorrect: _qeIsAnsweredCorrectly(q, uAns), path: q.path || currentQuizPath });
-            }
-        });
-        if (srsEntries.length > 0) window.recordMcqsSrsBatch(srsEntries);
+    if (typeof window.recordMcqsSrsBatch === 'function' && srsEntriesForSync.length > 0) {
+        window.recordMcqsSrsBatch(srsEntriesForSync);
+    }
+
+    if (savedOfflinePendingSync && typeof showNotification === 'function') {
+        showNotification('✈️ Offline Score Saved! It will auto-sync to your rank & streak once internet returns.');
     }
 
     _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown);

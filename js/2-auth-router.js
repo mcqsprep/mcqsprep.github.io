@@ -753,7 +753,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard', 'board',
-        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'revision', 'flashcards', 'admin', 'admin-panel', 'path'
+        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders', 'admin', 'admin-panel', 'path'
     ]);
 
     function slugifySegment(str) {
@@ -914,6 +914,8 @@ window.McqsRouter = (function() {
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
         if (head === 'flashcards') return '/flashcards';
+        if (head === 'offline') return '/offline';
+        if (head === 'reminders') return '/reminders';
         if (head === 'admin') return '/admin';
         if (head === 'admin-panel') return '/admin-panel';
 
@@ -977,6 +979,8 @@ window.McqsRouter = (function() {
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
         if (head === 'flashcards') return { type: 'flashcards', key: 'flashcards', segments: segs };
+        if (head === 'offline') return { type: 'offline', key: 'offline', segments: segs };
+        if (head === 'reminders') return { type: 'reminders', key: 'reminders', segments: segs };
         if (head === 'admin') return { type: 'admin', key: 'admin', segments: segs };
         if (head === 'admin-panel') return { type: 'admin-panel', key: 'admin-panel', segments: segs };
 
@@ -1134,6 +1138,11 @@ window.McqsRouter = (function() {
         } else if (route.type === 'revision') {
             title = 'Smart Spaced Repetition (SRS) Mistake Revision | MCQsPrep';
             canonicalPath = '/revision';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'offline' || route.type === 'reminders') {
+            title = 'Offline Chapters & Smart Study Reminders | MCQsPrep';
+            canonicalPath = '/' + route.type;
             robots = 'noindex, nofollow';
             crumbs = [];
         } else if (route.type === 'flashcards') {
@@ -1561,6 +1570,61 @@ async function openRevisionRoute(defaultTab) {
     }
 }
 
+// ==========================================
+// PHASE 4.3: ON-DEMAND LAZY LOADER FOR OFFLINE CHAPTERS & PUSH REMINDERS
+// ==========================================
+window.__mcqsOfflineLoadPromise = null;
+window.__mcqsPendingOfflineTab = null;
+
+window.loadOfflineModule = function() {
+    if (window.McqsOfflineHub && typeof window.McqsOfflineHub.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsOfflineLoadPromise) return window.__mcqsOfflineLoadPromise;
+
+    window.__mcqsOfflineLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/9-offline-reminders.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsOfflineLoadPromise = null;
+            reject(new Error('Failed to load Offline & Reminders module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsOfflineLoadPromise;
+};
+
+window.openOfflineHub = function(tab = 'offline') {
+    window.__mcqsPendingOfflineTab = tab === 'reminders' ? 'reminders' : 'offline';
+    const targetUrl = tab === 'reminders' ? '/reminders' : '/offline';
+    if (window.McqsRouter) window.McqsRouter.navigate(targetUrl);
+    else window.location.hash = '#' + targetUrl;
+};
+
+async function openOfflineRoute(defaultTab) {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsOfflineHub && typeof window.McqsOfflineHub.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:36px 22px;">
+            <div style="font-size:36px; margin-bottom:10px;">📥</div>
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Opening Offline Library &amp; Smart Alerts...</p>
+        </div>`;
+    }
+    try {
+        await window.loadOfflineModule();
+        const rType = window.McqsRouter.getRoute().type;
+        if (rType !== 'offline' && rType !== 'reminders') return;
+        const tab = window.__mcqsPendingOfflineTab || defaultTab || (rType === 'reminders' ? 'reminders' : 'offline');
+        window.__mcqsPendingOfflineTab = null;
+        window.McqsOfflineHub.mountRoute(tab);
+    } catch (err) {
+        if (mc) {
+            mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Offline Hub</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+        }
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1630,6 +1694,10 @@ function handleRouting() {
             openRevisionRoute('srs');
         } else if (route.type === 'flashcards') {
             openRevisionRoute('flashcards');
+        } else if (route.type === 'offline') {
+            openOfflineRoute('offline');
+        } else if (route.type === 'reminders') {
+            openOfflineRoute('reminders');
         } else if (route.type === 'progress') {
             if (typeof _renderProgressSelection === 'function') _renderProgressSelection();
         } else if (route.type === 'progress-detail') {

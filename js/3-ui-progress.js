@@ -5154,8 +5154,19 @@ function handleLiveSearch() {
             payload[`dailyQuestionIds.${todayYMD}`] = store.idsByDate[todayYMD].slice(-80);
 
             try {
-                await db.collection('users').doc(uid).set(payload, { merge: true });
-            } catch (e) {}
+         await db.collection('users').doc(uid).set(payload, { merge: true });
+         // If user opted into Push Alerts & completed today's 10-MCQ streak, inform the 8:30 PM Cron Worker
+         if (practicedToday) {
+             const pushRaw = localStorage.getItem(`mcqsprep_push_prefs_v1_${uid}`);
+             if (pushRaw && JSON.parse(pushRaw)?.enabled) {
+                 const todayIst = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+                 await db.collection('push_subscriptions').doc(uid).set({
+                     streakCompletedDate: todayIst,
+                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                 }, { merge: true });
+             }
+         }
+     } catch (e) {}
         }
     }
 
@@ -10390,6 +10401,14 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                                 🃏 3D Flashcards
                             </button>
                         </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+                            <button type="button" onclick="window.openOfflineHub('offline')" style="background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.42); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                📥 Offline (${typeof window.getOfflineChaptersManifest === 'function' ? Object.keys(window.getOfflineChaptersManifest()).length : 0})
+                            </button>
+                            <button type="button" onclick="window.openOfflineHub('reminders')" style="background:rgba(253,184,19,0.14); color:#fdb813; border:1px solid rgba(253,184,19,0.42); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                🔔 Push Alerts
+                            </button>
+                        </div>
                     </div>
 
                     <!-- CARD C: 60-SECOND SPEED BLITZ -->
@@ -11531,6 +11550,12 @@ renderSaAppCustomMockCard();
 
                     <div class="mv-endpoint-actions" style="margin-top:4px;">
                         <button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="forceStartQuiz()">${primaryCtaLabel}</button>
+                        ${!isDaily ? (() => {
+                            const chapPath = currentPath.join(' > ');
+                            const escChap = chapPath.replace(/'/g, "\\'");
+                            const isSavedOff = typeof window.isChapterDownloadedOffline === 'function' && window.isChapterDownloadedOffline(chapPath);
+                            return `<button type="button" id="btnEndpointOfflineToggle" class="mcqs-btn-glass mv-btn-secondary" style="${isSavedOff ? 'border-color:var(--status-success-border); color:var(--status-success); background:var(--status-success-bg);' : 'border-color:var(--status-info-border); color:var(--status-info);'}" onclick="(async(btn)=>{ btn.disabled=true; if(window.isChapterDownloadedOffline('${escChap}')){ if(confirm('This chapter is already saved offline. Remove it from offline storage?')){ await window.removeOfflineChapter('${escChap}'); btn.innerHTML='⬇ Download Offline'; btn.style.color='var(--status-info)'; btn.style.borderColor='var(--status-info-border)'; btn.style.background=''; } } else { btn.innerHTML='⏳ Downloading...'; const ok=await window.downloadChapterForOffline('${escChap}'); btn.innerHTML=ok?'✅ Saved Offline':'⬇ Download Offline'; if(ok){ btn.style.color='var(--status-success)'; btn.style.borderColor='var(--status-success-border)'; btn.style.background='var(--status-success-bg)'; } } btn.disabled=false; })(this)">${isSavedOff ? '✅ Saved Offline' : '⬇ Download Offline'}</button>`;
+                        })() : ''}
                         <button type="button" class="mcqs-btn-glass mv-btn-secondary" onclick="goBack()">❮ Go Back</button>
                     </div>
                 </div>
@@ -12920,6 +12945,7 @@ renderSaAppCustomMockCard();
                 <div class="mw-drawer-item" style="color:#1d4ed8; background:#eff6ff;" onclick="toggleMobileWebDrawer(false); window.openCbtArena('tests')"><span>🖥️ All-India NTA CBT Arena</span><span style="color:#2563eb;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); forceCwStep1()"><span>🎯 Custom Mock Builder</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRevisionHub('flashcards')"><span>🃏 3D NCERT Flashcards</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openOfflineHub('offline')"><span>📥 Offline &amp; Push Alerts</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/bookmarks'"><span>🔖 Saved Bookmarks</span><span style="color:#94a3b8;">›</span></div>

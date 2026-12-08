@@ -1244,6 +1244,16 @@ window.getLiveCacheVersions = async function(forceRefresh = false) {
     }
 
     let versions = { contentVersion: 1, topicsVersion: 1, packsBuiltVersion: 0 };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        try {
+            const staleRaw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+            if (staleRaw) {
+                const parsed = JSON.parse(staleRaw);
+                if (parsed && parsed.versions) return parsed.versions;
+            }
+        } catch (e) {}
+        return versions;
+    }
     try {
         const docSnap = await db.collection('settings').doc('cache_versions').get();
         if (docSnap.exists && docSnap.data()) {
@@ -1385,3 +1395,316 @@ window.recordMcqsSrsOutcome = function(qId, isCorrect, pathStr = '') {
     if (!qId) return;
     return window.recordMcqsSrsBatch([{ id: qId, isCorrect: Boolean(isCorrect), path: pathStr }]);
 };
+
+// ==========================================
+// PHASE 4.3: TRUE OFFLINE CHAPTER DOWNLOADS, DIAGRAM CACHE & AUTO-SYNC QUEUE
+// ==========================================
+// Paste your Firebase Console -> Project Settings -> Cloud Messaging -> Web Push VAPID Key here in Part 3:
+window.MCQS_FCM_VAPID_KEY = '';
+window.MCQS_OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
+
+const _OFFLINE_MANIFEST_KEY = 'mcqsprep_offline_chapters_manifest_v1';
+const _OFFLINE_SYNC_QUEUE_KEY = 'mcqsprep_offline_sync_queue_v1';
+
+window.getOfflineChaptersManifest = function() {
+    try {
+        const raw = localStorage.getItem(_OFFLINE_MANIFEST_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) { return {}; }
+};
+
+function _saveOfflineChaptersManifest(manifestObj) {
+    try { localStorage.setItem(_OFFLINE_MANIFEST_KEY, JSON.stringify(manifestObj || {})); } catch (e) {}
+}
+
+window.isChapterDownloadedOffline = function(pathStr) {
+    if (!pathStr) return false;
+    const m = window.getOfflineChaptersManifest();
+    return Boolean(m[String(pathStr).trim()]);
+};
+
+function _extractDiagramUrlsFromMcqs(questions) {
+    const urls = new Set();
+    const imgSrcRe = /<img[^>]+src=["']([^"']+)["']/gi;
+    (questions || []).forEach(q => {
+        if (q && q.imageUrl && /^https?:\/\//i.test(q.imageUrl)) urls.add(q.imageUrl);
+        ['question', 'explanation'].forEach(field => {
+            const html = String(q?.[field] || '');
+            let match;
+            while ((match = imgSrcRe.exec(html)) !== null) {
+                if (match[1] && /^https?:\/\//i.test(match[1])) urls.add(match[1]);
+            }
+        });
+    });
+    return Array.from(urls);
+}
+
+window.downloadChapterForOffline = async function(pathStr, opts = {}) {
+    const targetPath = String(pathStr || '').trim();
+    if (!targetPath) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (typeof showNotification === 'function') showNotification('⚠️ Connect to the internet to download this chapter.');
+        return false;
+    }
+
+    if (typeof showNotification === 'function') {
+        showNotification(opts.isUpdate ? '🔄 Updating offline chapter...' : '⬇️ Downloading chapter & diagrams for offline use...');
+    }
+
+    try {
+        const rootExam = targetPath.split(' > ')[0];
+        let docs = [];
+
+        // Reuse fast exam pack if available (0-3 reads)
+        if (typeof window.getFastExamPoolForTools === 'function') {
+            const pool = await window.getFastExamPoolForTools(rootExam, 0);
+            const exact = [], child = [];
+            (pool || []).forEach(item => {
+                if (!item || (item.type && item.type !== 'mcq')) return;
+                const p = String(item.path || '').trim();
+                if (p === targetPath) exact.push(item);
+                else if (p.startsWith(targetPath + ' > ')) child.push(item);
+            });
+            docs = exact.length > 0 ? exact : child;
+        }
+
+        // Direct bounded Firestore fallback
+        if (docs.length === 0 && typeof db !== 'undefined') {
+            const snap = await db.collection('content')
+                .where('path', '>=', targetPath)
+                .where('path', '<=', targetPath + '\uf8ff')
+                .limit(350)
+                .get();
+            const exact = [], child = [];
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (!d.type || d.type === 'mcq') {
+                    const p = String(d.path || '').trim();
+                    if (p === targetPath) exact.push({ id: doc.id, ...d });
+                    else if (p.startsWith(targetPath + ' > ')) child.push({ id: doc.id, ...d });
+                }
+            });
+            docs = exact.length > 0 ? exact : child;
+        }
+
+        if (docs.length === 0) {
+            if (typeof showNotification === 'function') showNotification('⚠️ No MCQs found in this chapter to download.');
+            return false;
+        }
+
+        // 1. Save full MCQ JSON into dedicated persistent IndexedDB key
+        if (window.McqsFastCache) {
+            await window.McqsFastCache.set(`offline_chapter_v1::${targetPath}`, docs, Date.now());
+        }
+
+        // 2. Pre-cache all question/explanation diagrams into persistent SW media cache
+        const imgUrls = _extractDiagramUrlsFromMcqs(docs);
+        let cachedImgCount = 0;
+        if (imgUrls.length > 0 && 'caches' in window) {
+            try {
+                const mediaCache = await caches.open(window.MCQS_OFFLINE_MEDIA_CACHE);
+                await Promise.all(imgUrls.map(async (u) => {
+                    try {
+                        const existing = await mediaCache.match(u);
+                        if (existing) { cachedImgCount++; return; }
+                        const res = await fetch(u, { mode: 'no-cors' });
+                        if (res) {
+                            await mediaCache.put(u, res);
+                            cachedImgCount++;
+                        }
+                    } catch (e) {}
+                }));
+            } catch (e) {}
+        }
+
+        // 3. Record in Offline Manifest
+        const manifest = window.getOfflineChaptersManifest();
+        manifest[targetPath] = {
+            path: targetPath,
+            questionCount: docs.length,
+            imageCount: cachedImgCount,
+            imageUrls: imgUrls,
+            savedAt: Date.now()
+        };
+        _saveOfflineChaptersManifest(manifest);
+
+        if (typeof showNotification === 'function') {
+            showNotification(`✅ Saved Offline! ${docs.length} MCQs${cachedImgCount ? ` & ${cachedImgCount} diagrams` : ''} ready for Airplane Mode.`);
+        }
+        return true;
+    } catch (err) {
+        if (typeof showNotification === 'function') showNotification('❌ Offline download failed: ' + err.message);
+        return false;
+    }
+};
+
+window.getOfflineChapterQuestions = async function(pathStr) {
+    const targetPath = String(pathStr || '').trim();
+    if (!targetPath || !window.McqsFastCache) return null;
+    try {
+        const rec = await window.McqsFastCache.get(`offline_chapter_v1::${targetPath}`);
+        if (rec && Array.isArray(rec.data) && rec.data.length > 0) return [...rec.data];
+    } catch (e) {}
+    return null;
+};
+
+window.removeOfflineChapter = async function(pathStr) {
+    const targetPath = String(pathStr || '').trim();
+    if (!targetPath) return;
+    const manifest = window.getOfflineChaptersManifest();
+    const entry = manifest[targetPath];
+    delete manifest[targetPath];
+    _saveOfflineChaptersManifest(manifest);
+
+    if (window.McqsFastCache) {
+        await window.McqsFastCache.remove(`offline_chapter_v1::${targetPath}`);
+    }
+    if (entry && Array.isArray(entry.imageUrls) && entry.imageUrls.length > 0 && 'caches' in window) {
+        try {
+            const mediaCache = await caches.open(window.MCQS_OFFLINE_MEDIA_CACHE);
+            await Promise.all(entry.imageUrls.map(u => mediaCache.delete(u).catch(() => {})));
+        } catch (e) {}
+    }
+    if (typeof showNotification === 'function') showNotification('🗑️ Removed chapter from offline storage.');
+};
+
+window.clearAllOfflineChapters = async function() {
+    const manifest = window.getOfflineChaptersManifest();
+    const keys = Object.keys(manifest);
+    _saveOfflineChaptersManifest({});
+    if (window.McqsFastCache) {
+        await Promise.all(keys.map(p => window.McqsFastCache.remove(`offline_chapter_v1::${p}`)));
+    }
+    if ('caches' in window) {
+        try { await caches.delete(window.MCQS_OFFLINE_MEDIA_CACHE); } catch (e) {}
+    }
+    if (typeof showNotification === 'function') showNotification('🧹 All offline chapters cleared from device.');
+};
+
+// ==========================================
+// OFFLINE QUIZ SCORE & STREAK AUTO-SYNC QUEUE
+// ==========================================
+function _readOfflineSyncQueue() {
+    try {
+        const raw = localStorage.getItem(_OFFLINE_SYNC_QUEUE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+}
+
+function _writeOfflineSyncQueue(arr) {
+    try { localStorage.setItem(_OFFLINE_SYNC_QUEUE_KEY, JSON.stringify(arr || [])); } catch (e) {}
+}
+
+window.getOfflineSyncQueueCount = function() {
+    return _readOfflineSyncQueue().length;
+};
+
+window.queueOfflineQuizSubmission = function(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    const q = _readOfflineSyncQueue();
+    q.push({ ...payload, queuedAt: Date.now() });
+    _writeOfflineSyncQueue(q.slice(-40));
+};
+
+window.flushOfflineSyncQueue = async function(showToast = false) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+    const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+    if (!activeUser || typeof db === 'undefined') return 0;
+
+    const queue = _readOfflineSyncQueue();
+    if (!queue.length) return 0;
+
+    const remaining = [];
+    let syncedCount = 0;
+
+    for (const item of queue) {
+        try {
+            if (item.userId && item.userId !== activeUser.uid) {
+                remaining.push(item);
+                continue;
+            }
+            if (item.leaderboardDoc) {
+                await db.collection('leaderboards').add({
+                    ...item.leaderboardDoc,
+                    userId: activeUser.uid,
+                    syncedFromOffline: true,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+            if (item.profileDelta && item.examCategory) {
+                const cats = Array.from(new Set([item.examCategory, 'ALL']));
+                for (const catKey of cats) {
+                    const profId = `${encodeURIComponent(catKey)}__${activeUser.uid}`;
+                    await db.collection('leaderboard_profiles').doc(profId).set({
+                        userId: activeUser.uid,
+                        userName: item.userName || activeUser.displayName || 'Student',
+                        examCategory: catKey,
+                        totalScore: firebase.firestore.FieldValue.increment(Number(item.profileDelta.score) || 0),
+                        totalQuizzes: firebase.firestore.FieldValue.increment(1),
+                        totalCorrect: firebase.firestore.FieldValue.increment(Number(item.profileDelta.correctCount) || 0),
+                        totalAttempted: firebase.firestore.FieldValue.increment(Number(item.profileDelta.attemptedNow) || 0),
+                        lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: true });
+                    sessionStorage.removeItem(`mcqs_lb_cache_v2_${catKey}`);
+                }
+            }
+            if (Array.isArray(item.attemptedIds) && item.attemptedIds.length > 0 && typeof window.recordDailyStreakProgress === 'function') {
+                await window.recordDailyStreakProgress(item.attemptedIds, true);
+            }
+            if (Array.isArray(item.srsEntries) && item.srsEntries.length > 0 && typeof window.recordMcqsSrsBatch === 'function') {
+                await window.recordMcqsSrsBatch(item.srsEntries);
+            }
+            syncedCount++;
+        } catch (err) {
+            remaining.push(item);
+        }
+    }
+
+    _writeOfflineSyncQueue(remaining);
+    if (syncedCount > 0 && (showToast || typeof showNotification === 'function')) {
+        showNotification(`☁️ Synced ${syncedCount} offline quiz result${syncedCount === 1 ? '' : 's'} to your cloud profile!`);
+    }
+    return syncedCount;
+};
+
+// Live Online/Offline Banner + Auto-Sync Trigger
+(function initOfflineNetworkWatcher() {
+    if (window._mcqsOfflineWatcherBound) return;
+    window._mcqsOfflineWatcherBound = true;
+
+    function updateOfflineBanner() {
+        let bar = document.getElementById('mcqsOfflineStatusBar');
+        if (navigator.onLine) {
+            if (bar) bar.remove();
+            return;
+        }
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'mcqsOfflineStatusBar';
+            bar.style.cssText = 'position:fixed; top:0; left:0; right:0; z-index:99998; background:linear-gradient(90deg, #b45309, #d97706); color:#fff; font-size:12px; font-weight:800; padding:7px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; box-shadow:0 4px 14px rgba(0,0,0,0.45);';
+            bar.innerHTML = `
+                <span>✈️ You are offline — Saved chapters work normally &amp; scores auto-sync later.</span>
+                <button type="button" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline');" style="background:#000; color:#fdb813; border:none; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:900; cursor:pointer; white-space:nowrap;">📥 Saved Chapters</button>
+            `;
+            document.body.appendChild(bar);
+        }
+    }
+
+    window.addEventListener('offline', updateOfflineBanner);
+    window.addEventListener('online', () => {
+        updateOfflineBanner();
+        setTimeout(() => {
+            if (typeof window.flushOfflineSyncQueue === 'function') window.flushOfflineSyncQueue(true);
+        }, 1200);
+    });
+    window.addEventListener('load', () => {
+        updateOfflineBanner();
+        if (navigator.onLine) {
+            setTimeout(() => {
+                if (typeof window.flushOfflineSyncQueue === 'function') window.flushOfflineSyncQueue(false);
+            }, 3500);
+        }
+    });
+})();
