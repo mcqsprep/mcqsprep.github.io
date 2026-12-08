@@ -1,9 +1,12 @@
 // ==========================================
 // 7. DEDICATED NTA CBT ARENA, SMART PAPER GENERATOR, ZERO-REPEAT MASTERY & AIR LEADERBOARD
-//    Phase 4 — Milestone 4.1 (Lazy-loaded on demand via window.loadCbtModule())
+//    Phase 4 — Milestone 4.1 (v4.1.3 — 2-Test + 200-Q Leaderboard Gate & Compact Mobile UI)
 // ==========================================
-(function initMcqsCbtSimulatorV2() {
-    if (window.McqsCbtSimulator && window.McqsCbtSimulator.__version === '4.1.2') return;
+(function initMcqsCbtSimulatorV3() {
+    if (window.McqsCbtSimulator && window.McqsCbtSimulator.__version === '4.1.3') return;
+
+    const LB_MIN_TESTS = 2;
+    const LB_MIN_QUESTIONS = 200;
 
     const CBT_MATH_DELIMS = [
         { left: '$$', right: '$$', display: true },
@@ -12,7 +15,6 @@
         { left: '\\[', right: '\\]', display: true }
     ];
 
-    // Verified 2025-2026 NTA Official Exam Blueprints (Fixed Questions, Time, Weightage & Difficulty Ratios)
     const OFFICIAL_BLUEPRINTS = {
         neet: {
             id: 'neet_official',
@@ -52,10 +54,9 @@
     };
 
     const _state = {
-        phase: 'hub', // 'hub' | 'instructions' | 'exam' | 'scorecard' | 'review'
-        hubTab: 'tests', // 'tests' | 'leaderboard'
+        phase: 'hub',
+        hubTab: 'tests',
         leaderboardExam: '',
-        leaderboardCache: {},
         historyCache: {},
         config: null,
         assemblyMeta: null,
@@ -72,13 +73,12 @@
         timerInterval: null,
         lastPersistAt: 0,
         tabSwitches: 0,
-        fontSizePx: 15.5,
+        fontSizePx: 15,
         reviewFilter: 'all',
         lastResult: null,
         paletteDrawerOpen: false
     };
 
-    // Track tab switches gently during live CBT exam
     if (!window._mcqsCbtVisibilityBound) {
         window._mcqsCbtVisibilityBound = true;
         document.addEventListener('visibilitychange', () => {
@@ -150,7 +150,6 @@
             list.push({ examKey, displayName });
         });
 
-        // Sort NEET first, JEE second, then alphabetical
         list.sort((a, b) => {
             const rank = (s) => /neet/i.test(s) ? 0 : (/jee/i.test(s) ? 1 : 2);
             const diff = rank(a.displayName) - rank(b.displayName);
@@ -174,7 +173,7 @@
             negOnNumerical: true,
             maxMarks: 400,
             diffSummary: '35% Easy • 45% Med • 20% Hard',
-            sections: [] // Built dynamically from exam subjects
+            sections: []
         };
     }
 
@@ -261,12 +260,10 @@
     }
 
     // ==========================================
-    // PER-USER ZERO-REPEAT CBT MASTERY HISTORY (LOCAL + FIRESTORE)
+    // PER-USER ZERO-REPEAT CBT MASTERY HISTORY
     // ==========================================
     function _readLocalHistoryMap() {
-        try {
-            return JSON.parse(localStorage.getItem(_getHistoryStorageKey()) || '{}');
-        } catch (e) { return {}; }
+        try { return JSON.parse(localStorage.getItem(_getHistoryStorageKey()) || '{}'); } catch (e) { return {}; }
     }
 
     function _writeLocalHistoryMap(map) {
@@ -276,7 +273,6 @@
     async function _loadCbtHistory(examKey, forceCloud = false) {
         const uid = _getUid();
         if (!uid) return { correctIds: [], wrongIds: [], skippedIds: [], attempts: [] };
-
         if (!forceCloud && _state.historyCache[examKey]) return _state.historyCache[examKey];
 
         const localAll = _readLocalHistoryMap();
@@ -294,18 +290,16 @@
         const wrongSet = new Set([...(localRec.wrongIds || []), ...(cloudRec?.wrongIds || [])]);
         const skipSet = new Set([...(localRec.skippedIds || []), ...(cloudRec?.skippedIds || [])]);
 
-        // Mastered correct questions override wrong/skipped
         corrSet.forEach(id => { wrongSet.delete(id); skipSet.delete(id); });
         wrongSet.forEach(id => skipSet.delete(id));
 
-        // Merge attempts deduplicated by completedAtMs
         const attMap = new Map();
         [...(localRec.attempts || []), ...(cloudRec?.attempts || [])].forEach(a => {
             if (a && a.completedAtMs) attMap.set(a.completedAtMs, a);
         });
         const attempts = Array.from(attMap.values())
             .sort((a, b) => (b.completedAtMs || 0) - (a.completedAtMs || 0))
-            .slice(0, 20);
+            .slice(0, 25);
 
         const merged = {
             correctIds: Array.from(corrSet),
@@ -328,7 +322,7 @@
             correctIds: Array.from(new Set(record.correctIds || [])),
             wrongIds: Array.from(new Set(record.wrongIds || [])),
             skippedIds: Array.from(new Set(record.skippedIds || [])),
-            attempts: (record.attempts || []).slice(0, 20),
+            attempts: (record.attempts || []).slice(0, 25),
             updatedAt: Date.now()
         };
 
@@ -343,14 +337,12 @@
                     ...cleanRec,
                     serverUpdatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
-            } catch (e) {
-                console.warn('CBT history cloud sync skipped:', e.message);
-            }
+            } catch (e) {}
         }
     }
 
     async function _resetExamCbtMastery(examKey, displayName) {
-        if (!confirm(`Reset your CBT Mastery History for ${displayName}?\n\nThis will allow previously mastered questions to appear in new CBT mocks again. Your leaderboard best rank stays safe.`)) {
+        if (!confirm(`Reset your CBT Mastery History for ${displayName}?\n\nPreviously mastered questions will be eligible for future CBT mocks again.`)) {
             return;
         }
         const curr = await _loadCbtHistory(examKey);
@@ -360,13 +352,12 @@
             skippedIds: [],
             attempts: curr.attempts || []
         });
-        if (typeof showNotification === 'function') showNotification(`🔄 ${displayName} CBT question pool reset! All questions are fresh again.`);
+        if (typeof showNotification === 'function') showNotification(`🔄 ${displayName} CBT question pool reset!`);
         _renderHub();
     }
 
     // ==========================================
     // SMART OFFICIAL NTA PAPER GENERATOR
-    // (Fixed Exam Weightage + Real Easy/Med/Hard Ratio + 0% Previous Correct + Retry Wrong/Skipped + Fresh)
     // ==========================================
     async function _assembleOfficialCbtPaper(examKey, displayName) {
         const blueprint = _getBlueprintForExam(examKey, displayName);
@@ -392,7 +383,6 @@
             });
         }
 
-        // Prefer non-Mixed copies so exact Easy/Medium/Hard difficulty labels are preserved during deduplication
         const isMixedLeaf = (p) => String(p || '').split(' > ').pop().replace(/^\d+\.\s*/, '').trim().toLowerCase() === 'mixed';
         const sortedPool = [...rawPool].sort((a, b) => Number(isMixedLeaf(a.path)) - Number(isMixedLeaf(b.path)));
 
@@ -400,7 +390,6 @@
         const wrongIdSet = new Set(history.wrongIds || []);
         const skipIdSet = new Set(history.skippedIds || []);
 
-        // Build mastered signature set so duplicate copies of already-mastered questions are also strictly excluded
         const masteredSigs = new Set();
         const wrongSigs = new Set();
         const skipSigs = new Set();
@@ -425,7 +414,6 @@
             seenSig.add(sig);
             uniqueBank.push(q);
 
-            // STRICT RULE 5: Never include previous CBT correct questions
             if (corrIdSet.has(q.id) || masteredSigs.has(sig)) return;
 
             const priority = (wrongIdSet.has(q.id) || wrongSigs.has(sig))
@@ -441,14 +429,9 @@
             });
         });
 
-        if (uniqueBank.length === 0) {
-            return { error: 'EMPTY_BANK', uniqueBankCount: 0, masteredCount: 0 };
-        }
-        if (eligible.length === 0) {
-            return { error: 'ALL_MASTERED', uniqueBankCount: uniqueBank.length, masteredCount: uniqueBank.length };
-        }
+        if (uniqueBank.length === 0) return { error: 'EMPTY_BANK', uniqueBankCount: 0, masteredCount: 0 };
+        if (eligible.length === 0) return { error: 'ALL_MASTERED', uniqueBankCount: uniqueBank.length, masteredCount: uniqueBank.length };
 
-        // Build section definitions (official blueprint or dynamic equal-weight subjects for future exams)
         let secDefs = blueprint.sections.length > 0 ? blueprint.sections : [];
         if (secDefs.length === 0) {
             const foundSubjs = Array.from(new Set(eligible.map(q => q.__cbtRawSubj))).sort();
@@ -463,7 +446,6 @@
             }));
         }
 
-        // Bucket eligible questions into blueprint sections
         const sectionBuckets = secDefs.map(def => ({ def, items: [] }));
         const overflowItems = [];
         let bioSplitToggle = 0;
@@ -471,7 +453,6 @@
         eligible.forEach(q => {
             const subjStr = `${q.__cbtRawSubj} ${q.path || ''}`;
             let placed = false;
-
             for (let i = 0; i < sectionBuckets.length; i++) {
                 if (sectionBuckets[i].def.match.test(q.__cbtRawSubj)) {
                     sectionBuckets[i].items.push(q);
@@ -480,39 +461,28 @@
                 }
             }
             if (!placed && blueprint.examType === 'neet' && /biology|life\s*science/i.test(subjStr)) {
-                // Split generic Biology evenly between Botany & Zoology
                 const botIdx = sectionBuckets.findIndex(b => b.def.name === 'Botany');
                 const zooIdx = sectionBuckets.findIndex(b => b.def.name === 'Zoology');
                 const targetIdx = (bioSplitToggle++ % 2 === 0) ? botIdx : zooIdx;
-                if (targetIdx !== -1) {
-                    sectionBuckets[targetIdx].items.push(q);
-                    placed = true;
-                }
+                if (targetIdx !== -1) { sectionBuckets[targetIdx].items.push(q); placed = true; }
             }
             if (!placed) {
                 for (let i = 0; i < sectionBuckets.length; i++) {
-                    if (sectionBuckets[i].def.match.test(subjStr)) {
-                        sectionBuckets[i].items.push(q);
-                        placed = true;
-                        break;
-                    }
+                    if (sectionBuckets[i].def.match.test(subjStr)) { sectionBuckets[i].items.push(q); placed = true; break; }
                 }
             }
             if (!placed) overflowItems.push(q);
         });
 
-        // Helper: Pick N questions from a pool respecting Easy/Medium/Hard ratio + ~35% Retry (Wrong -> Skipped) / ~65% Fresh
         function pickSmartQuestionsFromPool(poolItems, targetCount, diffRatio) {
             if (!poolItems.length || targetCount <= 0) return [];
             const maxPick = Math.min(targetCount, poolItems.length);
-
             const makeDiffQueues = (arr) => ({
                 easy: _shuffle(arr.filter(x => x.__cbtDiff === 'easy')),
                 medium: _shuffle(arr.filter(x => x.__cbtDiff === 'medium')),
                 hard: _shuffle(arr.filter(x => x.__cbtDiff === 'hard')),
                 mixed: _shuffle(arr.filter(x => x.__cbtDiff === 'mixed'))
             });
-
             const wrongQ = makeDiffQueues(poolItems.filter(x => x.__cbtPriority === 'wrong'));
             const skipQ = makeDiffQueues(poolItems.filter(x => x.__cbtPriority === 'skipped'));
             const freshQ = makeDiffQueues(poolItems.filter(x => x.__cbtPriority === 'fresh'));
@@ -525,11 +495,7 @@
             };
             diffTargets.hard = Math.max(0, maxPick - diffTargets.easy - diffTargets.medium);
 
-            const retryCap = Math.min(
-                poolItems.filter(x => x.__cbtPriority !== 'fresh').length,
-                Math.round(maxPick * 0.35)
-            );
-
+            const retryCap = Math.min(poolItems.filter(x => x.__cbtPriority !== 'fresh').length, Math.round(maxPick * 0.35));
             const picked = [];
             const pickedIds = new Set();
             let retryPicked = 0;
@@ -540,29 +506,20 @@
                 for (const dk of order) {
                     while (queuesObj[dk].length > 0) {
                         const cand = queuesObj[dk].pop();
-                        if (!pickedIds.has(cand.id)) {
-                            pickedIds.add(cand.id);
-                            return cand;
-                        }
+                        if (!pickedIds.has(cand.id)) { pickedIds.add(cand.id); return cand; }
                     }
                 }
                 return null;
             };
 
-            // Pass 1: Fill up to retryCap using Wrong -> Skipped matching difficulty ratios
             for (const dKey of diffOrder) {
                 const dRetryTarget = Math.min(diffTargets[dKey], Math.ceil(retryCap * (diffRatio[dKey] || 0.33)));
                 for (let k = 0; k < dRetryTarget && retryPicked < retryCap && picked.length < maxPick; k++) {
                     const q = popByDiff(wrongQ, dKey) || popByDiff(skipQ, dKey);
-                    if (q) {
-                        picked.push(q);
-                        retryPicked++;
-                        diffTargets[dKey] = Math.max(0, diffTargets[dKey] - 1);
-                    } else break;
+                    if (q) { picked.push(q); retryPicked++; diffTargets[dKey] = Math.max(0, diffTargets[dKey] - 1); }
+                    else break;
                 }
             }
-
-            // Pass 2: Fill remaining difficulty targets with Brand-New Fresh questions
             for (const dKey of diffOrder) {
                 for (let k = 0; k < diffTargets[dKey] && picked.length < maxPick; k++) {
                     const q = popByDiff(freshQ, dKey);
@@ -570,14 +527,11 @@
                     else break;
                 }
             }
-
-            // Pass 3: Spillover if any difficulty or priority bucket ran short (Fresh -> Wrong -> Skipped)
             while (picked.length < maxPick) {
                 const q = popByDiff(freshQ, 'medium') || popByDiff(wrongQ, 'medium') || popByDiff(skipQ, 'medium');
                 if (q) picked.push(q);
                 else break;
             }
-
             return picked;
         }
 
@@ -595,9 +549,7 @@
                 const numPool = available.filter(q => q.__cbtIsNum);
                 const mcqPool = available.filter(q => !q.__cbtIsNum);
                 const pickedNums = pickSmartQuestionsFromPool(numPool, def.numericalQuota, def.diffRatio);
-                const mcqTarget = Math.max(0, def.quota - pickedNums.length);
-                const pickedMcqs = pickSmartQuestionsFromPool(mcqPool, mcqTarget, def.diffRatio);
-                // Section A (MCQs) first, Section B (Numericals) second — authentic NTA JEE
+                const pickedMcqs = pickSmartQuestionsFromPool(mcqPool, Math.max(0, def.quota - pickedNums.length), def.diffRatio);
                 chosenForSec = [..._shuffle(pickedMcqs), ..._shuffle(pickedNums)];
             } else {
                 chosenForSec = _shuffle(pickSmartQuestionsFromPool(available, def.quota, def.diffRatio));
@@ -609,12 +561,9 @@
                 indices.push(orderedQuestions.length);
                 orderedQuestions.push({ ...q, __cbtSection: def.name });
             });
-            if (indices.length > 0) {
-                sections.push({ name: def.name, quota: def.quota, indices, color: def.color });
-            }
+            if (indices.length > 0) sections.push({ name: def.name, quota: def.quota, indices, color: def.color });
         });
 
-        // If overflow items exist and exam still under targetTotal, add them under General/Extra section
         if (orderedQuestions.length < blueprint.totalQuestions && overflowItems.length > 0) {
             const remNeed = blueprint.totalQuestions - orderedQuestions.length;
             const extraPicked = pickSmartQuestionsFromPool(overflowItems.filter(q => !usedGlobalIds.has(q.id)), remNeed, { easy: 0.35, medium: 0.45, hard: 0.20 });
@@ -630,14 +579,6 @@
         }
 
         const retryCount = orderedQuestions.filter(q => q.__cbtPriority !== 'fresh').length;
-        const freshCount = orderedQuestions.length - retryCount;
-        const diffBreakdown = {
-            easy: orderedQuestions.filter(q => q.__cbtDiff === 'easy').length,
-            medium: orderedQuestions.filter(q => q.__cbtDiff === 'medium').length,
-            hard: orderedQuestions.filter(q => q.__cbtDiff === 'hard').length,
-            mixed: orderedQuestions.filter(q => q.__cbtDiff === 'mixed').length
-        };
-
         return {
             error: null,
             blueprint,
@@ -650,14 +591,13 @@
                 uniqueBankCount: uniqueBank.length,
                 masteredCount: uniqueBank.length - eligible.length,
                 retryCount,
-                freshCount,
-                diffBreakdown
+                freshCount: orderedQuestions.length - retryCount
             }
         };
     }
 
     // ==========================================
-    // CALIBRATED 2025-2026 NTA AIR & PERCENTILE BAND ESTIMATOR
+    // CALIBRATED 2025-2026 NTA AIR & PERCENTILE ESTIMATOR
     // ==========================================
     function _estimateNeetRankBand(scoreOutOf720) {
         const anchors = [
@@ -750,17 +690,23 @@
     }
 
     // ==========================================
-    // STYLES (AUTO-ADAPTS TO DARK PC/APP & WHITE MOBILE WEBSITE)
+    // COMPACT, RESPONSIVE STYLES (PC + MOBILE WEBSITE + MOBILE INSTALLED APP)
     // ==========================================
     function _injectStyles() {
-        if (document.getElementById('mcqs-cbt-simulator-styles-v2')) return;
+        if (document.getElementById('mcqs-cbt-simulator-styles-v3')) return;
         const st = document.createElement('style');
-        st.id = 'mcqs-cbt-simulator-styles-v2';
+        st.id = 'mcqs-cbt-simulator-styles-v3';
         st.textContent = `
-            #mcqsCbtRoot { width: 100%; max-width: 1360px; margin: 0 auto; box-sizing: border-box; color: var(--text-primary); }
+            #mcqsCbtRoot {
+                width: 100%;
+                max-width: 1360px;
+                margin: 0 auto;
+                box-sizing: border-box;
+                color: var(--text-primary);
+            }
             .cbt-hub-header {
                 background: var(--bg-card); border: 1.5px solid var(--accent-border); border-radius: 18px;
-                padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--shadow-card);
+                padding: 18px 20px; margin-bottom: 14px; box-shadow: var(--shadow-card);
             }
             :root[data-theme="dark"] .cbt-hub-header {
                 background: linear-gradient(145deg, rgba(253,184,19,0.12) 0%, #0b101d 55%, rgba(37,99,235,0.14) 100%);
@@ -769,40 +715,46 @@
                 background: linear-gradient(145deg, #eff6ff 0%, #ffffff 60%, #fffbeb 100%);
                 border-color: #93c5fd;
             }
-            .cbt-hub-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+            .cbt-hub-top-bar {
+                display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px;
+            }
+            .cbt-hub-tabs {
+                display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; max-width: 460px;
+            }
             .cbt-hub-tab-btn {
-                padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 800; cursor: pointer;
+                padding: 9px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 800; cursor: pointer;
                 background: var(--bg-inset); color: var(--text-secondary); border: 1px solid var(--border-strong);
-                display: inline-flex; align-items: center; gap: 7px; font-family: inherit; transition: 0.16s ease;
+                display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-family: inherit;
+                transition: 0.16s ease; white-space: nowrap;
             }
             .cbt-hub-tab-btn.active {
                 background: var(--accent-primary); color: var(--accent-on-primary); border-color: var(--accent-primary);
                 box-shadow: 0 5px 16px var(--accent-glow);
             }
-            .cbt-exam-cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 18px; }
+            .cbt-exam-cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; margin-bottom: 14px; }
             .cbt-exam-hub-card {
-                background: var(--bg-card); border: 1.5px solid var(--border-strong); border-radius: 18px;
-                padding: 20px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+                background: var(--bg-card); border: 1.5px solid var(--border-strong); border-radius: 16px;
+                padding: 18px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
             }
-            .cbt-weight-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--bg-track); margin: 8px 0; }
+            .cbt-weight-bar { display: flex; height: 7px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--bg-track); margin: 7px 0; }
             .cbt-intro-card {
-                background: var(--bg-card); border: 1.5px solid var(--accent-border); border-radius: 18px;
-                padding: 24px; max-width: 920px; margin: 8px auto 24px auto; box-shadow: var(--shadow-card);
+                background: var(--bg-card); border: 1.5px solid var(--accent-border); border-radius: 16px;
+                padding: 20px; max-width: 920px; margin: 4px auto 20px auto; box-shadow: var(--shadow-card);
             }
             .cbt-intro-badge {
-                display: inline-flex; align-items: center; gap: 7px; background: var(--accent-soft); color: var(--accent-primary);
-                border: 1px solid var(--accent-border); padding: 4px 12px; border-radius: 999px; font-size: 11px;
-                font-weight: 900; letter-spacing: 0.4px; text-transform: uppercase; margin-bottom: 10px;
+                display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: var(--accent-primary);
+                border: 1px solid var(--accent-border); padding: 4px 10px; border-radius: 999px; font-size: 10.5px;
+                font-weight: 900; letter-spacing: 0.4px; text-transform: uppercase;
             }
-            .cbt-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin: 14px 0; }
-            .cbt-meta-box { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 11px 10px; text-align: center; }
-            .cbt-meta-val { font-size: 18px; font-weight: 900; color: var(--text-primary); }
-            .cbt-meta-lbl { font-size: 10.5px; font-weight: 700; color: var(--text-secondary); margin-top: 3px; text-transform: uppercase; }
+            .cbt-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
+            .cbt-meta-box { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 11px; padding: 9px 8px; text-align: center; }
+            .cbt-meta-val { font-size: 17px; font-weight: 900; color: var(--text-primary); }
+            .cbt-meta-lbl { font-size: 10px; font-weight: 700; color: var(--text-secondary); margin-top: 2px; text-transform: uppercase; }
             .cbt-legend-grid {
-                display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
-                background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 14px; margin: 14px 0;
+                display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px;
+                background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 11px; padding: 12px; margin: 12px 0;
             }
-            .cbt-legend-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-primary); font-weight: 600; }
+            .cbt-legend-row { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--text-primary); font-weight: 600; }
 
             /* Official 5-Color NTA Palette Shapes */
             .cbt-pal-chip {
@@ -823,33 +775,37 @@
 
             /* Live Exam Workspace */
             .cbt-topbar {
-                display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-                background: var(--bg-card); border: 1.5px solid var(--border-strong); border-radius: 14px;
-                padding: 10px 14px; margin-bottom: 12px; box-shadow: var(--shadow-card);
+                display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                background: var(--bg-card); border: 1.5px solid var(--border-strong); border-radius: 12px;
+                padding: 8px 12px; margin-bottom: 8px; box-shadow: var(--shadow-card);
             }
+            .cbt-topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+            .cbt-topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
             .cbt-timer-pill {
-                display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 999px;
-                font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums;
+                display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px;
+                font-size: 13.5px; font-weight: 900; font-variant-numeric: tabular-nums;
                 background: var(--status-info-bg); color: var(--status-info); border: 1.5px solid var(--status-info-border);
+                white-space: nowrap;
             }
             .cbt-timer-pill.is-warn { background: var(--status-warning-bg); color: var(--status-warning); border-color: var(--status-warning-border); }
             .cbt-timer-pill.is-danger { background: var(--status-danger-bg); color: var(--status-danger); border-color: var(--status-danger-border); animation: cbtTimerPulse 1s infinite alternate; }
             @keyframes cbtTimerPulse { 0% { transform: scale(1); } 100% { transform: scale(1.04); } }
 
-            .cbt-section-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; scrollbar-width: thin; }
+            .cbt-section-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; scrollbar-width: none; }
+            .cbt-section-tabs::-webkit-scrollbar { display: none; }
             .cbt-sec-tab {
                 background: var(--bg-card); border: 1.5px solid var(--border-subtle); color: var(--text-secondary);
-                border-radius: 10px; padding: 8px 14px; font-size: 12.5px; font-weight: 800; white-space: nowrap;
-                cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-family: inherit;
+                border-radius: 9px; padding: 6px 11px; font-size: 12px; font-weight: 800; white-space: nowrap;
+                cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;
             }
-            .cbt-sec-tab.active { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--text-primary); box-shadow: 0 4px 14px var(--accent-glow); }
-            .cbt-sec-tab-count { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: var(--bg-inset); color: var(--text-secondary); }
+            .cbt-sec-tab.active { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--text-primary); }
+            .cbt-sec-tab-count { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--bg-inset); color: var(--text-secondary); }
             .cbt-sec-tab.active .cbt-sec-tab-count { background: var(--accent-primary); color: var(--accent-on-primary); }
 
-            .cbt-main-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
-            .cbt-question-pane { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow-card); min-width: 0; }
-            .cbt-q-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border-subtle); }
-            .cbt-sidebar-palette { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 14px; box-shadow: var(--shadow-card); position: sticky; top: 14px; }
+            .cbt-main-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+            .cbt-question-pane { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow-card); min-width: 0; }
+            .cbt-q-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
+            .cbt-sidebar-palette { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px; box-shadow: var(--shadow-card); position: sticky; top: 14px; }
             .cbt-sidebar-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
             .cbt-stat-mini { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; color: var(--text-secondary); }
             .cbt-stat-mini .cbt-pal-chip { width: 24px; height: 24px; min-width: 24px; font-size: 10.5px; cursor: default; }
@@ -857,54 +813,101 @@
             .cbt-palette-grid .cbt-pal-chip { width: 100%; height: 36px; }
 
             /* JEE Virtual Keypad */
-            .cbt-num-box { background: var(--bg-elevated); border: 1.5px solid var(--border-strong); border-radius: 14px; padding: 16px; max-width: 340px; margin: 12px 0; }
+            .cbt-num-box { background: var(--bg-elevated); border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 12px; max-width: 320px; margin: 10px 0; }
             .cbt-num-display {
-                width: 100%; background: var(--bg-inset); border: 2px solid var(--accent-primary); border-radius: 10px;
-                padding: 12px 14px; font-size: 20px; font-weight: 900; letter-spacing: 1px; color: var(--text-primary);
-                text-align: right; margin-bottom: 12px; box-sizing: border-box; outline: none; font-family: ui-monospace, Menlo, monospace;
+                width: 100%; background: var(--bg-inset); border: 2px solid var(--accent-primary); border-radius: 9px;
+                padding: 9px 12px; font-size: 18px; font-weight: 900; letter-spacing: 1px; color: var(--text-primary);
+                text-align: right; margin-bottom: 9px; box-sizing: border-box; outline: none; font-family: ui-monospace, Menlo, monospace;
             }
-            .cbt-num-pad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-            .cbt-num-key { height: 44px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-strong); color: var(--text-primary); font-size: 17px; font-weight: 800; cursor: pointer; font-family: inherit; }
+            .cbt-num-pad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+            .cbt-num-key { height: 38px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border-strong); color: var(--text-primary); font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }
             .cbt-num-key:hover { border-color: var(--accent-primary); background: var(--accent-soft); }
-            .cbt-num-key.key-action { font-size: 12.5px; background: var(--status-danger-bg); color: var(--status-danger); border-color: var(--status-danger-border); }
+            .cbt-num-key.key-action { font-size: 12px; background: var(--status-danger-bg); color: var(--status-danger); border-color: var(--status-danger-border); }
 
             /* Buttons & Modals */
-            .cbt-action-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+            .cbt-action-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+            .cbt-footer-sec-row { display: flex; gap: 7px; flex-wrap: wrap; }
             .cbt-btn {
-                border-radius: 10px; padding: 10px 15px; font-size: 12.5px; font-weight: 800; cursor: pointer;
+                border-radius: 9px; padding: 9px 13px; font-size: 12px; font-weight: 800; cursor: pointer;
                 border: 1px solid var(--border-strong); background: var(--bg-inset); color: var(--text-primary);
-                display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-family: inherit; white-space: nowrap; transition: 0.14s ease;
+                display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-family: inherit; white-space: nowrap; transition: 0.14s ease;
             }
             .cbt-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-            .cbt-btn:hover:not(:disabled) { transform: translateY(-1px); }
-            .cbt-btn-save-next { background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none; box-shadow: 0 5px 16px rgba(16,185,129,0.3); }
+            .cbt-btn-save-next { background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none; box-shadow: 0 4px 14px rgba(16,185,129,0.28); }
             .cbt-btn-mark { background: linear-gradient(135deg, #7c3aed, #6d28d9); color: #fff; border: none; }
             .cbt-btn-clear { background: var(--status-danger-bg); color: var(--status-danger); border-color: var(--status-danger-border); }
-            .cbt-btn-submit { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; box-shadow: 0 5px 16px rgba(37,99,235,0.32); }
-            .cbt-btn-gold { background: linear-gradient(135deg, #fdb813, #f59e0b); color: #000; border: none; box-shadow: 0 5px 16px rgba(253,184,19,0.32); }
-            :root[data-theme="light"] .cbt-btn-gold { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; box-shadow: 0 5px 16px rgba(37,99,235,0.28); }
+            .cbt-btn-submit { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; box-shadow: 0 4px 14px rgba(37,99,235,0.28); }
+            .cbt-btn-gold { background: linear-gradient(135deg, #fdb813, #f59e0b); color: #000; border: none; box-shadow: 0 4px 14px rgba(253,184,19,0.28); }
+            :root[data-theme="light"] .cbt-btn-gold { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; box-shadow: 0 4px 14px rgba(37,99,235,0.25); }
 
             .cbt-mobile-palette-btn { display: none; }
             .cbt-drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(5,8,17,0.72); backdrop-filter: blur(5px); z-index: 99990; justify-content: flex-end; }
             .cbt-drawer-backdrop.open { display: flex; }
-            .cbt-modal-overlay { position: fixed; inset: 0; background: rgba(5,8,17,0.8); backdrop-filter: blur(8px); z-index: 99995; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
-            .cbt-modal-card { width: 100%; max-width: 700px; max-height: 88vh; overflow-y: auto; background: var(--bg-card); border: 1.5px solid var(--accent-border); border-radius: 18px; padding: 22px; box-shadow: var(--shadow-dropdown); color: var(--text-primary); }
-            .cbt-summary-table-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 12px; margin: 14px 0; }
-            .cbt-summary-table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: center; min-width: 480px; }
-            .cbt-summary-table th { background: var(--bg-elevated); color: var(--text-secondary); font-weight: 800; padding: 10px 8px; border-bottom: 1px solid var(--border-subtle); }
-            .cbt-summary-table td { padding: 10px 8px; border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); font-weight: 700; }
+            .cbt-modal-overlay { position: fixed; inset: 0; background: rgba(5,8,17,0.8); backdrop-filter: blur(8px); z-index: 99995; display: flex; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; }
+            .cbt-modal-card { width: 100%; max-width: 700px; max-height: 88vh; overflow-y: auto; background: var(--bg-card); border: 1.5px solid var(--accent-border); border-radius: 16px; padding: 18px; box-shadow: var(--shadow-dropdown); color: var(--text-primary); }
+            .cbt-summary-table-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 11px; margin: 10px 0; -webkit-overflow-scrolling: touch; }
+            .cbt-summary-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }
+            .cbt-summary-table th { background: var(--bg-elevated); color: var(--text-secondary); font-weight: 800; padding: 9px 7px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+            .cbt-summary-table td { padding: 9px 7px; border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); font-weight: 700; }
             .cbt-summary-table tr:last-child td { border-bottom: none; }
-            .cbt-air-banner { background: linear-gradient(145deg, rgba(253,184,19,0.14), rgba(56,189,248,0.1)); border: 1.5px solid var(--accent-border); border-radius: 16px; padding: 18px; margin: 16px 0; text-align: left; }
+            .cbt-air-banner { background: linear-gradient(145deg, rgba(253,184,19,0.14), rgba(56,189,248,0.1)); border: 1.5px solid var(--accent-border); border-radius: 14px; padding: 14px; margin: 12px 0; text-align: left; }
 
+            /* ==========================================
+               MOBILE COMPACTNESS & DOCK CLEARANCE (BOTH WEBSITE & INSTALLED APP)
+               ========================================== */
             @media (max-width: 920px) {
+                #mcqsCbtRoot { padding-bottom: 84px; }
                 .cbt-main-layout { grid-template-columns: 1fr; }
                 .cbt-desktop-sidebar-wrap { display: none; }
                 .cbt-mobile-palette-btn { display: inline-flex; }
-                .cbt-question-pane { padding: 14px; }
-                .cbt-intro-card, .cbt-hub-header, .cbt-exam-hub-card { padding: 16px; }
-                .cbt-exam-cards-grid { grid-template-columns: 1fr; }
-                .cbt-action-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-                .cbt-action-footer .cbt-btn-save-next { grid-column: 1 / -1; height: 44px; font-size: 14px; }
+                .cbt-hub-header, .cbt-exam-hub-card, .cbt-intro-card { padding: 14px; border-radius: 14px; }
+                .cbt-exam-cards-grid { grid-template-columns: 1fr; gap: 12px; }
+                .cbt-hide-on-mobile { display: none !important; }
+
+                /* Single-Row Compact Exam Topbar */
+                .cbt-topbar {
+                    flex-wrap: nowrap; padding: 6px 8px; gap: 5px; margin-bottom: 6px; border-radius: 10px;
+                }
+                .cbt-topbar-left { gap: 6px; }
+                .cbt-topbar-right { gap: 4px; }
+                .cbt-timer-pill { padding: 4px 8px; font-size: 12px; }
+                .cbt-topbar .cbt-btn { padding: 5px 8px; font-size: 11px; }
+
+                /* Compact Question & Match-the-Column Tables so Options Fit Without Heavy Scrolling */
+                .cbt-question-pane { padding: 10px 11px; border-radius: 12px; }
+                .cbt-q-head { padding-bottom: 6px; margin-bottom: 8px; }
+                #mcqsCbtRoot .quiz-question-text {
+                    padding: 9px 11px !important;
+                    font-size: 13.5px !important;
+                    line-height: 1.45 !important;
+                    margin-bottom: 9px !important;
+                    border-radius: 10px !important;
+                }
+                #mcqsCbtRoot .mcq-match-table-wrap { margin: 8px 0 !important; border-radius: 9px !important; }
+                #mcqsCbtRoot .mcq-match-table th,
+                #mcqsCbtRoot .mcq-match-table td {
+                    padding: 5px 8px !important;
+                    font-size: 12px !important;
+                    line-height: 1.32 !important;
+                }
+                #mcqsCbtRoot .quiz-option {
+                    padding: 9px 11px !important;
+                    font-size: 13px !important;
+                    line-height: 1.4 !important;
+                    margin-bottom: 6px !important;
+                    border-radius: 10px !important;
+                }
+                #mcqsCbtRoot .q-opt-badge { width: 24px !important; height: 24px !important; font-size: 11px !important; }
+
+                /* Organized 2-Row Compact Footer Controls */
+                .cbt-action-footer {
+                    flex-direction: column; align-items: stretch; gap: 7px; margin-top: 10px; padding-top: 10px;
+                }
+                .cbt-footer-sec-row {
+                    display: grid; grid-template-columns: 0.85fr 0.95fr 1.2fr; gap: 6px; width: 100%;
+                }
+                .cbt-footer-sec-row .cbt-btn { padding: 8px 6px; font-size: 11px; }
+                .cbt-action-footer .cbt-btn-save-next { width: 100%; height: 40px; font-size: 13.5px; }
             }
         `;
         document.head.appendChild(st);
@@ -1002,7 +1005,7 @@
     }
 
     // ==========================================
-    // SIGN-IN LOCK SCREEN (REQUIREMENT #2)
+    // SIGN-IN LOCK SCREEN
     // ==========================================
     function _renderAuthLockScreen() {
         _injectStyles();
@@ -1014,22 +1017,16 @@
 
         mc.innerHTML = `
             <div id="mcqsCbtRoot" class="page-transition">
-                <div class="cbt-intro-card" style="max-width:560px; text-align:center; padding:34px 22px;">
-                    <div style="font-size:48px; margin-bottom:10px;">🔐 🖥️</div>
+                <div class="cbt-intro-card" style="max-width:540px; text-align:center; padding:28px 18px;">
+                    <div style="font-size:44px; margin-bottom:8px;">🔐 🖥️</div>
                     <div class="cbt-intro-badge">Signed-In Students Only</div>
-                    <h1 style="margin:0 0 10px 0; font-size:23px; font-weight:900;">Sign In to Enter All-India NTA CBT Arena</h1>
-                    <p style="color:var(--text-secondary); font-size:13.5px; line-height:1.65; margin:0 0 18px 0;">
-                        To enforce <b>zero-repeat question mastery</b> across your mock tests, save crash-recovery progress, and rank you on the <b>CBT All-India Rank (AIR) Leaderboard</b>, please sign in with Google.
+                    <h1 style="margin:8px 0; font-size:21px; font-weight:900;">Sign In to Enter All-India NTA CBT Arena</h1>
+                    <p style="color:var(--text-secondary); font-size:13px; line-height:1.55; margin:0 0 16px 0;">
+                        Sign in with Google to unlock official timed NTA mocks, <b>zero-repeat question mastery</b>, and the <b>CBT All-India Rank (AIR) Leaderboard</b> (Min ${LB_MIN_TESTS} tests &amp; ${LB_MIN_QUESTIONS} Qs).
                     </p>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; text-align:left; margin-bottom:22px; font-size:12px;">
-                        <div class="cbt-meta-box" style="text-align:left;"><b>✔ Official NEET &amp; JEE</b><br><span style="color:var(--text-secondary);">180Q / 75Q exact weightage</span></div>
-                        <div class="cbt-meta-box" style="text-align:left;"><b>✔ Zero Repeat Mastery</b><br><span style="color:var(--text-secondary);">Excludes past correct Qs</span></div>
-                        <div class="cbt-meta-box" style="text-align:left;"><b>✔ Real NTA Difficulty</b><br><span style="color:var(--text-secondary);">Easy, Med &amp; Hard balance</span></div>
-                        <div class="cbt-meta-box" style="text-align:left;"><b>✔ Dedicated AIR Board</b><br><span style="color:var(--text-secondary);">Official CBT rank tracking</span></div>
-                    </div>
                     <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-                        <button type="button" class="cbt-btn cbt-btn-gold" style="padding:12px 24px; font-size:14px;" onclick="if(typeof showAuthModal==='function') showAuthModal(); else if(typeof signInWithGoogle==='function') signInWithGoogle();">🔑 Sign In with Google</button>
-                        <button type="button" class="cbt-btn" onclick="goHome()">❮ Return Home</button>
+                        <button type="button" class="cbt-btn cbt-btn-gold" style="padding:11px 22px; font-size:13.5px;" onclick="if(typeof showAuthModal==='function') showAuthModal(); else if(typeof signInWithGoogle==='function') signInWithGoogle();">🔑 Sign In with Google</button>
+                        <button type="button" class="cbt-btn" onclick="goHome()">❮ Home</button>
                     </div>
                 </div>
             </div>
@@ -1038,7 +1035,7 @@
     }
 
     // ==========================================
-    // DEDICATED NTA CBT ARENA HUB (TESTS TAB + AIR LEADERBOARD TAB)
+    // DEDICATED NTA CBT ARENA HUB
     // ==========================================
     async function _renderHub() {
         _injectStyles();
@@ -1063,14 +1060,14 @@
         const firstName = (user?.displayName || 'Aspirant').split(' ')[0];
 
         const resumeBannerHtml = savedSession ? `
-            <div style="background:var(--status-warning-bg); border:1.5px solid var(--status-warning-border); border-left:5px solid var(--status-warning); border-radius:14px; padding:14px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-                <div>
-                    <div style="font-size:11px; font-weight:900; color:var(--status-warning); text-transform:uppercase;">🔄 Interrupted CBT Exam Saved</div>
-                    <div style="font-size:14px; font-weight:800; color:var(--text-primary); margin-top:2px;">${_esc(savedSession.config?.title || 'NTA CBT Exam')} — ${_formatClock(savedSession.remainingSeconds)} Remaining</div>
+            <div style="background:var(--status-warning-bg); border:1.5px solid var(--status-warning-border); border-left:4px solid var(--status-warning); border-radius:12px; padding:11px 13px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div style="min-width:0;">
+                    <div style="font-size:10px; font-weight:900; color:var(--status-warning); text-transform:uppercase;">🔄 Interrupted CBT Saved</div>
+                    <div style="font-size:13px; font-weight:800; color:var(--text-primary);">${_esc(savedSession.config?.title || 'NTA CBT')} • ${_formatClock(savedSession.remainingSeconds)} left</div>
                 </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="cbt-btn cbt-btn-save-next" style="padding:8px 15px;" onclick="window.McqsCbtSimulator.resumeSavedSession()">▶️ Resume Now</button>
-                    <button type="button" class="cbt-btn cbt-btn-clear" style="padding:8px 12px;" onclick="window.McqsCbtSimulator.discardSavedSession()">🗑️ Discard</button>
+                <div style="display:flex; gap:7px;">
+                    <button type="button" class="cbt-btn cbt-btn-save-next" style="padding:7px 12px; font-size:11.5px;" onclick="window.McqsCbtSimulator.resumeSavedSession()">▶️ Resume</button>
+                    <button type="button" class="cbt-btn cbt-btn-clear" style="padding:7px 10px; font-size:11.5px;" onclick="window.McqsCbtSimulator.discardSavedSession()">🗑️ Discard</button>
                 </div>
             </div>
         ` : '';
@@ -1078,34 +1075,27 @@
         mc.innerHTML = `
             <div id="mcqsCbtRoot" class="page-transition">
                 <div class="cbt-hub-header">
-                    <div class="mcqs-crumb-bar" style="margin-bottom:10px;">
-                        <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
-                        <span style="color:var(--text-muted-soft);">›</span>
-                        <span class="mcqs-crumb-pill active">🖥️ All-India NTA CBT Arena</span>
+                    <div class="cbt-hub-top-bar">
+                        <div class="cbt-intro-badge">🖥️ Official NTA CBT Arena</div>
+                        <button type="button" class="cbt-btn" style="padding:6px 12px; font-size:11.5px;" onclick="goHome()">❮ Home</button>
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
-                        <div>
-                            <div class="cbt-intro-badge" style="margin-bottom:6px;">🖥️ Official NTA CBT Simulation Engine</div>
-                            <h1 style="margin:0; font-size:clamp(21px, 2.8vw, 29px); font-weight:900; color:var(--text-primary); line-height:1.18;">All-India NTA CBT Mock Test Arena</h1>
-                            <p style="margin:5px 0 0 0; font-size:13px; color:var(--text-secondary); max-width:720px; line-height:1.5;">
-                                Welcome, <b style="color:var(--text-primary);">${_esc(firstName)}</b>. Fixed official exam timers, authentic subject weightages, real Easy/Med/Hard distributions, and <b>zero repeated correct questions</b>.
-                            </p>
-                        </div>
-                        <button type="button" class="cbt-btn" onclick="goHome()">❮ Back to Home</button>
-                    </div>
+                    <h1 style="margin:0; font-size:clamp(19px, 2.6vw, 27px); font-weight:900; color:var(--text-primary); line-height:1.2;">All-India NTA CBT Mock Test Arena</h1>
+                    <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--text-secondary); line-height:1.45;">
+                        Welcome, <b style="color:var(--text-primary);">${_esc(firstName)}</b>. Official exam timers, subject weightage, Easy/Med/Hard balance &amp; <b>zero repeated correct questions</b>.
+                    </p>
 
                     <div class="cbt-hub-tabs">
-                        <button type="button" class="cbt-hub-tab-btn ${_state.hubTab === 'tests' ? 'active' : ''}" onclick="window.McqsCbtSimulator.switchHubTab('tests')">🖥️ Official CBT Mock Tests</button>
-                        <button type="button" class="cbt-hub-tab-btn ${_state.hubTab === 'leaderboard' ? 'active' : ''}" onclick="window.McqsCbtSimulator.switchHubTab('leaderboard')">🏆 CBT AIR Leaderboard</button>
+                        <button type="button" class="cbt-hub-tab-btn ${_state.hubTab === 'tests' ? 'active' : ''}" onclick="window.McqsCbtSimulator.switchHubTab('tests')">🖥️ CBT Mock Tests</button>
+                        <button type="button" class="cbt-hub-tab-btn ${_state.hubTab === 'leaderboard' ? 'active' : ''}" onclick="window.McqsCbtSimulator.switchHubTab('leaderboard')">🏆 CBT AIR Board</button>
                     </div>
                 </div>
 
                 ${resumeBannerHtml}
 
                 <div id="cbtHubBodyMount">
-                    <div class="cbt-exam-hub-card" style="text-align:center; padding:36px;">
-                        <div style="color:var(--accent-primary); font-weight:800;">⚙️ Loading your CBT mastery history &amp; exam blueprints...</div>
+                    <div class="cbt-exam-hub-card" style="text-align:center; padding:30px;">
+                        <div style="color:var(--accent-primary); font-weight:800;">⚙️ Loading CBT Arena...</div>
                     </div>
                 </div>
             </div>
@@ -1124,7 +1114,7 @@
         if (!mount) return;
 
         if (!exams.length) {
-            mount.innerHTML = `<div class="cbt-exam-hub-card" style="text-align:center; padding:36px;"><h3>No Competitive CBT Exams Found</h3><p style="color:var(--text-secondary);">Board and GK categories are excluded from NTA CBT Mode. Add NEET or JEE topics in Admin Panel to activate them here.</p></div>`;
+            mount.innerHTML = `<div class="cbt-exam-hub-card" style="text-align:center; padding:32px;"><h3>No Competitive CBT Exams Found</h3><p style="color:var(--text-secondary); font-size:13px;">Board and GK categories are excluded from NTA CBT Mode.</p></div>`;
             return;
         }
 
@@ -1147,8 +1137,8 @@
             const escDisp = ex.displayName.replace(/'/g, "\\'");
 
             const secChips = bp.sections.length > 0
-                ? bp.sections.map(s => `<span style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-left:3px solid ${s.color}; padding:4px 9px; border-radius:7px; font-size:11.5px; font-weight:800; color:var(--text-primary);">${s.name}: ${s.quota}Q${s.numericalQuota ? ` (${s.numericalQuota} Num)` : ''}</span>`).join('')
-                : `<span style="background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:4px 9px; border-radius:7px; font-size:11.5px; font-weight:800;">Balanced Multi-Subject Weightage</span>`;
+                ? bp.sections.map(s => `<span style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-left:3px solid ${s.color}; padding:3px 8px; border-radius:6px; font-size:11px; font-weight:800; color:var(--text-primary);">${s.name}: ${s.quota}Q${s.numericalQuota ? ` (${s.numericalQuota}N)` : ''}</span>`).join('')
+                : `<span style="background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:3px 8px; border-radius:6px; font-size:11px; font-weight:800;">Balanced Weightage</span>`;
 
             const weightBar = bp.sections.length > 0
                 ? bp.sections.map(s => `<div style="width:${Math.round((s.quota / bp.totalQuestions) * 100)}%; background:${s.color}; height:100%;"></div>`).join('')
@@ -1157,44 +1147,40 @@
             return `
                 <div class="cbt-exam-hub-card">
                     <div>
-                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
                             <div>
-                                <div style="font-size:11px; font-weight:900; color:var(--accent-primary); text-transform:uppercase; letter-spacing:0.4px;">${_esc(bp.label)}</div>
-                                <h2 style="margin:3px 0 0 0; font-size:21px; font-weight:900; color:var(--text-primary);">${bp.examType === 'neet' ? '🩺' : (bp.examType === 'jee' ? '🚀' : '🎯')} ${_esc(ex.displayName)} CBT Mock</h2>
+                                <div style="font-size:10.5px; font-weight:900; color:var(--accent-primary); text-transform:uppercase;">${_esc(bp.label)}</div>
+                                <h2 style="margin:2px 0 0 0; font-size:19px; font-weight:900; color:var(--text-primary);">${bp.examType === 'neet' ? '🩺' : (bp.examType === 'jee' ? '🚀' : '🎯')} ${_esc(ex.displayName)} CBT</h2>
                             </div>
-                            <span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:900; white-space:nowrap;">+${bp.posMark} / −${bp.negMark}</span>
+                            <span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:3px 9px; border-radius:999px; font-size:11px; font-weight:900; white-space:nowrap;">+${bp.posMark} / −${bp.negMark}</span>
                         </div>
 
-                        <div class="cbt-meta-grid" style="grid-template-columns:repeat(3, 1fr); margin:10px 0;">
+                        <div class="cbt-meta-grid" style="grid-template-columns:repeat(3, 1fr); margin:8px 0;">
                             <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--accent-primary);">${bp.totalQuestions}</div><div class="cbt-meta-lbl">Fixed Qs</div></div>
-                            <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-info);">${bp.durationMin}m</div><div class="cbt-meta-lbl">Fixed Timer</div></div>
+                            <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-info);">${bp.durationMin}m</div><div class="cbt-meta-lbl">Timer</div></div>
                             <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-success);">${bp.maxMarks}</div><div class="cbt-meta-lbl">Max Marks</div></div>
                         </div>
 
-                        <div style="margin:12px 0;">
-                            <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:5px;">
-                                <span>OFFICIAL SUBJECT WEIGHTAGE</span>
+                        <div style="margin:10px 0;">
+                            <div style="display:flex; justify-content:space-between; font-size:10.5px; font-weight:800; color:var(--text-secondary); margin-bottom:4px;">
+                                <span>SUBJECT WEIGHTAGE</span>
                                 <span style="color:var(--accent-primary);">${_esc(bp.diffSummary)}</span>
                             </div>
                             <div class="cbt-weight-bar">${weightBar}</div>
-                            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">${secChips}</div>
+                            <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:7px;">${secChips}</div>
                         </div>
 
-                        <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:12px; padding:11px 13px; font-size:12px; color:var(--text-secondary); line-height:1.55;">
-                            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-                                <span>✅ Mastered (Excluded): <b style="color:var(--status-success);">${masteredCnt} Qs</b></span>
-                                <span>🧬 Retry Pool (Wrong/Skip): <b style="color:var(--status-warning);">${retryCnt} Qs</b></span>
-                            </div>
-                            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-top:4px;">
-                                <span>📋 CBT Mocks Taken: <b style="color:var(--text-primary);">${takenCnt}</b></span>
-                                <span>🏆 Best Score: <b style="color:var(--accent-primary);">${bestAtt ? `${bestAtt.score}/${bestAtt.maxMarks} (${bestAtt.airBand || bestAtt.accuracy + '%'})` : 'Not attempted yet'}</b></span>
-                            </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:9px 10px; font-size:11.5px; color:var(--text-secondary);">
+                            <div>✅ Mastered: <b style="color:var(--status-success);">${masteredCnt} Qs</b></div>
+                            <div>🧬 Retry Pool: <b style="color:var(--status-warning);">${retryCnt} Qs</b></div>
+                            <div>📋 Mocks Taken: <b style="color:var(--text-primary);">${takenCnt}</b></div>
+                            <div>🏆 Best: <b style="color:var(--accent-primary);">${bestAtt ? `${bestAtt.score}/${bestAtt.maxMarks}` : 'None yet'}</b></div>
                         </div>
                     </div>
 
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <button type="button" class="cbt-btn cbt-btn-gold" style="flex:2; min-width:190px; padding:12px 16px; font-size:13.5px;" onclick="window.McqsCbtSimulator.launchOfficialExam('${escKey}', '${escDisp}')">🖥️ Start Official ${_esc(ex.displayName)} CBT &rarr;</button>
-                        ${masteredCnt > 0 ? `<button type="button" class="cbt-btn" style="padding:10px 12px; font-size:12px;" title="Reset mastered CBT questions pool" onclick="window.McqsCbtSimulator._resetMastery('${escKey}', '${escDisp}')">🔄 Reset Pool</button>` : ''}
+                        <button type="button" class="cbt-btn cbt-btn-gold" style="flex:2; min-width:170px; padding:11px 14px; font-size:13px;" onclick="window.McqsCbtSimulator.launchOfficialExam('${escKey}', '${escDisp}')">🖥️ Start ${_esc(ex.displayName)} CBT &rarr;</button>
+                        ${masteredCnt > 0 ? `<button type="button" class="cbt-btn" style="padding:10px 11px; font-size:11.5px;" onclick="window.McqsCbtSimulator._resetMastery('${escKey}', '${escDisp}')">🔄 Reset Pool</button>` : ''}
                     </div>
                 </div>
             `;
@@ -1203,31 +1189,27 @@
         allRecentAttempts.sort((a, b) => (b.completedAtMs || 0) - (a.completedAtMs || 0));
         const attemptsHtml = allRecentAttempts.length > 0 ? `
             <div class="cbt-exam-hub-card" style="margin-top:4px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <h3 style="margin:0; font-size:16px; font-weight:900;">📈 Your Recent CBT Mock History</h3>
-                    <span style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">Last ${Math.min(8, allRecentAttempts.length)} official attempts</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <h3 style="margin:0; font-size:15px; font-weight:900;">📈 Recent CBT Mock Attempts</h3>
+                    <span style="font-size:11px; color:var(--text-secondary); font-weight:700;">Last ${Math.min(8, allRecentAttempts.length)} attempts</span>
                 </div>
                 <div class="cbt-summary-table-wrap" style="margin:0;">
                     <table class="cbt-summary-table">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Date</th>
                                 <th style="text-align:left;">Exam</th>
                                 <th>Score</th>
-                                <th>Accuracy</th>
-                                <th>Time</th>
-                                <th>Estimated AIR Band</th>
+                                <th>Acc</th>
+                                <th>Est. AIR</th>
                             </tr>
                         </thead>
                         <tbody>
                             ${allRecentAttempts.slice(0, 8).map(a => `
                                 <tr>
-                                    <td style="text-align:left; font-size:11.5px; color:var(--text-secondary);">${new Date(a.completedAtMs).toLocaleDateString()}</td>
-                                    <td style="text-align:left; font-weight:800;">${_esc(a.examDisplay)}</td>
-                                    <td style="color:var(--accent-primary); font-weight:900;">${a.score} / ${a.maxMarks}</td>
+                                    <td style="text-align:left; font-weight:800;">${_esc(a.examDisplay)} <span style="font-size:10px; color:var(--text-secondary); font-weight:600;">(${new Date(a.completedAtMs).toLocaleDateString()})</span></td>
+                                    <td style="color:var(--accent-primary); font-weight:900;">${a.score}/${a.maxMarks}</td>
                                     <td style="color:var(--status-success);">${a.accuracy}%</td>
-                                    <td>${_esc(a.timeStr || '-')}</td>
-                                    <td style="color:var(--status-info); font-weight:800;">${_esc(a.airBand || '-')}</td>
+                                    <td style="color:var(--status-info); font-size:11.5px;">${_esc(a.airBand || '-')}</td>
                                 </tr>
                             `).join('')}
                         </tbody>
@@ -1239,6 +1221,9 @@
         mount.innerHTML = `<div class="cbt-exam-cards-grid">${cardsHtml}</div>${attemptsHtml}`;
     }
 
+    // ==========================================
+    // CBT AIR LEADERBOARD TAB (MINIMUM 2 TESTS & 200 QUESTIONS ATTEMPTED)
+    // ==========================================
     async function _renderCbtLeaderboardTab(exams) {
         const mount = document.getElementById('cbtHubBodyMount');
         if (!mount) return;
@@ -1249,19 +1234,19 @@
         const examSwitchPills = exams.map(ex => {
             const act = ex.examKey === activeExam ? ' active' : '';
             const escK = ex.examKey.replace(/'/g, "\\'");
-            return `<button type="button" class="cbt-hub-tab-btn${act}" style="padding:7px 14px; font-size:12px;" onclick="window.McqsCbtSimulator.selectLeaderboardExam('${escK}')">${_esc(ex.displayName)} AIR Board</button>`;
+            return `<button type="button" class="cbt-hub-tab-btn${act}" style="padding:7px 12px; font-size:12px;" onclick="window.McqsCbtSimulator.selectLeaderboardExam('${escK}')">${_esc(ex.displayName)}</button>`;
         }).join('');
 
         mount.innerHTML = `
             <div class="cbt-exam-hub-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                     <div>
-                        <h2 style="margin:0; font-size:19px; font-weight:900;">🏆 ${_esc(activeDisp)} CBT All-India Rank Leaderboard</h2>
-                        <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">Ranked strictly by best official NTA CBT mock score (out of ${bp.maxMarks}), accuracy, and completion speed.</div>
+                        <h2 style="margin:0; font-size:18px; font-weight:900;">🏆 ${_esc(activeDisp)} CBT AIR Leaderboard</h2>
+                        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">Eligibility: Minimum <b>${LB_MIN_TESTS} CBT Tests</b> &amp; <b>${LB_MIN_QUESTIONS} Attempted Questions</b>.</div>
                     </div>
-                    <div style="display:flex; gap:6px; flex-wrap:wrap;">${examSwitchPills}</div>
+                    <div style="display:grid; grid-template-columns:repeat(${Math.min(3, Math.max(1, exams.length))}, minmax(0, 1fr)); gap:6px;">${examSwitchPills}</div>
                 </div>
-                <div id="cbtLbRowsMount" style="padding:22px; text-align:center; color:var(--accent-primary); font-weight:700;">⏳ Loading live CBT AIR rankings...</div>
+                <div id="cbtLbRowsMount" style="padding:18px; text-align:center; color:var(--accent-primary); font-weight:700;">⏳ Verifying eligibility &amp; loading rankings...</div>
             </div>
         `;
 
@@ -1269,60 +1254,118 @@
         if (!rowsMount || typeof db === 'undefined') return;
 
         try {
-            const snap = await db.collection('cbt_leaderboards').where('examKey', '==', activeExam).limit(100).get();
-            const entries = [];
+            const [snap, myHist] = await Promise.all([
+                db.collection('cbt_leaderboards').where('examKey', '==', activeExam).limit(150).get(),
+                _loadCbtHistory(activeExam)
+            ]);
+
+            const myUid = _getUid();
+            // Compute local fallback attempted count from user's own CBT history
+            const histAttemptedSum = (myHist.attempts || []).reduce((acc, a) => acc + (Number(a.correctCount) || 0) + (Number(a.wrongCount) || 0), 0);
+            const histTestsCount = (myHist.attempts || []).length;
+
+            let myRecord = null;
+            const allEntries = [];
             snap.forEach(doc => {
                 const d = doc.data();
-                if (d && d.userId) entries.push(d);
+                if (!d || !d.userId) return;
+                const testsCount = Number(d.totalMocks) || 0;
+                let attCount = Number(d.totalAttempted) || 0;
+                if (d.userId === myUid) {
+                    attCount = Math.max(attCount, histAttemptedSum);
+                    myRecord = { ...d, totalMocks: Math.max(testsCount, histTestsCount), totalAttempted: attCount };
+                }
+                allEntries.push({ ...d, totalMocks: testsCount, totalAttempted: attCount });
             });
 
-            entries.sort((a, b) =>
+            if (!myRecord && myUid) {
+                myRecord = { userId: myUid, totalMocks: histTestsCount, totalAttempted: histAttemptedSum };
+            }
+
+            // STRICT RULE 2: Only show students with >= 2 CBT tests AND >= 200 attempted questions
+            const qualifiedEntries = allEntries.filter(e =>
+                (Number(e.totalMocks) || 0) >= LB_MIN_TESTS &&
+                (Number(e.totalAttempted) || 0) >= LB_MIN_QUESTIONS
+            );
+
+            qualifiedEntries.sort((a, b) =>
                 ((Number(b.bestScaledScore ?? b.bestScore) || 0) - (Number(a.bestScaledScore ?? a.bestScore) || 0)) ||
                 ((Number(b.bestAccuracy) || 0) - (Number(a.bestAccuracy) || 0)) ||
                 ((Number(a.bestTimeSec) || 99999) - (Number(b.bestTimeSec) || 99999))
             );
 
-            if (!entries.length) {
+            const myTests = Number(myRecord?.totalMocks) || 0;
+            const myAtt = Number(myRecord?.totalAttempted) || 0;
+            const isMyQualified = myTests >= LB_MIN_TESTS && myAtt >= LB_MIN_QUESTIONS;
+            const myIdx = qualifiedEntries.findIndex(e => e.userId === myUid);
+
+            const testPct = Math.min(100, Math.round((myTests / LB_MIN_TESTS) * 100));
+            const qPct = Math.min(100, Math.round((myAtt / LB_MIN_QUESTIONS) * 100));
+
+            const myStatusCardHtml = isMyQualified && myIdx !== -1 ? `
+                <div style="background:var(--accent-soft); border:1.5px solid var(--accent-border); border-radius:12px; padding:12px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; text-align:left;">
+                    <div>
+                        <div style="font-size:10px; font-weight:900; color:var(--accent-primary); text-transform:uppercase;">✅ Qualified • Your Official CBT Standing</div>
+                        <div style="font-size:15.5px; font-weight:900; color:var(--text-primary); margin-top:2px;">Rank #${myIdx + 1} of ${qualifiedEntries.length} • Best: ${qualifiedEntries[myIdx].bestScore}/${qualifiedEntries[myIdx].bestMaxMarks || bp.maxMarks}</div>
+                    </div>
+                    <div style="text-align:right; font-size:11.5px; font-weight:800; color:var(--status-info);">${_esc(qualifiedEntries[myIdx].bestAirBand || '')}</div>
+                </div>
+            ` : `
+                <div style="background:var(--bg-elevated); border:1.5px solid var(--status-warning-border); border-left:4px solid var(--status-warning); border-radius:12px; padding:12px 14px; margin-bottom:14px; text-align:left;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                        <span style="font-size:11px; font-weight:900; color:var(--status-warning); text-transform:uppercase;">🔒 Unlock Your Name on ${_esc(activeDisp)} CBT AIR Board</span>
+                        <span style="font-size:11px; color:var(--text-secondary); font-weight:700;">Requires ≥ ${LB_MIN_TESTS} Tests &amp; ≥ ${LB_MIN_QUESTIONS} Qs</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+                        <div>
+                            <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:800; margin-bottom:4px;">
+                                <span>CBT Tests</span>
+                                <span style="color:${myTests >= LB_MIN_TESTS ? 'var(--status-success)' : 'var(--status-warning)'};">${myTests} / ${LB_MIN_TESTS}</span>
+                            </div>
+                            <div style="height:6px; background:var(--bg-track); border-radius:999px; overflow:hidden;"><div style="width:${testPct}%; height:100%; background:${myTests >= LB_MIN_TESTS ? 'var(--status-success)' : 'var(--accent-primary)'};"></div></div>
+                        </div>
+                        <div>
+                            <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:800; margin-bottom:4px;">
+                                <span>Attempted Qs</span>
+                                <span style="color:${myAtt >= LB_MIN_QUESTIONS ? 'var(--status-success)' : 'var(--status-warning)'};">${myAtt} / ${LB_MIN_QUESTIONS}</span>
+                            </div>
+                            <div style="height:6px; background:var(--bg-track); border-radius:999px; overflow:hidden;"><div style="width:${qPct}%; height:100%; background:${myAtt >= LB_MIN_QUESTIONS ? 'var(--status-success)' : 'var(--accent-primary)'};"></div></div>
+                        </div>
+                    </div>
+                    <button type="button" class="cbt-btn cbt-btn-gold" style="padding:8px 14px; font-size:12px;" onclick="window.McqsCbtSimulator.launchOfficialExam('${activeExam.replace(/'/g, "\\'")}', '${activeDisp.replace(/'/g, "\\'")}')">🖥️ Attempt ${_esc(activeDisp)} CBT Mock Now &rarr;</button>
+                </div>
+            `;
+
+            if (!qualifiedEntries.length) {
                 rowsMount.innerHTML = `
-                    <div style="padding:26px 12px; text-align:center;">
-                        <div style="font-size:38px; margin-bottom:8px;">🥇</div>
-                        <h3 style="margin:0 0 6px 0;">Be #1 on the ${_esc(activeDisp)} CBT Leaderboard!</h3>
-                        <p style="color:var(--text-secondary); font-size:13px; margin:0 0 16px 0;">No official ${_esc(activeDisp)} CBT mocks have been submitted yet.</p>
-                        <button type="button" class="cbt-btn cbt-btn-gold" onclick="window.McqsCbtSimulator.launchOfficialExam('${activeExam.replace(/'/g, "\\'")}', '${activeDisp.replace(/'/g, "\\'")}')">🖥️ Take Official ${_esc(activeDisp)} CBT Now</button>
+                    ${myStatusCardHtml}
+                    <div style="padding:20px 10px; text-align:center;">
+                        <div style="font-size:34px; margin-bottom:6px;">🏅</div>
+                        <h3 style="margin:0 0 5px 0; font-size:16px;">No Qualified Aspirants on ${_esc(activeDisp)} Board Yet</h3>
+                        <p style="color:var(--text-secondary); font-size:12.5px; margin:0;">Complete <b>${LB_MIN_TESTS} CBT mock tests</b> and attempt at least <b>${LB_MIN_QUESTIONS} questions</b> to claim Rank #1!</p>
                     </div>`;
                 return;
             }
 
-            const myUid = _getUid();
-            const myIdx = entries.findIndex(e => e.userId === myUid);
-            const myBanner = myIdx !== -1 ? `
-                <div style="background:var(--accent-soft); border:1.5px solid var(--accent-border); border-radius:12px; padding:12px 15px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; text-align:left;">
-                    <div>
-                        <div style="font-size:10.5px; font-weight:900; color:var(--accent-primary); text-transform:uppercase;">Your Official MCQsPrep CBT Standing</div>
-                        <div style="font-size:16px; font-weight:900; color:var(--text-primary); margin-top:2px;">Rank #${myIdx + 1} of ${entries.length} • Best: ${entries[myIdx].bestScore}/${entries[myIdx].bestMaxMarks || bp.maxMarks}</div>
-                    </div>
-                    <div style="text-align:right; font-size:12px; font-weight:800; color:var(--status-info);">${_esc(entries[myIdx].bestAirBand || '')}<br><span style="color:var(--status-success);">${_esc(entries[myIdx].bestPercentileBand || `${entries[myIdx].bestAccuracy}% Acc`)}</span></div>
-                </div>
-            ` : '';
-
-            const rowsHtml = entries.slice(0, 50).map((r, i) => {
+            const rowsHtml = qualifiedEntries.slice(0, 50).map((r, i) => {
                 const medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `#${i + 1}`));
                 const isMe = r.userId === myUid;
                 return `
                     <tr style="${isMe ? 'background:var(--accent-soft);' : ''}">
-                        <td style="font-size:15px; font-weight:900; color:var(--accent-primary);">${medal}</td>
-                        <td style="text-align:left; font-weight:800;">${_esc(r.userName || 'Aspirant')} ${isMe ? '<span style="color:var(--accent-primary); font-size:11px;">(You)</span>' : ''}</td>
-                        <td style="color:var(--status-success); font-weight:900;">${r.bestScore} <span style="font-size:11px; color:var(--text-secondary);">/ ${r.bestMaxMarks || bp.maxMarks}</span></td>
+                        <td style="font-size:14px; font-weight:900; color:var(--accent-primary);">${medal}</td>
+                        <td style="text-align:left; font-weight:800;">
+                            <div>${_esc(r.userName || 'Aspirant')} ${isMe ? '<span style="color:var(--accent-primary); font-size:10.5px;">(You)</span>' : ''}</div>
+                            <div style="font-size:10px; color:var(--text-secondary); font-weight:600;">${r.totalMocks} Tests • ${r.totalAttempted} Qs</div>
+                        </td>
+                        <td style="color:var(--status-success); font-weight:900;">${r.bestScore}<span style="font-size:10.5px; color:var(--text-secondary);">/${r.bestMaxMarks || bp.maxMarks}</span></td>
                         <td>${r.bestAccuracy || 0}%</td>
-                        <td style="color:var(--status-info); font-weight:800;">${_esc(r.bestAirBand || '-')}</td>
-                        <td style="font-size:11.5px; color:var(--text-secondary);">${_esc(r.bestPercentileBand || '-')}</td>
-                        <td>${r.totalMocks || 1}</td>
+                        <td style="color:var(--status-info); font-size:11.5px; font-weight:800;">${_esc(r.bestAirBand || '-')}</td>
                     </tr>
                 `;
             }).join('');
 
             rowsMount.innerHTML = `
-                ${myBanner}
+                ${myStatusCardHtml}
                 <div class="cbt-summary-table-wrap" style="margin:0;">
                     <table class="cbt-summary-table">
                         <thead>
@@ -1330,10 +1373,8 @@
                                 <th>Rank</th>
                                 <th style="text-align:left;">Student</th>
                                 <th>Best Score</th>
-                                <th>Accuracy</th>
-                                <th>Est. National AIR</th>
-                                <th>Est. Percentile</th>
-                                <th>Mocks</th>
+                                <th>Acc</th>
+                                <th>Est. AIR</th>
                             </tr>
                         </thead>
                         <tbody>${rowsHtml}</tbody>
@@ -1341,7 +1382,7 @@
                 </div>
             `;
         } catch (err) {
-            rowsMount.innerHTML = `<div style="padding:18px; color:var(--status-danger); font-size:13px;">⚠️ Could not load CBT Leaderboard (${_esc(err.message)}). Make sure Firestore Security Rules allow signed-in reads on <code>cbt_leaderboards</code>.</div>`;
+            rowsMount.innerHTML = `<div style="padding:16px; color:var(--status-danger); font-size:12.5px;">⚠️ Could not load CBT Leaderboard (${_esc(err.message)}).</div>`;
         }
     }
 
@@ -1349,17 +1390,14 @@
     // OFFICIAL EXAM LAUNCH & INSTRUCTIONS SCREEN
     // ==========================================
     async function launchOfficialExam(examKey, displayName) {
-        if (!_getActiveUser()) {
-            _renderAuthLockScreen();
-            return;
-        }
+        if (!_getActiveUser()) { _renderAuthLockScreen(); return; }
         _injectStyles();
         const mc = document.getElementById('dynamic-content');
         if (mc) {
-            mc.innerHTML = `<div id="mcqsCbtRoot"><div class="cbt-intro-card" style="text-align:center; padding:45px 20px;">
-                <div style="font-size:40px; margin-bottom:10px;">⚙️</div>
-                <h2>Assembling Your Unique ${_esc(displayName)} CBT Paper...</h2>
-                <p style="color:var(--text-secondary); font-size:13px;">Applying official subject weightage, Easy/Medium/Hard exam ratios, and excluding all previously mastered questions...</p>
+            mc.innerHTML = `<div id="mcqsCbtRoot"><div class="cbt-intro-card" style="text-align:center; padding:38px 18px;">
+                <div style="font-size:38px; margin-bottom:8px;">⚙️</div>
+                <h2 style="margin:0 0 6px 0; font-size:19px;">Assembling Your Unique ${_esc(displayName)} CBT Paper...</h2>
+                <p style="color:var(--text-secondary); font-size:12.5px; margin:0;">Applying official subject weightage, Easy/Med/Hard ratios &amp; excluding past correct questions...</p>
             </div></div>`;
         }
 
@@ -1367,9 +1405,8 @@
             const assembled = await _assembleOfficialCbtPaper(examKey, displayName);
             if (assembled.error === 'EMPTY_BANK') {
                 mc.innerHTML = `<div id="mcqsCbtRoot"><div class="cbt-intro-card" style="text-align:center;">
-                    <div style="font-size:42px; margin-bottom:8px;">📭</div>
+                    <div style="font-size:40px; margin-bottom:8px;">📭</div>
                     <h2>No Questions Uploaded for ${_esc(displayName)} Yet</h2>
-                    <p style="color:var(--text-secondary); margin-bottom:18px;">Once MCQs are uploaded under ${_esc(displayName)}, official full-length CBT mocks will generate automatically.</p>
                     <button type="button" class="cbt-btn cbt-btn-gold" onclick="window.McqsCbtSimulator.mountRoute()">❮ Back to CBT Arena</button>
                 </div></div>`;
                 return;
@@ -1378,12 +1415,12 @@
                 const escK = examKey.replace(/'/g, "\\'");
                 const escD = displayName.replace(/'/g, "\\'");
                 mc.innerHTML = `<div id="mcqsCbtRoot"><div class="cbt-intro-card" style="text-align:center;">
-                    <div style="font-size:46px; margin-bottom:8px;">🎉</div>
-                    <h2>100% of ${_esc(displayName)} Question Bank Mastered!</h2>
-                    <p style="color:var(--text-secondary); line-height:1.6; margin-bottom:20px;">You have correctly answered all <b>${assembled.uniqueBankCount}</b> uploaded questions in ${_esc(displayName)} CBT mocks. Reset your CBT mastery pool to practice them again, or wait for new questions!</p>
+                    <div style="font-size:44px; margin-bottom:8px;">🎉</div>
+                    <h2>100% of ${_esc(displayName)} Bank Mastered!</h2>
+                    <p style="color:var(--text-secondary); font-size:13px; margin-bottom:18px;">You answered all <b>${assembled.uniqueBankCount}</b> uploaded questions correctly.</p>
                     <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-                        <button type="button" class="cbt-btn cbt-btn-gold" onclick="window.McqsCbtSimulator._resetMastery('${escK}', '${escD}')">🔄 Reset CBT Pool</button>
-                        <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator.mountRoute()">❮ Back to CBT Arena</button>
+                        <button type="button" class="cbt-btn cbt-btn-gold" onclick="window.McqsCbtSimulator._resetMastery('${escK}', '${escD}')">🔄 Reset Pool</button>
+                        <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator.mountRoute()">❮ Back</button>
                     </div>
                 </div></div>`;
                 return;
@@ -1393,18 +1430,10 @@
             _stopTimer();
             _state.config = {
                 title: `${displayName} — Official NTA CBT Mock`,
-                examKey,
-                displayName,
-                quizPath: `${examKey} > Official NTA CBT`,
-                presetId: bp.id,
-                presetLabel: bp.label,
-                examType: bp.examType,
-                durationMin: bp.durationMin,
-                posMark: bp.posMark,
-                negMark: bp.negMark,
-                negOnNumerical: bp.negOnNumerical,
-                officialFullQuestions: bp.totalQuestions,
-                officialMaxMarks: bp.maxMarks
+                examKey, displayName, quizPath: `${examKey} > Official NTA CBT`,
+                presetId: bp.id, presetLabel: bp.label, examType: bp.examType,
+                durationMin: bp.durationMin, posMark: bp.posMark, negMark: bp.negMark,
+                negOnNumerical: bp.negOnNumerical, officialFullQuestions: bp.totalQuestions, officialMaxMarks: bp.maxMarks
             };
             _state.assemblyMeta = assembled.meta;
             _state.questions = assembled.questions;
@@ -1437,65 +1466,51 @@
         const meta = _state.assemblyMeta || {};
         const totalQ = _state.questions.length;
         const maxMarks = totalQ * cfg.posMark;
-        const numCount = _state.questions.filter(_isNumericalQuestion).length;
 
         const secChips = _state.sections.map(s =>
-            `<span style="background:var(--bg-inset); border:1px solid var(--border-strong); padding:4px 10px; border-radius:8px; font-size:12px; font-weight:800;">${_esc(s.name)}: ${s.indices.length}${s.quota ? `/${s.quota}` : ''} Qs</span>`
+            `<span style="background:var(--bg-inset); border:1px solid var(--border-strong); padding:3px 9px; border-radius:7px; font-size:11.5px; font-weight:800;">${_esc(s.name)}: ${s.indices.length}${s.quota ? `/${s.quota}` : ''}Q</span>`
         ).join('');
-
-        const partialNotice = meta.isPartialPool ? `
-            <div style="background:var(--status-info-bg); border:1px solid var(--status-info-border); border-left:4px solid var(--status-info); border-radius:10px; padding:10px 13px; margin:12px 0; font-size:12px; color:var(--text-primary); line-height:1.5;">
-                ℹ️ <b>Live Question Bank Notice:</b> Official ${cfg.displayName} blueprint is <b>${meta.targetTotal} Qs</b>. After excluding your <b>${meta.masteredCount}</b> previously mastered questions, <b>${totalQ} unique eligible questions</b> are loaded for this test (full ${cfg.durationMin}-min official clock active).
-            </div>` : '';
 
         mc.innerHTML = `
             <div id="mcqsCbtRoot" class="page-transition">
                 <div class="cbt-intro-card">
-                    <div class="cbt-intro-badge">🖥️ NTA CBT Pre-Exam Briefing</div>
-                    <h1 style="margin:0 0 5px 0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900;">${_esc(cfg.title)}</h1>
-                    <div style="font-size:12.5px; color:var(--text-secondary);">${_esc(cfg.presetLabel)} • Zero Repeated Correct Questions</div>
+                    <div class="cbt-hub-top-bar">
+                        <div class="cbt-intro-badge">🖥️ NTA CBT Briefing</div>
+                        <button type="button" class="cbt-btn" style="padding:5px 11px; font-size:11.5px;" onclick="window.McqsCbtSimulator.mountRoute()">❮ Back</button>
+                    </div>
+                    <h1 style="margin:0 0 4px 0; font-size:clamp(18px, 2.5vw, 24px); font-weight:900;">${_esc(cfg.title)}</h1>
+                    <div style="font-size:12px; color:var(--text-secondary);">${_esc(cfg.presetLabel)}</div>
 
                     <div class="cbt-meta-grid">
                         <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--accent-primary);">${totalQ}</div><div class="cbt-meta-lbl">Questions</div></div>
-                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-info);">${cfg.durationMin} min</div><div class="cbt-meta-lbl">Official Clock</div></div>
+                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-info);">${cfg.durationMin}m</div><div class="cbt-meta-lbl">Timer</div></div>
                         <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-success);">${maxMarks}</div><div class="cbt-meta-lbl">Max Marks</div></div>
-                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-warning);">+${cfg.posMark} / −${cfg.negMark}</div><div class="cbt-meta-lbl">NTA Marking</div></div>
+                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-warning);">+${cfg.posMark}/−${cfg.negMark}</div><div class="cbt-meta-lbl">Marking</div></div>
                     </div>
 
-                    ${partialNotice}
-
-                    <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:12px; padding:12px 14px; margin:12px 0; font-size:12px;">
-                        <div style="font-weight:800; color:var(--text-secondary); text-transform:uppercase; margin-bottom:7px;">Smart Paper Composition (Zero-Repeat Engine)</div>
-                        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                            <span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:3px 9px; border-radius:999px; font-weight:800;">🆕 Fresh: ${meta.freshCount ?? totalQ}</span>
-                            <span style="background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:3px 9px; border-radius:999px; font-weight:800;">🧬 Past Wrong/Skipped: ${meta.retryCount ?? 0}</span>
-                            <span style="background:var(--bg-inset); color:var(--text-primary); border:1px solid var(--border-strong); padding:3px 9px; border-radius:999px; font-weight:800;">🚫 Mastered Excluded: ${meta.masteredCount ?? 0}</span>
+                    <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:11px; padding:10px 12px; margin:10px 0; font-size:11.5px;">
+                        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
+                            <span style="background:var(--status-success-bg); color:var(--status-success); padding:2px 8px; border-radius:999px; font-weight:800;">🆕 Fresh: ${meta.freshCount ?? totalQ}</span>
+                            <span style="background:var(--status-warning-bg); color:var(--status-warning); padding:2px 8px; border-radius:999px; font-weight:800;">🧬 Retry: ${meta.retryCount ?? 0}</span>
+                            <span style="background:var(--bg-inset); color:var(--text-secondary); padding:2px 8px; border-radius:999px; font-weight:800;">🚫 Mastered Excluded: ${meta.masteredCount ?? 0}</span>
                         </div>
-                        <div style="display:flex; flex-wrap:wrap; gap:7px;">${secChips}</div>
+                        <div style="display:flex; flex-wrap:wrap; gap:5px;">${secChips}</div>
                     </div>
 
                     <div class="cbt-legend-grid">
-                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-not-visited">1</span><span><b>Not Visited</b> yet</span></div>
-                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-not-answered">2</span><span><b>Not Answered</b> (0 marks)</span></div>
-                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-answered">3</span><span><b>Answered</b> (Evaluated)</span></div>
-                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-marked">4</span><span><b>Marked for Review</b> (0 marks)</span></div>
-                        <div class="cbt-legend-row" style="grid-column:1 / -1;"><span class="cbt-pal-chip st-answered-marked">5</span><span><b>Answered &amp; Marked for Review</b> — <b style="color:var(--status-success);">Considered for Evaluation</b> per official NTA rules.</span></div>
+                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-not-visited">1</span><span><b>Not Visited</b></span></div>
+                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-not-answered">2</span><span><b>Not Answered</b> (0)</span></div>
+                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-answered">3</span><span><b>Answered</b> (+${cfg.posMark}/−${cfg.negMark})</span></div>
+                        <div class="cbt-legend-row"><span class="cbt-pal-chip st-marked">4</span><span><b>Marked</b> (0 marks)</span></div>
+                        <div class="cbt-legend-row" style="grid-column:1 / -1;"><span class="cbt-pal-chip st-answered-marked">5</span><span><b>Ans &amp; Marked</b> — <b style="color:var(--status-success);">Evaluated</b> per NTA rules.</span></div>
                     </div>
 
-                    <ul style="margin:12px 0 16px 0; padding-left:20px; font-size:12.5px; color:var(--text-secondary); line-height:1.65;">
-                        <li><b>+${cfg.posMark}</b> for correct, <b>−${cfg.negMark}</b> for incorrect${numCount > 0 ? ' (applies to both Section A MCQs &amp; Section B Numericals)' : ''}, <b>0</b> for skipped.</li>
-                        <li>Free switching across all sections; automatic submit at <b>00:00:00</b>; local crash recovery enabled.</li>
-                    </ul>
-
-                    <label style="display:flex; align-items:flex-start; gap:10px; background:var(--bg-elevated); border:1px solid var(--border-strong); border-radius:12px; padding:12px 14px; cursor:pointer; font-size:13px; margin-bottom:18px; user-select:none;">
-                        <input type="checkbox" onchange="document.getElementById('cbtBeginBtn').disabled = !this.checked" style="width:18px; height:18px; accent-color:var(--accent-primary); margin-top:2px; flex-shrink:0; cursor:pointer;">
-                        <span>I have read the official NTA CBT instructions and am ready to start the timed examination.</span>
+                    <label style="display:flex; align-items:flex-start; gap:10px; background:var(--bg-elevated); border:1px solid var(--border-strong); border-radius:11px; padding:10px 12px; cursor:pointer; font-size:12.5px; margin:12px 0 14px 0; user-select:none;">
+                        <input type="checkbox" onchange="document.getElementById('cbtBeginBtn').disabled = !this.checked" style="width:17px; height:17px; accent-color:var(--accent-primary); margin-top:2px; flex-shrink:0;">
+                        <span>I understand the NTA CBT rules and am ready to start the timed exam.</span>
                     </label>
 
-                    <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                        <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator.mountRoute()" style="flex:1; min-width:130px;">❮ Back to Hub</button>
-                        <button type="button" id="cbtBeginBtn" class="cbt-btn cbt-btn-save-next" disabled onclick="window.McqsCbtSimulator._beginLiveExam()" style="flex:2; min-width:220px; padding:13px 20px; font-size:14.5px;">🚀 I am ready to begin &rarr;</button>
-                    </div>
+                    <button type="button" id="cbtBeginBtn" class="cbt-btn cbt-btn-save-next" disabled onclick="window.McqsCbtSimulator._beginLiveExam()" style="width:100%; padding:12px 18px; font-size:14px;">🚀 I am ready to begin &rarr;</button>
                 </div>
             </div>
         `;
@@ -1504,7 +1519,7 @@
     }
 
     // ==========================================
-    // ACTIVE EXAM WORKSPACE
+    // ACTIVE EXAM WORKSPACE (ULTRA-COMPACT ON MOBILE)
     // ==========================================
     function _buildPaletteSidebarHtml(isDrawer) {
         const activeSec = _state.sections[_state.activeSectionIdx] || { name: 'All', indices: _state.questions.map((_, i) => i) };
@@ -1549,6 +1564,8 @@
         const isNum = _isNumericalQuestion(q);
         const isBookmarked = Array.isArray(userBookmarks) && userBookmarks.includes(q.id);
         const allCounts = _getCountsForIndices(_state.questions.map((_, i) => i));
+        const isMob = window.innerWidth <= 920;
+        const effectiveFont = isMob ? Math.min(15.5, Math.max(12.5, _state.fontSizePx - 1.5)) : _state.fontSizePx;
 
         const secTabsHtml = _state.sections.map((sec, sIdx) => {
             const sc = _getCountsForIndices(sec.indices);
@@ -1559,11 +1576,11 @@
 
         const answerHtml = isNum ? `
             <div class="cbt-num-box">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <span style="font-size:11.5px; font-weight:800; color:var(--accent-primary); text-transform:uppercase;">🔢 Numerical Value Answer</span>
-                    <span style="font-size:10.5px; color:var(--text-secondary);">Type or tap keypad</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span style="font-size:11px; font-weight:800; color:var(--accent-primary); text-transform:uppercase;">🔢 Numerical Answer</span>
+                    <span style="font-size:10px; color:var(--text-secondary);">Tap keypad</span>
                 </div>
-                <input type="text" id="cbtNumericalInput" class="cbt-num-display" value="${_esc(savedAns ?? '')}" placeholder="Enter value..." ${window.innerWidth <= 860 ? 'readonly' : 'inputmode="decimal"'} oninput="window.McqsCbtSimulator._onNumericalTyping(this.value)">
+                <input type="text" id="cbtNumericalInput" class="cbt-num-display" value="${_esc(savedAns ?? '')}" placeholder="Enter value..." ${isMob ? 'readonly' : 'inputmode="decimal"'} oninput="window.McqsCbtSimulator._onNumericalTyping(this.value)">
                 <div class="cbt-num-pad-grid">
                     ${['7','8','9','4','5','6','1','2','3','-','0','.'].map(k => `<button type="button" class="cbt-num-key" onclick="window.McqsCbtSimulator._numPadPress('${k}')">${k}</button>`).join('')}
                     <button type="button" class="cbt-num-key key-action" style="grid-column:span 2;" onclick="window.McqsCbtSimulator._numPadPress('BACK')">⌫ Backspace</button>
@@ -1571,11 +1588,11 @@
                 </div>
             </div>
         ` : `
-            <div style="margin-top:12px;">
+            <div style="margin-top:8px;">
                 ${['A', 'B', 'C', 'D'].map(opt => {
                     const txt = q.options?.[opt] || '';
                     if (!txt) return '';
-                    return `<div class="quiz-option${savedAns === opt ? ' selected' : ''}" style="font-size:${_state.fontSizePx}px;" onclick="window.McqsCbtSimulator._selectMcqOption('${opt}')">
+                    return `<div class="quiz-option${savedAns === opt ? ' selected' : ''}" style="font-size:${effectiveFont}px;" onclick="window.McqsCbtSimulator._selectMcqOption('${opt}')">
                         <span class="q-opt-badge">${opt}</span>
                         <span id="cbtOptText_${opt}" style="flex:1;">${_san(txt)}</span>
                     </div>`;
@@ -1588,20 +1605,20 @@
         mc.innerHTML = `
             <div id="mcqsCbtRoot">
                 <div class="cbt-topbar">
-                    <div style="display:flex; align-items:center; gap:9px; min-width:0; flex:1;">
-                        <button type="button" class="cbt-btn" style="padding:6px 11px; font-size:12px;" onclick="window.McqsCbtSimulator.requestExit()">❮ Exit</button>
-                        <div style="min-width:0;">
+                    <div class="cbt-topbar-left">
+                        <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator.requestExit()">❮ Exit</button>
+                        <div class="cbt-hide-on-mobile" style="min-width:0;">
                             <div style="font-size:13.5px; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${_esc(cfg.title)}</div>
                             <div style="font-size:11px; color:var(--text-secondary);">+${cfg.posMark} / −${cfg.negMark} • Focus Switches: ${_state.tabSwitches}</div>
                         </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-                        <button type="button" class="cbt-btn" style="padding:5px 9px; font-size:11.5px;" onclick="window.McqsCbtSimulator._adjustFont(-1.5)" title="Decrease Font Size">A−</button>
-                        <button type="button" class="cbt-btn" style="padding:5px 9px; font-size:11.5px;" onclick="window.McqsCbtSimulator._adjustFont(1.5)" title="Increase Font Size">A+</button>
-                        <button type="button" class="cbt-btn" style="padding:5px 9px; font-size:11.5px;" onclick="window.McqsCbtSimulator._toggleFullscreen()" title="Toggle Fullscreen">⛶</button>
+                    <div class="cbt-topbar-right">
+                        <button type="button" class="cbt-btn cbt-hide-on-mobile" style="padding:5px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._adjustFont(-1.5)">A−</button>
+                        <button type="button" class="cbt-btn cbt-hide-on-mobile" style="padding:5px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._adjustFont(1.5)">A+</button>
+                        <button type="button" class="cbt-btn cbt-hide-on-mobile" style="padding:5px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._toggleFullscreen()" title="Fullscreen">⛶</button>
                         <div id="cbtTimerPill" class="cbt-timer-pill${timerCls}"><span>⏱</span><span id="cbtTimerDisplay">${_formatClock(_state.remainingSeconds)}</span></div>
-                        <button type="button" class="cbt-btn cbt-mobile-palette-btn" onclick="window.McqsCbtSimulator._togglePaletteDrawer(true)">📋 (${allCounts.answered + allCounts.answeredMarked}/${total})</button>
-                        <button type="button" class="cbt-btn cbt-btn-submit" onclick="window.McqsCbtSimulator._openSubmitModal()" style="padding:7px 14px;">Submit</button>
+                        <button type="button" class="cbt-btn cbt-mobile-palette-btn" onclick="window.McqsCbtSimulator._togglePaletteDrawer(true)">📋 ${allCounts.answered + allCounts.answeredMarked}/${total}</button>
+                        <button type="button" class="cbt-btn cbt-btn-submit" onclick="window.McqsCbtSimulator._openSubmitModal()">Submit</button>
                     </div>
                 </div>
 
@@ -1610,30 +1627,28 @@
                 <div class="cbt-main-layout">
                     <div class="cbt-question-pane">
                         <div class="cbt-q-head">
-                            <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-                                <span style="background:var(--accent-primary); color:var(--accent-on-primary); font-weight:900; font-size:12px; padding:4px 10px; border-radius:8px;">Q.${_state.currentIndex + 1} / ${total}</span>
-                                <span style="background:var(--bg-elevated); border:1px solid var(--border-subtle); font-size:11.5px; font-weight:800; padding:4px 10px; border-radius:8px;">${_esc(q.__cbtSection)}</span>
-                                <span style="background:${isNum ? 'var(--status-purple-bg)' : 'var(--status-info-bg)'}; color:${isNum ? 'var(--status-purple)' : 'var(--status-info)'}; border:1px solid ${isNum ? 'var(--status-purple-border)' : 'var(--status-info-border)'}; font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px;">${isNum ? 'Section B: Numerical' : 'Section A: MCQ'}</span>
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <span style="background:var(--accent-primary); color:var(--accent-on-primary); font-weight:900; font-size:11.5px; padding:3px 9px; border-radius:7px;">Q.${_state.currentIndex + 1}/${total}</span>
+                                <span style="background:var(--bg-elevated); border:1px solid var(--border-subtle); font-size:11px; font-weight:800; padding:3px 8px; border-radius:7px;">${_esc(q.__cbtSection)}</span>
+                                <span style="background:${isNum ? 'var(--status-purple-bg)' : 'var(--status-info-bg)'}; color:${isNum ? 'var(--status-purple)' : 'var(--status-info)'}; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px;">${isNum ? 'Numerical' : 'MCQ'}</span>
                             </div>
-                            <div style="display:flex; align-items:center; gap:6px;">
-                                <button type="button" class="cbt-btn" style="padding:5px 9px; font-size:11.5px;" onclick="window.McqsCbtSimulator._bookmarkCurrent()">${isBookmarked ? '🔖 Saved' : '🔖'}</button>
-                                <button type="button" class="cbt-btn" style="padding:5px 9px; font-size:11.5px;" onclick="window.McqsCbtSimulator._reportCurrent()">🚨</button>
+                            <div style="display:flex; align-items:center; gap:5px;">
+                                <button type="button" class="cbt-btn" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._bookmarkCurrent()">${isBookmarked ? '🔖' : '🔖'}</button>
+                                <button type="button" class="cbt-btn" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._reportCurrent()">🚨</button>
                             </div>
                         </div>
 
-                        <div class="quiz-question-text" id="cbtQuestionText" style="font-size:${_state.fontSizePx}px;">${_san(q.question)}</div>
+                        <div class="quiz-question-text" id="cbtQuestionText" style="font-size:${effectiveFont}px;">${_san(q.question)}</div>
                         ${q.imageUrl ? `<img src="${_esc(q.imageUrl)}" class="quiz-image" onclick="if(typeof openStudentDiagramLightbox==='function') openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
                         ${answerHtml}
 
                         <div class="cbt-action-footer">
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <div class="cbt-footer-sec-row">
                                 <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator._prev()" ${_state.currentIndex === 0 ? 'disabled' : ''}>❮ Prev</button>
-                                <button type="button" class="cbt-btn cbt-btn-clear" onclick="window.McqsCbtSimulator._clearResponse()">🧹 Clear Response</button>
+                                <button type="button" class="cbt-btn cbt-btn-clear" onclick="window.McqsCbtSimulator._clearResponse()">🧹 Clear</button>
+                                <button type="button" class="cbt-btn cbt-btn-mark" onclick="window.McqsCbtSimulator._markForReviewAndNext()">🟣 Mark &amp; Next</button>
                             </div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button type="button" class="cbt-btn cbt-btn-mark" onclick="window.McqsCbtSimulator._markForReviewAndNext()">🟣 Mark for Review &amp; Next</button>
-                                <button type="button" class="cbt-btn cbt-btn-save-next" onclick="window.McqsCbtSimulator._saveAndNext()">${_state.currentIndex === total - 1 ? '💾 Save Response' : '💾 Save &amp; Next &rarr;'}</button>
-                            </div>
+                            <button type="button" class="cbt-btn cbt-btn-save-next" onclick="window.McqsCbtSimulator._saveAndNext()">${_state.currentIndex === total - 1 ? '💾 Save Response' : '💾 Save &amp; Next &rarr;'}</button>
                         </div>
                     </div>
 
@@ -1688,7 +1703,7 @@
     }
 
     // ==========================================
-    // SUBMIT MODAL, SCORING, ZERO-REPEAT MASTERY & CBT AIR LEADERBOARD WRITE
+    // SUBMIT MODAL, SCORING & LEADERBOARD SYNC
     // ==========================================
     function _openSubmitModal() {
         _recordCurrentQuestionTime();
@@ -1709,20 +1724,20 @@
         modal.onclick = () => modal.remove();
         modal.innerHTML = `
             <div class="cbt-modal-card" onclick="event.stopPropagation()">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
-                    <h2 style="margin:0; font-size:20px; font-weight:900;">📋 Exam Summary — Confirm Submission</h2>
-                    <span class="cbt-timer-pill" style="font-size:12px; padding:4px 10px;">⏱ ${_formatClock(_state.remainingSeconds)} left</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+                    <h2 style="margin:0; font-size:18px; font-weight:900;">📋 Confirm Submission</h2>
+                    <span class="cbt-timer-pill" style="font-size:11.5px; padding:4px 9px;">⏱ ${_formatClock(_state.remainingSeconds)} left</span>
                 </div>
-                <p style="margin:0 0 12px 0; font-size:12.5px; color:var(--text-secondary);">Both <b>Answered</b> and <b>Ans &amp; Marked</b> (${tot.answered + tot.answeredMarked} Qs) are evaluated.</p>
+                <p style="margin:0 0 10px 0; font-size:12px; color:var(--text-secondary);"><b>Answered</b> + <b>Ans &amp; Marked</b> (${tot.answered + tot.answeredMarked} Qs) are evaluated.</p>
                 <div class="cbt-summary-table-wrap">
                     <table class="cbt-summary-table">
-                        <thead><tr><th style="text-align:left;">Section</th><th>Total</th><th>Answered</th><th>Not Ans</th><th>Marked</th><th>Ans &amp; Marked</th><th>Not Visited</th></tr></thead>
+                        <thead><tr><th style="text-align:left;">Section</th><th>Total</th><th>Ans</th><th>Not Ans</th><th>Marked</th><th>Ans+Mark</th><th>Unvisited</th></tr></thead>
                         <tbody>${rowsHtml}<tr style="background:var(--bg-elevated); font-weight:900;"><td style="text-align:left;">TOTAL</td><td>${tot.total}</td><td style="color:var(--status-success);">${tot.answered}</td><td style="color:var(--status-danger);">${tot.notAnswered}</td><td style="color:var(--status-purple);">${tot.marked}</td><td style="color:#a855f7;">${tot.answeredMarked}</td><td style="color:var(--text-secondary);">${tot.notVisited}</td></tr></tbody>
                     </table>
                 </div>
-                <div style="display:flex; gap:12px; justify-content:flex-end; flex-wrap:wrap; margin-top:14px;">
-                    <button type="button" class="cbt-btn" onclick="document.getElementById('cbtSubmitConfirmModal').remove()">❮ Return to Exam</button>
-                    <button type="button" class="cbt-btn cbt-btn-save-next" style="padding:11px 22px;" onclick="window.McqsCbtSimulator._confirmFinalSubmit()">✅ Yes, Final Submit</button>
+                <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:12px;">
+                    <button type="button" class="cbt-btn" onclick="document.getElementById('cbtSubmitConfirmModal').remove()">❮ Return</button>
+                    <button type="button" class="cbt-btn cbt-btn-save-next" style="padding:10px 18px;" onclick="window.McqsCbtSimulator._confirmFinalSubmit()">✅ Final Submit</button>
                 </div>
             </div>
         `;
@@ -1738,7 +1753,7 @@
 
         _state.phase = 'scorecard';
         const mc = document.getElementById('dynamic-content');
-        if (mc) mc.innerHTML = `<div id="mcqsCbtRoot"><div class="cbt-intro-card" style="text-align:center; padding:45px 20px;"><h2>📊 Computing Official NTA Scorecard &amp; Updating CBT AIR Leaderboard...</h2></div></div>`;
+        if (mc) mc.innerHTML = `<div id="mcqsCbtRoot"><div class="cbt-intro-card" style="text-align:center; padding:38px 18px;"><h2>📊 Computing NTA Scorecard &amp; Updating CBT AIR Board...</h2></div></div>`;
 
         const cfg = _state.config;
         let score = 0, correctCount = 0, wrongCount = 0, skippedCount = 0, totalTimeC = 0, totalTimeW = 0;
@@ -1782,7 +1797,8 @@
 
         const totalQuestions = _state.questions.length;
         const maxMarks = totalQuestions * cfg.posMark;
-        const accuracy = (correctCount + wrongCount) > 0 ? Math.round((correctCount / (correctCount + wrongCount)) * 100) : 0;
+        const attemptedNow = correctCount + wrongCount;
+        const accuracy = attemptedNow > 0 ? Math.round((correctCount / attemptedNow) * 100) : 0;
         const avgTimeCorrect = correctCount > 0 ? Math.round(totalTimeC / correctCount) : 0;
         const avgTimeWrong = wrongCount > 0 ? Math.round(totalTimeW / wrongCount) : 0;
         const totalTimeTaken = Math.max(1, _state.totalDurationSeconds - _state.remainingSeconds);
@@ -1795,7 +1811,6 @@
             evalMap, rankInfo, isAutoSubmit, tabSwitches: _state.tabSwitches
         };
 
-        // 1. Update Zero-Repeat CBT Mastery History (Correct permanently excluded; Wrong & Skipped queued)
         const prevHist = await _loadCbtHistory(cfg.examKey);
         const cSet = new Set(prevHist.correctIds || []);
         const wSet = new Set(prevHist.wrongIds || []);
@@ -1816,14 +1831,14 @@
             percentileBand: rankInfo ? rankInfo.percentileBand : '',
             completedAtMs: Date.now()
         };
+        const updatedAttempts = [newAttemptRec, ...(prevHist.attempts || [])].slice(0, 25);
         await _saveCbtHistory(cfg.examKey, {
             correctIds: Array.from(cSet),
             wrongIds: Array.from(wSet),
             skippedIds: Array.from(sSet),
-            attempts: [newAttemptRec, ...(prevHist.attempts || [])].slice(0, 20)
+            attempts: updatedAttempts
         });
 
-        // 2. Sync Dedicated CBT AIR Leaderboard + Main Analytics & Daily Streak
         const activeUser = _getActiveUser();
         if (activeUser && typeof db !== 'undefined') {
             try {
@@ -1849,15 +1864,16 @@
                     bestPercentileBand: isNewBest ? (rankInfo?.percentileBand || '') : (prevData.bestPercentileBand || ''),
                     lastScore: score,
                     totalMocks: firebase.firestore.FieldValue.increment(1),
+                    totalAttempted: firebase.firestore.FieldValue.increment(attemptedNow),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
-            } catch (e) { console.warn('CBT AIR leaderboard sync skipped:', e.message); }
+            } catch (e) {}
 
             try {
                 await db.collection('leaderboards').add({
                     userId: activeUser.uid, userName: activeUser.displayName || activeUser.email || 'Student',
                     quizPath: cfg.quizPath, examCategory: cfg.examKey, mode: 'cbt',
-                    score, accuracy, attemptedQuestions: correctCount + wrongCount, totalQuestions,
+                    score, accuracy, attemptedQuestions: attemptedNow, totalQuestions,
                     correctCount, wrongCount, skippedCount, timeTakenSeconds: totalTimeTaken, timeStr,
                     avgTimeCorrect, avgTimeWrong, subjectBreakdown, timestamp: firebase.firestore.FieldValue.serverTimestamp()
                 });
@@ -1881,22 +1897,19 @@
         const r = res.rankInfo;
         const rankHtml = r ? `
             <div class="cbt-air-banner">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                    <span style="font-size:11px; font-weight:900; color:var(--accent-primary); text-transform:uppercase;">🏆 Estimated National Standing — ${_esc(r.examLabel)}</span>
-                    <span style="background:var(--bg-card); border:1px solid ${r.tierColor}; color:${r.tierColor}; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">${_esc(r.tierLabel)}</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                    <span style="font-size:10.5px; font-weight:900; color:var(--accent-primary); text-transform:uppercase;">🏆 Estimated National Standing — ${_esc(r.examLabel)}</span>
+                    <span style="background:var(--bg-card); border:1px solid ${r.tierColor}; color:${r.tierColor}; padding:2px 9px; border-radius:999px; font-size:10.5px; font-weight:800;">${_esc(r.tierLabel)}</span>
                 </div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
-                    <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:12px; padding:12px 14px;">
-                        <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">Estimated All-India Rank (AIR)</div>
-                        <div style="font-size:21px; font-weight:900; margin-top:4px;">${_esc(r.airBand)}</div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+                    <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
+                        <div style="font-size:10px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">Estimated AIR</div>
+                        <div style="font-size:19px; font-weight:900; margin-top:3px;">${_esc(r.airBand)}</div>
                     </div>
-                    <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:12px; padding:12px 14px;">
-                        <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">Estimated Percentile Band</div>
-                        <div style="font-size:21px; font-weight:900; color:${r.tierColor}; margin-top:4px;">${_esc(r.percentileBand)}</div>
+                    <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
+                        <div style="font-size:10px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">Estimated Percentile</div>
+                        <div style="font-size:19px; font-weight:900; color:${r.tierColor}; margin-top:3px;">${_esc(r.percentileBand)}</div>
                     </div>
-                </div>
-                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:10px;">
-                    ${r.isScaled ? `ℹ️ <b>Projected Band (Scaled):</b> Scaled from ${r.actualCount} Qs to ${r.scaledScore}/${r.fullMax}.` : `ℹ️ Calibrated to official NTA 2025–2026 marks-vs-rank &amp; shift-normalized percentile curves.`}
                 </div>
             </div>
         ` : '';
@@ -1904,39 +1917,35 @@
         const secRows = res.sectionStats.map(s => {
             const att = s.correct + s.wrong;
             const acc = att > 0 ? Math.round((s.correct / att) * 100) : 0;
-            const avgT = s.total > 0 ? Math.round(s.timeSec / s.total) : 0;
-            return `<tr><td style="text-align:left; font-weight:800;">${_esc(s.name)}</td><td>${s.total}</td><td style="color:var(--status-success);">${s.correct}</td><td style="color:var(--status-danger);">${s.wrong}</td><td style="color:var(--text-secondary);">${s.skipped}</td><td style="color:var(--accent-primary); font-weight:900;">${s.marks}</td><td>${acc}%</td><td>${avgT}s/Q</td></tr>`;
+            return `<tr><td style="text-align:left; font-weight:800;">${_esc(s.name)}</td><td>${s.total}</td><td style="color:var(--status-success);">${s.correct}</td><td style="color:var(--status-danger);">${s.wrong}</td><td style="color:var(--accent-primary); font-weight:900;">${s.marks}</td><td>${acc}%</td></tr>`;
         }).join('');
 
         mc.innerHTML = `
             <div id="mcqsCbtRoot" class="page-transition">
                 <div class="cbt-intro-card" style="max-width:960px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <div class="cbt-intro-badge">🏁 Official NTA CBT Scorecard${res.isAutoSubmit ? ' (Auto-Submitted)' : ''}</div>
-                        <span style="font-size:12px; color:var(--text-secondary); font-weight:700;">⏱ ${_esc(res.timeStr)} • Tab Switches: ${res.tabSwitches}</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div class="cbt-intro-badge">🏁 NTA CBT Scorecard${res.isAutoSubmit ? ' (Auto-Submitted)' : ''}</div>
+                        <span style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">⏱ ${_esc(res.timeStr)}</span>
                     </div>
-                    <h1 style="margin:0 0 6px 0; font-size:24px; font-weight:900;">${_esc(cfg.title)}</h1>
+                    <h1 style="margin:6px 0; font-size:21px; font-weight:900;">${_esc(cfg.title)}</h1>
                     <div class="cbt-meta-grid">
-                        <div class="cbt-meta-box" style="border-color:var(--accent-border);"><div class="cbt-meta-val" style="color:var(--accent-primary); font-size:23px;">${res.score} <span style="font-size:12px; color:var(--text-secondary);">/ ${res.maxMarks}</span></div><div class="cbt-meta-lbl">NTA Score</div></div>
-                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-info); font-size:23px;">${res.accuracy}%</div><div class="cbt-meta-lbl">Accuracy</div></div>
-                        <div class="cbt-meta-box" style="border-color:var(--status-success-border);"><div class="cbt-meta-val" style="color:var(--status-success);">✔ ${res.correctCount}</div><div class="cbt-meta-lbl">Mastered (+${res.correctCount * cfg.posMark})</div></div>
-                        <div class="cbt-meta-box" style="border-color:var(--status-danger-border);"><div class="cbt-meta-val" style="color:var(--status-danger);">✖ ${res.wrongCount}</div><div class="cbt-meta-lbl">Wrong (−${res.wrongCount * cfg.negMark})</div></div>
+                        <div class="cbt-meta-box" style="border-color:var(--accent-border);"><div class="cbt-meta-val" style="color:var(--accent-primary); font-size:21px;">${res.score}<span style="font-size:12px; color:var(--text-secondary);">/${res.maxMarks}</span></div><div class="cbt-meta-lbl">Score</div></div>
+                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-info); font-size:21px;">${res.accuracy}%</div><div class="cbt-meta-lbl">Accuracy</div></div>
+                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-success);">✔ ${res.correctCount}</div><div class="cbt-meta-lbl">Mastered</div></div>
+                        <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--status-danger);">✖ ${res.wrongCount}</div><div class="cbt-meta-lbl">Wrong</div></div>
                         <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--text-secondary);">⏭ ${res.skippedCount}</div><div class="cbt-meta-lbl">Skipped</div></div>
                     </div>
                     ${rankHtml}
-                    <div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-radius:11px; padding:10px 14px; font-size:12.5px; color:var(--text-primary); margin-bottom:14px;">
-                        🧬 <b>Zero-Repeat Mastery Updated:</b> Your <b>${res.correctCount}</b> correct answer(s) are locked as mastered and excluded from future CBTs. Your <b>${res.wrongCount + res.skippedCount}</b> wrong/skipped question(s) are queued for spaced revision in your next mock.
-                    </div>
                     <div class="cbt-summary-table-wrap">
                         <table class="cbt-summary-table">
-                            <thead><tr><th style="text-align:left;">Section</th><th>Qs</th><th>Correct</th><th>Wrong</th><th>Skipped</th><th>Marks</th><th>Accuracy</th><th>Pace</th></tr></thead>
+                            <thead><tr><th style="text-align:left;">Section</th><th>Qs</th><th>Right</th><th>Wrong</th><th>Marks</th><th>Acc</th></tr></thead>
                             <tbody>${secRows}</tbody>
                         </table>
                     </div>
-                    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:18px;">
-                        <button type="button" class="cbt-btn cbt-btn-save-next" style="flex:2; min-width:190px; padding:12px 18px; font-size:14px;" onclick="window.McqsCbtSimulator._renderReview('all')">📚 Review Detailed Solutions</button>
-                        <button type="button" class="cbt-btn cbt-btn-gold" style="flex:1; min-width:150px;" onclick="window.McqsCbtSimulator.openLeaderboard('${cfg.examKey.replace(/'/g, "\\'")}')">🏆 View CBT AIR Board</button>
-                        <button type="button" class="cbt-btn" style="flex:1; min-width:130px;" onclick="window.McqsCbtSimulator.mountRoute()">🖥️ CBT Arena</button>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+                        <button type="button" class="cbt-btn cbt-btn-save-next" style="flex:2; min-width:170px; padding:11px 14px;" onclick="window.McqsCbtSimulator._renderReview('all')">📚 Solutions</button>
+                        <button type="button" class="cbt-btn cbt-btn-gold" style="flex:1; min-width:130px;" onclick="window.McqsCbtSimulator.openLeaderboard('${cfg.examKey.replace(/'/g, "\\'")}')">🏆 AIR Board</button>
+                        <button type="button" class="cbt-btn" style="flex:1; min-width:110px;" onclick="window.McqsCbtSimulator.mountRoute()">🖥️ Hub</button>
                     </div>
                 </div>
             </div>
@@ -1973,16 +1982,16 @@
             if (filterMode === 'numerical' && !isNum) return;
             shown++;
 
-            const badge = ev.isCorrect ? `<span class="q-review-badge is-correct">✅ Correct (+${ev.marks})</span>`
-                : (!ev.evaluated ? `<span class="q-review-badge is-skipped">⏭ Skipped (0)</span>` : `<span class="q-review-badge is-wrong">❌ Wrong (${ev.marks})</span>`);
+            const badge = ev.isCorrect ? `<span class="q-review-badge is-correct">✅ +${ev.marks}</span>`
+                : (!ev.evaluated ? `<span class="q-review-badge is-skipped">⏭ 0</span>` : `<span class="q-review-badge is-wrong">❌ ${ev.marks}</span>`);
 
             const ansBlock = isNum ? `
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
-                    <div class="cbt-meta-box" style="text-align:left;"><div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">YOUR VALUE</div><div style="font-size:17px; font-weight:900; color:${ev.evaluated ? (ev.isCorrect ? 'var(--status-success)' : 'var(--status-danger)') : 'var(--text-secondary)'}; margin-top:3px;">${ev.evaluated ? _esc(ev.uAns) : 'Skipped'}</div></div>
-                    <div class="cbt-meta-box" style="text-align:left; border-color:var(--status-success-border);"><div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">OFFICIAL ANSWER</div><div style="font-size:17px; font-weight:900; color:var(--status-success); margin-top:3px;">${_esc(q.numericalAnswer)}${Number(q.numericalTolerance) > 0 ? ` (±${_esc(q.numericalTolerance)})` : ''}</div></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+                    <div class="cbt-meta-box" style="text-align:left;"><div style="font-size:10px; color:var(--text-secondary); font-weight:800;">YOUR VALUE</div><div style="font-size:15px; font-weight:900; color:${ev.evaluated ? (ev.isCorrect ? 'var(--status-success)' : 'var(--status-danger)') : 'var(--text-secondary)'}; margin-top:2px;">${ev.evaluated ? _esc(ev.uAns) : 'Skipped'}</div></div>
+                    <div class="cbt-meta-box" style="text-align:left; border-color:var(--status-success-border);"><div style="font-size:10px; color:var(--text-secondary); font-weight:800;">ANSWER</div><div style="font-size:15px; font-weight:900; color:var(--status-success); margin-top:2px;">${_esc(q.numericalAnswer)}${Number(q.numericalTolerance) > 0 ? ` (±${_esc(q.numericalTolerance)})` : ''}</div></div>
                 </div>
             ` : `
-                <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:14px;">
+                <div style="display:grid; grid-template-columns:1fr; gap:6px; margin-bottom:10px;">
                     ${['A', 'B', 'C', 'D'].map(opt => {
                         const txt = q.options?.[opt] || '';
                         if (!txt) return '';
@@ -1995,15 +2004,15 @@
 
             itemsHtml += `
                 <div class="review-item">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                        <span style="color:var(--text-secondary); font-size:12px; font-weight:800;">Q${idx + 1} • ${_esc(q.__cbtSection)} • ⏱ ${Math.floor((_state.timeSpent[q.id] || 0) / 1000)}s</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                        <span style="color:var(--text-secondary); font-size:11.5px; font-weight:800;">Q${idx + 1} • ${_esc(q.__cbtSection)} • ${Math.floor((_state.timeSpent[q.id] || 0) / 1000)}s</span>
                         ${badge}
                     </div>
-                    <div style="font-weight:600; font-size:15px; margin-bottom:14px;">${_san(q.question)}</div>
-                    ${q.imageUrl ? `<img src="${_esc(q.imageUrl)}" style="max-height:170px; border-radius:8px; margin-bottom:14px; display:block; cursor:zoom-in;" onclick="if(typeof openStudentDiagramLightbox==='function') openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
+                    <div style="font-weight:600; font-size:14px; margin-bottom:10px;">${_san(q.question)}</div>
+                    ${q.imageUrl ? `<img src="${_esc(q.imageUrl)}" style="max-height:150px; border-radius:8px; margin-bottom:10px; display:block; cursor:zoom-in;" onclick="if(typeof openStudentDiagramLightbox==='function') openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
                     ${ansBlock}
-                    <button type="button" class="cbt-btn" style="padding:7px 12px; font-size:12px;" onclick="if(typeof toggleViewAnswer==='function') toggleViewAnswer('cbtSol_${q.id}')">👁 View Explanation</button>
-                    <div id="cbtSol_${q.id}" class="quiz-explanation"><strong style="color:var(--status-warning); display:block; margin-bottom:6px;">Explanation:</strong>${_san(q.explanation || 'No explanation provided.')}</div>
+                    <button type="button" class="cbt-btn" style="padding:6px 11px; font-size:11.5px;" onclick="if(typeof toggleViewAnswer==='function') toggleViewAnswer('cbtSol_${q.id}')">👁 Explanation</button>
+                    <div id="cbtSol_${q.id}" class="quiz-explanation"><strong style="color:var(--status-warning); display:block; margin-bottom:5px;">Explanation:</strong>${_san(q.explanation || 'No explanation provided.')}</div>
                 </div>
             `;
         });
@@ -2011,15 +2020,15 @@
         mc.innerHTML = `
             <div id="mcqsCbtRoot" class="page-transition">
                 <div class="cbt-intro-card" style="max-width:960px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-                        <h2 style="margin:0; font-size:20px; font-weight:900;">📚 Detailed NTA Solutions</h2>
-                        <div style="display:flex; gap:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h2 style="margin:0; font-size:18px; font-weight:900;">📚 Detailed NTA Solutions</h2>
+                        <div style="display:flex; gap:6px;">
                             <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator._renderScorecard()">❮ Scorecard</button>
-                            <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator.mountRoute()">🖥️ CBT Arena</button>
+                            <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator.mountRoute()">🖥️ Hub</button>
                         </div>
                     </div>
                     <div class="review-tabs">${tabs.map(t => `<button type="button" class="review-tab-btn ${filterMode === t.id ? 'active' : ''}" onclick="window.McqsCbtSimulator._renderReview('${t.id}')">${t.lbl}</button>`).join('')}</div>
-                    <div>${shown > 0 ? itemsHtml : '<p style="text-align:center; color:var(--text-secondary); padding:26px;">No questions match this filter.</p>'}</div>
+                    <div>${shown > 0 ? itemsHtml : '<p style="text-align:center; color:var(--text-secondary); padding:22px;">No questions match this filter.</p>'}</div>
                 </div>
             </div>
         `;
@@ -2028,9 +2037,6 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // ==========================================
-    // PUBLIC API
-    // ==========================================
     function mountRoute() {
         if (!_getActiveUser()) { _renderAuthLockScreen(); return; }
         if (_state.phase === 'exam' && _state.questions.length > 0) { _renderExamWorkspace(); return; }
@@ -2070,7 +2076,7 @@
     }
 
     window.McqsCbtSimulator = {
-        __version: '4.1.2',
+        __version: '4.1.3',
         mountRoute,
         launchOfficialExam,
         switchHubTab: (tab) => { _state.hubTab = tab; _renderHub(); },
@@ -2082,7 +2088,7 @@
         requestExit: () => {
             if (_state.phase === 'exam') {
                 if (typeof window.openQuizExitConfirmModal === 'function') window.openQuizExitConfirmModal();
-                else if (confirm('Pause and exit this CBT exam? Your remaining time and answers are auto-saved so you can resume later.')) { pauseAndPersistForExit(); _renderHub(); }
+                else if (confirm('Pause and exit this CBT exam? Your remaining time and answers are auto-saved.')) { pauseAndPersistForExit(); _renderHub(); }
             } else { _renderHub(); }
         },
         isExamRunning: () => _state.phase === 'exam',

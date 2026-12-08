@@ -4455,6 +4455,14 @@ function handleLiveSearch() {
         const pillBar = document.getElementById('mcqsWebCenterNavPills');
         if (!pillBar) return;
 
+        const streakBadge = document.querySelector('.nav-streak-badge');
+        if (streakBadge && window.innerWidth > 860) {
+            streakBadge.style.setProperty('display', 'inline-flex', 'important');
+            streakBadge.style.setProperty('visibility', 'visible', 'important');
+            streakBadge.style.setProperty('opacity', '1', 'important');
+            streakBadge.style.setProperty('flex-shrink', '0', 'important');
+        }
+
         const showOnHomeOnly = isStrictHomepageView() &&
             window.innerWidth > 860 &&
             !document.body.classList.contains('mcqs-quiz-screen-active') &&
@@ -4476,7 +4484,6 @@ function handleLiveSearch() {
         if (!navbar || !navLeft || !navRight) return;
 
         const navRect = navbar.getBoundingClientRect();
-        // When user scrolls down past .navbar on the Homepage, center pill bar cleanly at 50%
         if (navRect.bottom <= 14) {
             pillBar.style.opacity = '1';
             pillBar.style.pointerEvents = 'auto';
@@ -4485,14 +4492,14 @@ function handleLiveSearch() {
             return;
         }
 
-        // At top of Homepage, center pill bar strictly between .nav-left (streak badge) and Search/.nav-right
-        const leftEdge = navLeft.getBoundingClientRect().right + 14;
+        const leftAnchor = streakBadge && streakBadge.offsetWidth > 0 ? streakBadge : navLeft;
+        const leftEdge = Math.max(navLeft.getBoundingClientRect().right, leftAnchor.getBoundingClientRect().right) + 14;
         const rightAnchor = (searchWrap && searchWrap.offsetWidth > 0) ? searchWrap : navRight;
         const rightEdge = rightAnchor.getBoundingClientRect().left - 14;
         const availableGap = rightEdge - leftEdge;
-        const naturalWidth = pillBar.offsetWidth || 500;
+        const naturalWidth = pillBar.offsetWidth || 540;
 
-        if (availableGap < 250 && document.body.classList.contains('mcqs-search-open')) {
+        if (availableGap < 240 && document.body.classList.contains('mcqs-search-open')) {
             pillBar.style.opacity = '0';
             pillBar.style.pointerEvents = 'none';
             return;
@@ -4501,18 +4508,19 @@ function handleLiveSearch() {
         pillBar.style.opacity = '1';
         pillBar.style.pointerEvents = 'auto';
 
-        if (availableGap > 200) {
-            const midpointPx = Math.round((leftEdge + rightEdge) / 2);
-            pillBar.style.left = midpointPx + 'px';
+        if (availableGap > 180) {
+            let scaleFactor = 1;
             if (naturalWidth > availableGap) {
-                const scaleFactor = Math.max(0.76, (availableGap - 10) / naturalWidth);
-                pillBar.style.transform = `translateX(-50%) scale(${scaleFactor.toFixed(3)})`;
-            } else {
-                pillBar.style.transform = 'translateX(-50%) scale(1)';
+                scaleFactor = Math.max(0.62, (availableGap - 8) / naturalWidth);
             }
+            const scaledHalfW = (naturalWidth * scaleFactor) / 2;
+            const rawMid = Math.round((leftEdge + rightEdge) / 2);
+            const safeMid = Math.max(Math.round(leftEdge + scaledHalfW), Math.min(Math.round(rightEdge - scaledHalfW), rawMid));
+            pillBar.style.left = safeMid + 'px';
+            pillBar.style.transform = `translateX(-50%) scale(${scaleFactor.toFixed(3)})`;
         } else {
             pillBar.style.left = '50%';
-            pillBar.style.transform = 'translateX(-50%) scale(1)';
+            pillBar.style.transform = 'translateX(-50%) scale(0.75)';
         }
     }
 
@@ -6858,11 +6866,11 @@ function handleLiveSearch() {
                     </div>
                 </div>
             </div>
-            <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
-            <button type="button" class="web-nav-pill-btn" onclick="scrollToWebsiteSection('mcqs-mistake-clinic-anchor')">🧬 Mistake Clinic</button>
-            <button type="button" class="web-nav-pill-btn" onclick="window.location.hash='#/progress'">📊 Analytics</button>
-            <button type="button" class="web-nav-pill-btn" onclick="showLeaderboardOptions()">🏆 Leaderboard</button>
-            <button type="button" class="web-nav-pill-btn web-nav-pill-cta" onclick="scrollToWebsiteSection('mcqs-home-categories-anchor')">Start Practicing</button>
+            <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800; padding:5px 8px; font-size:11.5px;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
+            <button type="button" class="web-nav-pill-btn" style="padding:5px 8px; font-size:11.5px;" onclick="scrollToWebsiteSection('mcqs-mistake-clinic-anchor')">🧬 Clinic</button>
+            <button type="button" class="web-nav-pill-btn" style="padding:5px 8px; font-size:11.5px;" onclick="window.location.hash='#/progress'">📊 Analytics</button>
+            <button type="button" class="web-nav-pill-btn" style="padding:5px 8px; font-size:11.5px;" onclick="showLeaderboardOptions()">🏆 Ranks</button>
+            <button type="button" class="web-nav-pill-btn web-nav-pill-cta" style="padding:5px 10px; font-size:11.5px;" onclick="scrollToWebsiteSection('mcqs-home-categories-anchor')">Practice</button>
         `;
 
         setTimeout(alignFloatingCenterPillBar, 15);
