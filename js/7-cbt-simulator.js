@@ -856,7 +856,8 @@
                MOBILE COMPACTNESS & DOCK CLEARANCE (BOTH WEBSITE & INSTALLED APP)
                ========================================== */
             @media (max-width: 920px) {
-                #mcqsCbtRoot { padding-bottom: 84px; }
+                #mcqsCbtRoot { padding-top: env(safe-area-inset-top, 0px); padding-bottom: 96px; }
+                .cbt-summary-table th, .cbt-summary-table td { padding: 7px 4px; font-size: 11px; }
                 .cbt-main-layout { grid-template-columns: 1fr; }
                 .cbt-desktop-sidebar-wrap { display: none; }
                 .cbt-mobile-palette-btn { display: inline-flex; }
@@ -1633,7 +1634,7 @@
                                 <span style="background:${isNum ? 'var(--status-purple-bg)' : 'var(--status-info-bg)'}; color:${isNum ? 'var(--status-purple)' : 'var(--status-info)'}; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px;">${isNum ? 'Numerical' : 'MCQ'}</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:5px;">
-                                <button type="button" class="cbt-btn" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._bookmarkCurrent()">${isBookmarked ? '🔖' : '🔖'}</button>
+                                <button type="button" class="cbt-btn ${isBookmarked ? 'bookmarked' : ''}" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._bookmarkCurrent()" title="${isBookmarked ? 'Saved in Bookmarks' : 'Save Bookmark'}">${isBookmarked ? '🔖✓' : '🔖'}</button>
                                 <button type="button" class="cbt-btn" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._reportCurrent()">🚨</button>
                             </div>
                         </div>
@@ -1864,7 +1865,9 @@
                     bestPercentileBand: isNewBest ? (rankInfo?.percentileBand || '') : (prevData.bestPercentileBand || ''),
                     lastScore: score,
                     totalMocks: firebase.firestore.FieldValue.increment(1),
-                    totalAttempted: firebase.firestore.FieldValue.increment(attemptedNow),
+                    totalAttempted: prevData && prevData.totalAttempted !== undefined
+                        ? firebase.firestore.FieldValue.increment(attemptedNow)
+                        : Math.max(attemptedNow, updatedAttempts.reduce((sum, a) => sum + (Number(a.correctCount) || 0) + (Number(a.wrongCount) || 0), 0)),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
             } catch (e) {}
@@ -2038,7 +2041,15 @@
     }
 
     function mountRoute() {
-        if (!_getActiveUser()) { _renderAuthLockScreen(); return; }
+        if (!_getActiveUser()) {
+            const mc = document.getElementById('dynamic-content');
+            if (typeof _bootSequenceComplete !== 'undefined' && !_bootSequenceComplete && mc) {
+                mc.innerHTML = `<div id="mcqsCbtRoot"><div class="cbt-intro-card" style="text-align:center; padding:36px;"><div style="color:var(--accent-primary); font-weight:800;">🔐 Verifying your account...</div></div></div>`;
+                return;
+            }
+            _renderAuthLockScreen();
+            return;
+        }
         if (_state.phase === 'exam' && _state.questions.length > 0) { _renderExamWorkspace(); return; }
         _state.phase = 'hub';
         _renderHub();

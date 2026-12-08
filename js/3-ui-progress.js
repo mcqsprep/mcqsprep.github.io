@@ -4477,11 +4477,7 @@ function handleLiveSearch() {
         pillBar.style.setProperty('display', 'inline-flex', 'important');
 
         const navbar = document.querySelector('.navbar');
-        const navLeft = document.querySelector('.nav-left');
-        const searchWrap = document.getElementById('searchWrapper');
-        const navRight = document.querySelector('.nav-right');
-
-        if (!navbar || !navLeft || !navRight) return;
+        if (!navbar) return;
 
         const navRect = navbar.getBoundingClientRect();
         if (navRect.bottom <= 14) {
@@ -4492,12 +4488,30 @@ function handleLiveSearch() {
             return;
         }
 
-        const leftAnchor = streakBadge && streakBadge.offsetWidth > 0 ? streakBadge : navLeft;
-        const leftEdge = Math.max(navLeft.getBoundingClientRect().right, leftAnchor.getBoundingClientRect().right) + 14;
-        const rightAnchor = (searchWrap && searchWrap.offsetWidth > 0) ? searchWrap : navRight;
-        const rightEdge = rightAnchor.getBoundingClientRect().left - 14;
+        const vw = window.innerWidth;
+
+        // Measure actual visible left widgets (never an expanded flex wrapper)
+        let leftEdge = 24;
+        document.querySelectorAll('.navbar .logo-container, .navbar .nav-rating-badge, .navbar .nav-streak-badge').forEach(el => {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.right < vw * 0.55) {
+                leftEdge = Math.max(leftEdge, r.right);
+            }
+        });
+        leftEdge += 14;
+
+        // Measure actual visible right widgets
+        let rightEdge = vw - 24;
+        document.querySelectorAll('#searchWrapper, #installAppBtn, #loginNavBtn, #userBadge').forEach(el => {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.left > vw * 0.50) {
+                rightEdge = Math.min(rightEdge, r.left);
+            }
+        });
+        rightEdge -= 14;
+
         const availableGap = rightEdge - leftEdge;
-        const naturalWidth = pillBar.offsetWidth || 540;
+        const naturalWidth = pillBar.offsetWidth || 500;
 
         if (availableGap < 240 && document.body.classList.contains('mcqs-search-open')) {
             pillBar.style.opacity = '0';
@@ -4509,18 +4523,22 @@ function handleLiveSearch() {
         pillBar.style.pointerEvents = 'auto';
 
         if (availableGap > 180) {
-            let scaleFactor = 1;
-            if (naturalWidth > availableGap) {
-                scaleFactor = Math.max(0.62, (availableGap - 8) / naturalWidth);
-            }
+            const scaleFactor = naturalWidth > availableGap
+                ? Math.max(0.80, (availableGap - 8) / naturalWidth)
+                : 1;
             const scaledHalfW = (naturalWidth * scaleFactor) / 2;
-            const rawMid = Math.round((leftEdge + rightEdge) / 2);
-            const safeMid = Math.max(Math.round(leftEdge + scaledHalfW), Math.min(Math.round(rightEdge - scaledHalfW), rawMid));
+            const idealMid = Math.round(vw / 2);
+            const minMid = Math.round(leftEdge + scaledHalfW);
+            const maxMid = Math.round(rightEdge - scaledHalfW);
+            const safeMid = minMid <= maxMid
+                ? Math.max(minMid, Math.min(maxMid, idealMid))
+                : Math.round((leftEdge + rightEdge) / 2);
+
             pillBar.style.left = safeMid + 'px';
             pillBar.style.transform = `translateX(-50%) scale(${scaleFactor.toFixed(3)})`;
         } else {
             pillBar.style.left = '50%';
-            pillBar.style.transform = 'translateX(-50%) scale(0.75)';
+            pillBar.style.transform = 'translateX(-50%) scale(1)';
         }
     }
 
@@ -4629,8 +4647,11 @@ function handleLiveSearch() {
         const dyn = document.getElementById('dynamic-content');
         if (dyn) dyn.innerHTML = '';
 
+        const isCbtRoute = window.McqsRouter && window.McqsRouter.getRoute().type === 'cbt';
         const isCustomSession = (typeof currentQuizPath === 'string' && currentQuizPath.includes('Custom Practice'));
-        if (!isCustomSession && Array.isArray(currentPath) && currentPath.length > 0) {
+        if (isCbtRoute && window.McqsCbtSimulator && typeof window.McqsCbtSimulator.mountRoute === 'function') {
+            window.McqsCbtSimulator.mountRoute();
+        } else if (!isCustomSession && Array.isArray(currentPath) && currentPath.length > 0) {
             if (currentPath.length > 1) {
                 jumpToSection(currentPath.slice(0, -1));
             } else {
@@ -6866,11 +6887,11 @@ function handleLiveSearch() {
                     </div>
                 </div>
             </div>
-            <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800; padding:5px 8px; font-size:11.5px;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
-            <button type="button" class="web-nav-pill-btn" style="padding:5px 8px; font-size:11.5px;" onclick="scrollToWebsiteSection('mcqs-mistake-clinic-anchor')">🧬 Clinic</button>
-            <button type="button" class="web-nav-pill-btn" style="padding:5px 8px; font-size:11.5px;" onclick="window.location.hash='#/progress'">📊 Analytics</button>
-            <button type="button" class="web-nav-pill-btn" style="padding:5px 8px; font-size:11.5px;" onclick="showLeaderboardOptions()">🏆 Ranks</button>
-            <button type="button" class="web-nav-pill-btn web-nav-pill-cta" style="padding:5px 10px; font-size:11.5px;" onclick="scrollToWebsiteSection('mcqs-home-categories-anchor')">Practice</button>
+            <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
+            <button type="button" class="web-nav-pill-btn" onclick="scrollToWebsiteSection('mcqs-mistake-clinic-anchor')">🧬 Clinic</button>
+            <button type="button" class="web-nav-pill-btn" onclick="window.location.hash='#/progress'">📊 Analytics</button>
+            <button type="button" class="web-nav-pill-btn" onclick="showLeaderboardOptions()">🏆 Ranks</button>
+            <button type="button" class="web-nav-pill-btn web-nav-pill-cta" onclick="scrollToWebsiteSection('mcqs-home-categories-anchor')">Start Practicing</button>
         `;
 
         setTimeout(alignFloatingCenterPillBar, 15);
@@ -9904,6 +9925,17 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
             modal.style.cssText = 'position:fixed; inset:0; background:rgba(7,10,18,0.98); z-index:99999; display:flex; flex-direction:column; justify-content:space-between; padding:16px; box-sizing:border-box;';
             document.body.appendChild(modal);
         }
+        const isCbt = Boolean(window.McqsCbtSimulator && typeof window.McqsCbtSimulator.isExamRunning === 'function' && window.McqsCbtSimulator.isExamRunning());
+        const titleEl = modal.querySelector('.mcqs-exit-confirm-title');
+        const descEl = modal.querySelector('.mcqs-exit-confirm-desc');
+        const cancelEl = modal.querySelector('.mcqs-exit-btn-cancel');
+        const confirmEl = modal.querySelector('.mcqs-exit-btn-confirm');
+        if (titleEl) titleEl.textContent = isCbt ? 'Pause & Exit CBT Exam?' : 'Exit Practice Session?';
+        if (descEl) descEl.textContent = isCbt
+            ? 'Your remaining countdown timer and all marked responses are auto-saved so you can resume anytime from the CBT Arena.'
+            : 'Are you sure you want to exit this practice session? Any unsubmitted answers in this active test will be lost.';
+        if (cancelEl) cancelEl.textContent = isCbt ? 'Continue Exam' : 'Stay in Practice';
+        if (confirmEl) confirmEl.textContent = isCbt ? 'Pause & Exit' : 'Yes, Exit';
         modal.style.display = 'flex';
         enforceNavigationBarsVisibility();
         renderSaBlitzFrame();
@@ -10274,7 +10306,7 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                                 return `
                                     <div onclick="window.openCbtArena('tests', '${safeEx}')" style="background:rgba(9,13,22,0.85); border:1px solid ${isNeet ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.45)'}; border-radius:11px; padding:10px; cursor:pointer;">
                                         <div style="font-size:13px; font-weight:900; color:#ffffff;">${isNeet ? '🩺' : '🚀'} ${clean}</div>
-                                        <div style="font-size:10.5px; color:${isNeet ? '#10b981' : '#38bdf8'}; font-weight:800; margin-top:2px;">${isNeet ? '180Q • 180m • 720M' : '75Q • 180m • 300M'}</div>
+                                        <div style="font-size:10.5px; color:${isNeet ? '#10b981' : '#38bdf8'}; font-weight:800; margin-top:2px;">${isNeet ? '180Q • 180m • 720M' : (/jee/i.test(clean) ? '75Q • 180m • 300M' : '100Q • 120m • 400M')}</div>
                                     </div>`;
                             }).join('')}
                         </div>
@@ -13141,7 +13173,7 @@ renderSaAppCustomMockCard();
                             return `
                                 <div onclick="window.openCbtArena('tests', '${safeEx}')" style="background:#ffffff; border:1.5px solid ${isNeet ? '#86efac' : '#93c5fd'}; border-radius:11px; padding:10px; cursor:pointer;">
                                     <div style="font-size:13px; font-weight:900; color:#0f172a;">${isNeet ? '🩺' : '🚀'} ${escHtml(clean)} CBT</div>
-                                    <div style="font-size:10.5px; color:${isNeet ? '#047857' : '#1d4ed8'}; font-weight:800; margin-top:2px;">${isNeet ? '180Q • 180m • 720M' : '75Q • 180m • 300M'}</div>
+                                    <div style="font-size:10.5px; color:${isNeet ? '#047857' : '#1d4ed8'}; font-weight:800; margin-top:2px;">${isNeet ? '180Q • 180m • 720M' : (/jee/i.test(clean) ? '75Q • 180m • 300M' : '100Q • 120m • 400M')}</div>
                                 </div>`;
                         }).join('')}
                     </div>
