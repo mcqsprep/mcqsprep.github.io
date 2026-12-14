@@ -1,14 +1,16 @@
 // ==========================================
-// 9. TRUE OFFLINE CHAPTER DOWNLOADS & SMART FCM PUSH REMINDERS
-//    Phase 4 — Milestone 4.3 (Lazy-loaded on demand via window.loadOfflineModule())
+// 9. TRUE OFFLINE CHAPTER DOWNLOADS & MULTI-DEVICE FCM PUSH REMINDERS
+//    Phase 5 — Milestone 5.1 (Lazy-loaded on demand via window.loadOfflineModule())
 //    Features: 1-Tap Chapter Offline Download (JSON + Diagrams), Offline Storage Meter,
-//    Pending Offline Quiz Sync Queue, FCM Background Push (7:00 AM Daily Quiz,
-//    8:30 PM Streak Saver, SRS Alerts) & Test Notification Tool.
+//    Pending Offline Quiz Sync Queue, Multi-Device FCM Background Push (Phone + PC
+//    ring independently without overwriting tokens), Connected Devices Manager,
+//    Brave Push Diagnostics & Accurate v3 Streak Sync.
 // ==========================================
-(function initMcqsOfflineRemindersV1() {
-    if (window.McqsOfflineHub && window.McqsOfflineHub.__version === '4.3.0') return;
+(function initMcqsOfflineRemindersV2() {
+    if (window.McqsOfflineHub && window.McqsOfflineHub.__version === '5.1.0') return;
 
     const PREFS_KEY_PREFIX = 'mcqsprep_push_prefs_v1_';
+    const DEVICE_ID_KEY = 'mcqsprep_device_id_v1';
     const FCM_SDK_URL = 'https://www.gstatic.com/firebasejs/13.4.0/firebase-messaging-compat.js';
     let _fcmSdkPromise = null;
 
@@ -17,8 +19,18 @@
         browseExam: '',
         browseSubject: '',
         busyPaths: new Set(),
-        pushBusy: false
+        pushBusy: false,
+        cloudDevices: null, // { dev_xxx: { token, label, platform, updatedAtMs } }
+        lastFcmError: '',
+        isBraveBrowser: false
     };
+
+    // Detect Brave browser asynchronously for clear push guidance
+    try {
+        if (navigator.brave && typeof navigator.brave.isBrave === 'function') {
+            navigator.brave.isBrave().then(res => { _state.isBraveBrowser = Boolean(res); }).catch(() => {});
+        }
+    } catch (e) {}
 
     function _esc(str) {
         if (typeof window.escapeHtml === 'function') return window.escapeHtml(str);
@@ -32,6 +44,64 @@
     function _getUid() {
         const u = _getActiveUser();
         return u ? u.uid : null;
+    }
+
+    function _getOrCreateDeviceId() {
+        try {
+            let id = localStorage.getItem(DEVICE_ID_KEY);
+            if (id && /^dev_[a-z0-9_]{6,32}$/i.test(id)) return id;
+            id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+            localStorage.setItem(DEVICE_ID_KEY, id);
+            return id;
+        } catch (e) {
+            return 'dev_session_' + Math.random().toString(36).slice(2, 8);
+        }
+    }
+
+    function _getDeviceMeta() {
+        const ua = navigator.userAgent || '';
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const isAndroid = /Android/i.test(ua);
+        const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isWin = /Windows/i.test(ua);
+        const isMac = /Macintosh|Mac OS X/i.test(ua) && !isIOS;
+        const isLinux = /Linux/i.test(ua) && !isAndroid;
+
+        const osName = isAndroid ? 'Android' : (isIOS ? 'iPhone/iPad' : (isWin ? 'Windows' : (isMac ? 'Mac' : (isLinux ? 'Linux' : 'Device'))));
+        let browser = 'Browser';
+        if (_state.isBraveBrowser) browser = 'Brave';
+        else if (/EdgA|EdgiOS|Edg\//i.test(ua)) browser = 'Edge';
+        else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung Internet';
+        else if (/OPR|Opera/i.test(ua)) browser = 'Opera';
+        else if (/Firefox|FxiOS/i.test(ua)) browser = 'Firefox';
+        else if (/Chrome|CriOS/i.test(ua)) browser = 'Chrome';
+        else if (/Safari/i.test(ua)) browser = 'Safari';
+
+        const label = isStandalone ? `${osName} App (PWA)` : `${osName} • ${browser}`;
+        const platform = isAndroid ? (isStandalone ? 'android-pwa' : 'android-web')
+            : (isIOS ? (isStandalone ? 'ios-pwa' : 'ios-web') : (isStandalone ? 'desktop-pwa' : 'desktop-web'));
+        return { label, platform };
+    }
+
+    function _getAccurateStreakCompletedDate(uid) {
+        const todayIst = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+        try {
+            if (typeof verifiedStreakData !== 'undefined' && verifiedStreakData && verifiedStreakData.practicedToday) {
+                return todayIst;
+            }
+        } catch (e) {}
+        try {
+            const v3Raw = JSON.parse(localStorage.getItem(`mcqs_daily_streak_store_v3_${uid}`) || 'null');
+            if (v3Raw && Array.isArray(v3Raw.qualifiedDates) && v3Raw.qualifiedDates.length > 0) {
+                const sorted = [...v3Raw.qualifiedDates].sort();
+                return sorted[sorted.length - 1] || '';
+            }
+        } catch (e) {}
+        try {
+            const legacyRaw = JSON.parse(localStorage.getItem(`mcqsprep_daily_streak_v2_${uid}`) || 'null');
+            if (legacyRaw && legacyRaw.lastCompletedDate) return legacyRaw.lastCompletedDate;
+        } catch (e) {}
+        return '';
     }
 
     function _formatBytes(bytes) {
@@ -96,6 +166,33 @@
             document.head.appendChild(s);
         });
         return _fcmSdkPromise;
+    }
+
+    async function _fetchCloudSubscriptionState() {
+        const user = _getActiveUser();
+        if (!user || typeof db === 'undefined' || navigator.onLine === false) return;
+        try {
+            const snap = await db.collection('push_subscriptions').doc(user.uid).get();
+            if (!snap.exists) {
+                _state.cloudDevices = {};
+                return;
+            }
+            const d = snap.data() || {};
+            const devices = (d.devices && typeof d.devices === 'object') ? { ...d.devices } : {};
+            _state.cloudDevices = devices;
+
+            // Sync account-level alert toggles from cloud to this device cleanly
+            const localPrefs = _readPushPrefs();
+            const merged = {
+                ...localPrefs,
+                dailyQuiz7am: d.dailyQuiz7am !== undefined ? Boolean(d.dailyQuiz7am) : localPrefs.dailyQuiz7am,
+                streak830pm: d.streak830pm !== undefined ? Boolean(d.streak830pm) : localPrefs.streak830pm,
+                srsDue: d.srsDue !== undefined ? Boolean(d.srsDue) : localPrefs.srsDue
+            };
+            _writePushPrefs(merged);
+        } catch (e) {
+            _state.cloudDevices = _state.cloudDevices || {};
+        }
     }
 
     // ==========================================
@@ -217,7 +314,7 @@
                     </div>
                     <h1 style="margin:0; font-size:clamp(19px, 2.5vw, 27px); font-weight:900; line-height:1.2;">Offline Chapter Library &amp; Smart Reminders</h1>
                     <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--text-secondary); line-height:1.45;">
-                        Download chapters for zero-internet bus/train practice with auto-syncing scores, and turn on <b>7:00 AM Daily Quiz</b> &amp; <b>8:30 PM Streak Saver</b> alerts.
+                        Download chapters for zero-internet bus/train practice with auto-syncing scores, and enable <b>Multi-Device Push Alerts</b> across your Phone &amp; PC.
                     </p>
                     <div class="off-tabs-bar">
                         <button type="button" class="off-tab-btn ${_state.activeTab === 'offline' ? 'active' : ''}" onclick="window.McqsOfflineHub.switchTab('offline')">
@@ -244,6 +341,7 @@
         _syncChromeVisibility();
 
         if (_state.activeTab === 'reminders') {
+            await _fetchCloudSubscriptionState();
             await _renderRemindersTab();
         } else {
             await _renderOfflineChaptersTab(manifest);
@@ -298,7 +396,6 @@
             </div>
         `;
 
-        // Quick Download Browser (works whenever online & topics are loaded)
         let browserHtml = '';
         if (navigator.onLine) {
             const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides?.deletedPaths) || []);
@@ -373,7 +470,7 @@
     }
 
     // ==========================================
-    // TAB 2: SMART BACKGROUND PUSH REMINDERS (FCM + HYBRID PWA)
+    // TAB 2: MULTI-DEVICE SMART BACKGROUND PUSH REMINDERS
     // ==========================================
     async function _renderRemindersTab() {
         const mount = document.getElementById('offHubBodyMount');
@@ -381,9 +478,10 @@
 
         const user = _getActiveUser();
         const prefs = _readPushPrefs();
+        const thisDeviceId = _getOrCreateDeviceId();
+        const thisDeviceMeta = _getDeviceMeta();
         const notifSupported = ('Notification' in window) && ('serviceWorker' in navigator);
         const perm = notifSupported ? Notification.permission : 'unsupported';
-        const hasVapid = Boolean(window.MCQS_FCM_VAPID_KEY && String(window.MCQS_FCM_VAPID_KEY).trim().length > 20);
         const isIosBrowser = _isIosNonStandalone();
 
         let statusBanner = '';
@@ -393,7 +491,7 @@
             </div>`;
         } else if (!notifSupported) {
             statusBanner = `<div style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); border-radius:11px; padding:12px 14px; margin-bottom:14px; font-size:12.5px;">
-                ⚠️ This browser does not support Web Push Notifications. Open MCQsPrep in Chrome, Edge, Brave, or install the Android/iOS PWA App.
+                ⚠️ This browser does not support Web Push Notifications. Open MCQsPrep in Chrome, Edge, or install the Android/iOS PWA App.
             </div>`;
         } else if (perm === 'denied') {
             statusBanner = `<div style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); border-radius:11px; padding:12px 14px; margin-bottom:14px; font-size:12.5px;">
@@ -401,7 +499,7 @@
             </div>`;
         } else if (!user) {
             statusBanner = `<div style="background:var(--status-warning-bg); border:1px solid var(--status-warning-border); border-radius:11px; padding:12px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px;">
-                <span>🔑 <b>Sign In Required for Background Push:</b> Sign in with Google so our server can link 7:00 AM &amp; 8:30 PM streak reminders to your account.</span>
+                <span>🔑 <b>Sign In Required for Background Push:</b> Sign in with Google so our server can send 7:00 AM &amp; 8:30 PM streak reminders to your Phone &amp; PC.</span>
                 <button type="button" class="off-btn off-btn-gold" onclick="if(typeof showAuthModal==='function') showAuthModal();">Sign In</button>
             </div>`;
         }
@@ -410,8 +508,59 @@
         const pushModeBadge = isPushActive
             ? (prefs.fcmToken
                 ? `<span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:900;">✅ FCM Background Push Active</span>`
-                : `<span style="background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:900;">🔔 Local PWA Alerts Active</span>`)
-            : `<span style="background:var(--bg-inset); color:var(--text-secondary); border:1px solid var(--border-strong); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800;">🔕 Reminders Off</span>`;
+                : `<span style="background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:900;">🔔 Local PWA Alerts Only</span>`)
+            : `<span style="background:var(--bg-inset); color:var(--text-secondary); border:1px solid var(--border-strong); padding:4px 10px; border-radius:999px; font-size:11px; font-weight:800;">🔕 Off on This Device</span>`;
+
+        // Brave-specific helpful diagnostic notice if FCM token couldn't register
+        const braveDiagHtml = (isPushActive && !prefs.fcmToken && (_state.isBraveBrowser || _state.lastFcmError))
+            ? `<div style="margin-top:12px; font-size:12px; color:var(--text-primary); background:var(--status-warning-bg); border:1px solid var(--status-warning-border); border-left:4px solid var(--status-warning); border-radius:10px; padding:10px 12px; line-height:1.5;">
+                🦁 <b>Background Push Blocked by Browser Settings:</b> ${_state.isBraveBrowser
+                    ? 'Brave disables Google Push by default. Open <code>brave://settings/privacy</code> → turn ON <b>Use Google services for push messaging</b> → relaunch Brave, then toggle this switch OFF and ON again (or use Chrome / Android App).'
+                    : `Could not register a background FCM token (${_esc(_state.lastFcmError || 'push service blocked')}). Your in-app 🔔 Notification Bell still receives all announcements automatically!`}
+               </div>`
+            : '';
+
+        // Connected Devices Panel (Multi-Device Support)
+        const devMap = _state.cloudDevices || {};
+        const devEntries = Object.keys(devMap)
+            .map(id => ({ id, ...(devMap[id] || {}) }))
+            .filter(d => d && d.token)
+            .sort((a, b) => (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0));
+
+        const devicesPanelHtml = user ? `
+            <div class="off-panel">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div>
+                        <h3 style="margin:0; font-size:16px; font-weight:900;">📱 Connected Push Devices (${devEntries.length})</h3>
+                        <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Phone &amp; PC tokens are stored separately — enabling push on a new device never disconnects your other devices.</div>
+                    </div>
+                    ${devEntries.length > 1 ? `<button type="button" class="off-btn off-btn-danger" style="padding:6px 10px; font-size:11.5px;" onclick="window.McqsOfflineHub.disableAllDevices()">🔕 Disconnect All</button>` : ''}
+                </div>
+                ${devEntries.length > 0 ? devEntries.map(dev => {
+                    const isCurrent = dev.id === thisDeviceId;
+                    const escId = String(dev.id).replace(/'/g, "\\'");
+                    const updatedTxt = dev.updatedAtMs ? new Date(dev.updatedAtMs).toLocaleDateString() : 'Active';
+                    const icon = String(dev.platform || '').startsWith('android') ? '🤖'
+                        : (String(dev.platform || '').startsWith('ios') ? '🍎' : '💻');
+                    return `
+                        <div class="off-item-row" style="padding:10px 12px; margin-bottom:7px; border-color:${isCurrent ? 'var(--status-success-border)' : 'var(--border-subtle)'};">
+                            <div style="min-width:0; flex:1;">
+                                <div style="font-size:13px; font-weight:800; color:var(--text-primary); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                    <span>${icon} ${_esc(dev.label || 'Registered Device')}</span>
+                                    ${isCurrent ? `<span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:1px 7px; border-radius:999px; font-size:10px; font-weight:900;">THIS DEVICE</span>` : ''}
+                                </div>
+                                <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">Background FCM Ready • Last synced ${updatedTxt}</div>
+                            </div>
+                            <button type="button" class="off-btn off-btn-danger" style="padding:6px 10px; font-size:11.5px;" onclick="window.McqsOfflineHub.removeDevice('${escId}')">Remove</button>
+                        </div>
+                    `;
+                }).join('') : `
+                    <div style="font-size:12.5px; color:var(--text-secondary); background:var(--bg-elevated); border:1px dashed var(--border-strong); border-radius:10px; padding:12px; text-align:center;">
+                        No background FCM devices registered yet. Turn ON the switch above on your <b>Android Phone</b> or <b>Desktop Chrome</b> to register it here.
+                    </div>
+                `}
+            </div>
+        ` : '';
 
         mount.innerHTML = `
             <div class="off-panel">
@@ -419,15 +568,15 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
                     <div>
                         <h2 style="margin:0; font-size:18px; font-weight:900;">🔔 Smart Study Push Reminders</h2>
-                        <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Gentle, zero-spam exam alerts designed to protect your daily streak.</div>
+                        <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">This device: <b>${_esc(thisDeviceMeta.label)}</b> • Gentle, zero-spam alerts to protect your streak.</div>
                     </div>
                     ${pushModeBadge}
                 </div>
 
                 <div class="off-toggle-row" style="border-color:${isPushActive ? 'var(--status-success-border)' : 'var(--border-strong)'}; background:${isPushActive ? 'var(--status-success-bg)' : 'var(--bg-elevated)'};">
                     <div>
-                        <div style="font-size:14px; font-weight:900; color:var(--text-primary);">🔔 Study Push Notifications (Master Switch)</div>
-                        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${isPushActive ? 'ON — Toggle OFF anytime to stop all notifications immediately.' : 'OFF — You will not receive any notifications unless you turn this ON.'}</div>
+                        <div style="font-size:14px; font-weight:900; color:var(--text-primary);">🔔 Push Notifications on This Device</div>
+                        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${isPushActive ? 'ON — Toggle OFF anytime to stop alerts on this device without affecting your other devices.' : 'OFF — Turn ON to register this device for background study alerts.'}</div>
                     </div>
                     <label class="off-switch">
                         <input type="checkbox" ${isPushActive ? 'checked' : ''} ${_state.pushBusy || !notifSupported || perm === 'denied' || isIosBrowser ? 'disabled' : ''} onchange="if(this.checked) window.McqsOfflineHub.enablePushReminders(); else window.McqsOfflineHub.disablePushReminders();">
@@ -471,46 +620,89 @@
                 <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
                     ${!isPushActive
                         ? `<button type="button" class="off-btn off-btn-primary" style="flex:2; min-width:210px; padding:12px 18px; font-size:13.5px;" ${_state.pushBusy || !notifSupported || perm === 'denied' || isIosBrowser ? 'disabled' : ''} onclick="window.McqsOfflineHub.enablePushReminders()">
-                            ${_state.pushBusy ? '⏳ Activating Push...' : '🔔 Enable Smart Push Notifications'}
+                            ${_state.pushBusy ? '⏳ Activating Push...' : '🔔 Enable Push on This Device'}
                            </button>`
                         : `<button type="button" class="off-btn off-btn-gold" style="flex:1; min-width:165px; padding:11px 16px;" onclick="window.McqsOfflineHub.sendTestNotification()">🧪 Send Test Alert</button>
-                           <button type="button" class="off-btn off-btn-danger" style="flex:1; min-width:155px; padding:11px 16px;" onclick="window.McqsOfflineHub.disablePushReminders()">🔕 Turn Off Alerts</button>`}
+                           <button type="button" class="off-btn off-btn-danger" style="flex:1; min-width:155px; padding:11px 16px;" onclick="window.McqsOfflineHub.disablePushReminders()">🔕 Turn Off This Device</button>`}
                 </div>
-
-                ${isPushActive && !hasVapid ? `
-                    <div style="margin-top:12px; font-size:11.5px; color:var(--text-secondary); background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:9px; padding:9px 12px;">
-                        ℹ️ Running in <b>Local PWA Notification Mode</b>. Once the Admin configures the Firebase Web Push VAPID key in <code>js/1-config.js</code>, background server push activates automatically.
-                    </div>` : ''}
+                ${braveDiagHtml}
             </div>
+            ${devicesPanelHtml}
         `;
     }
 
     // ==========================================
-    // FCM REGISTRATION & PREFERENCES SYNC
+    // MULTI-DEVICE FCM REGISTRATION & CLOUD SYNC
     // ==========================================
-    async function _syncSubscriptionToCloud(prefs) {
+    async function _syncSubscriptionToCloud(prefs, mode = 'upsert_device') {
         const user = _getActiveUser();
         if (!user || typeof db === 'undefined') return;
-        try {
-            const todayIst = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
-            let streakCompletedDate = '';
-            try {
-                const sRaw = JSON.parse(localStorage.getItem(`mcqsprep_daily_streak_v2_${user.uid}`) || '{}');
-                if (sRaw && sRaw.lastCompletedDate) streakCompletedDate = sRaw.lastCompletedDate;
-            } catch (e) {}
+        const deviceId = _getOrCreateDeviceId();
+        const deviceMeta = _getDeviceMeta();
+        const todayIst = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+        const streakCompletedDate = _getAccurateStreakCompletedDate(user.uid);
+        const docRef = db.collection('push_subscriptions').doc(user.uid);
 
-            await db.collection('push_subscriptions').doc(user.uid).set({
+        try {
+            if (mode === 'prefs_only') {
+                await docRef.set({
+                    userId: user.uid,
+                    userName: user.displayName || 'Aspirant',
+                    dailyQuiz7am: Boolean(prefs.dailyQuiz7am),
+                    streak830pm: Boolean(prefs.streak830pm),
+                    srsDue: Boolean(prefs.srsDue),
+                    streakCompletedDate,
+                    lastSeenIstDate: todayIst,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                return;
+            }
+
+            if (mode === 'remove_this_device') {
+                const updatedMap = { ...(_state.cloudDevices || {}) };
+                delete updatedMap[deviceId];
+                const remainingTokens = Object.values(updatedMap).map(d => d && d.token).filter(Boolean);
+                _state.cloudDevices = updatedMap;
+
+                await docRef.set({
+                    userId: user.uid,
+                    userName: user.displayName || 'Aspirant',
+                    enabled: remainingTokens.length > 0,
+                    fcmToken: remainingTokens[0] || '',
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                await docRef.update({
+                    [`devices.${deviceId}`]: firebase.firestore.FieldValue.delete()
+                }).catch(() => {});
+                return;
+            }
+
+            // Default: upsert this device's token inside devices map (preserves all sibling devices!)
+            const payload = {
                 userId: user.uid,
                 userName: user.displayName || 'Aspirant',
-                enabled: Boolean(prefs.enabled),
+                enabled: true,
                 dailyQuiz7am: Boolean(prefs.dailyQuiz7am),
                 streak830pm: Boolean(prefs.streak830pm),
                 srsDue: Boolean(prefs.srsDue),
-                fcmToken: prefs.fcmToken || '',
-                streakCompletedDate: streakCompletedDate || '',
+                streakCompletedDate,
                 lastSeenIstDate: todayIst,
                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true });
+            };
+
+            if (prefs.fcmToken) {
+                const entry = {
+                    token: prefs.fcmToken,
+                    label: deviceMeta.label,
+                    platform: deviceMeta.platform,
+                    updatedAtMs: Date.now()
+                };
+                payload.fcmToken = prefs.fcmToken;
+                payload.devices = { [deviceId]: entry };
+                _state.cloudDevices = { ...(_state.cloudDevices || {}), [deviceId]: entry };
+            }
+
+            await docRef.set(payload, { merge: true });
         } catch (e) {
             console.warn('Push subscription cloud sync warning:', e.message);
         }
@@ -527,6 +719,7 @@
         }
 
         _state.pushBusy = true;
+        _state.lastFcmError = '';
         _renderRemindersTab();
 
         try {
@@ -550,7 +743,6 @@
                             serviceWorkerRegistration: reg
                         }) || '';
 
-                        // Listen for foreground FCM pushes cleanly
                         if (!window._mcqsFcmOnMessageBound) {
                             window._mcqsFcmOnMessageBound = true;
                             messaging.onMessage((payload) => {
@@ -562,18 +754,19 @@
                         }
                     }
                 } catch (fcmErr) {
-                    console.warn('FCM token fetch fallback to local PWA notifications:', fcmErr.message);
+                    _state.lastFcmError = fcmErr && fcmErr.message ? fcmErr.message : 'Push service blocked';
+                    console.warn('FCM token fetch fallback to local PWA notifications:', _state.lastFcmError);
                 }
             }
 
             const prefs = { ..._readPushPrefs(), enabled: true, fcmToken, updatedAt: Date.now() };
             _writePushPrefs(prefs);
-            await _syncSubscriptionToCloud(prefs);
+            await _syncSubscriptionToCloud(prefs, 'upsert_device');
 
             if (typeof showNotification === 'function') {
                 showNotification(fcmToken
-                    ? '✅ Background FCM Push Reminders Enabled!'
-                    : '✅ Smart PWA Reminders Enabled!');
+                    ? '✅ Multi-Device Background Push Enabled on This Device!'
+                    : '🔔 Local Alerts Enabled (Background FCM blocked by browser).');
             }
             sendTestNotification(true);
         } catch (err) {
@@ -596,8 +789,64 @@
             }
             const prefs = { ..._readPushPrefs(), enabled: false, fcmToken: '', updatedAt: Date.now() };
             _writePushPrefs(prefs);
-            await _syncSubscriptionToCloud(prefs);
-            if (typeof showNotification === 'function') showNotification('🔕 All notifications turned OFF. You can re-enable them anytime.');
+            await _syncSubscriptionToCloud(prefs, 'remove_this_device');
+            if (typeof showNotification === 'function') showNotification('🔕 Push turned OFF on this device. Your other devices remain unaffected.');
+        } finally {
+            _state.pushBusy = false;
+            _renderRemindersTab();
+        }
+    }
+
+    async function removeDevice(targetDeviceId) {
+        const user = _getActiveUser();
+        if (!user || !targetDeviceId) return;
+        const thisDeviceId = _getOrCreateDeviceId();
+        if (targetDeviceId === thisDeviceId) {
+            await disablePushReminders();
+            return;
+        }
+        try {
+            const updatedMap = { ...(_state.cloudDevices || {}) };
+            delete updatedMap[targetDeviceId];
+            const remainingTokens = Object.values(updatedMap).map(d => d && d.token).filter(Boolean);
+            _state.cloudDevices = updatedMap;
+
+            const docRef = db.collection('push_subscriptions').doc(user.uid);
+            await docRef.update({
+                [`devices.${targetDeviceId}`]: firebase.firestore.FieldValue.delete(),
+                enabled: remainingTokens.length > 0,
+                fcmToken: remainingTokens[0] || '',
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            if (typeof showNotification === 'function') showNotification('🗑️ Device removed from push notifications.');
+        } catch (e) {
+            if (typeof showNotification === 'function') showNotification('❌ Could not remove device: ' + e.message);
+        }
+        _renderRemindersTab();
+    }
+
+    async function disableAllDevices() {
+        const user = _getActiveUser();
+        if (!user) return;
+        if (!confirm('Turn off background push notifications on ALL your connected phones & computers?')) return;
+        _state.pushBusy = true;
+        _renderRemindersTab();
+        try {
+            if (typeof firebase !== 'undefined' && typeof firebase.messaging === 'function') {
+                try { await firebase.messaging().deleteToken(); } catch (e) {}
+            }
+            const prefs = { ..._readPushPrefs(), enabled: false, fcmToken: '', updatedAt: Date.now() };
+            _writePushPrefs(prefs);
+            _state.cloudDevices = {};
+            await db.collection('push_subscriptions').doc(user.uid).set({
+                enabled: false,
+                fcmToken: '',
+                devices: {},
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+            if (typeof showNotification === 'function') showNotification('🔕 Disconnected all devices from push notifications.');
+        } catch (e) {
+            if (typeof showNotification === 'function') showNotification('❌ ' + e.message);
         } finally {
             _state.pushBusy = false;
             _renderRemindersTab();
@@ -615,7 +864,7 @@
                 isWelcome ? '🎉 MCQsPrep Reminders Active!' : '🔥 MCQsPrep Test Study Reminder',
                 {
                     body: isWelcome
-                        ? 'You are all set for 7:00 AM Daily Quiz & 8:30 PM Streak Saver alerts.'
+                        ? 'This device is now linked for 7:00 AM Daily Quiz & 8:30 PM Streak Saver alerts.'
                         : 'Your notifications work! Keep your daily 10-MCQ streak alive.',
                     icon: '/icon-192.png',
                     badge: '/icon-192.png',
@@ -632,7 +881,7 @@
     // PUBLIC API
     // ==========================================
     window.McqsOfflineHub = {
-        __version: '4.3.0',
+        __version: '5.1.0',
         mountRoute: (tabOverride) => {
             if (tabOverride === 'offline' || tabOverride === 'reminders') _state.activeTab = tabOverride;
             _renderHub();
@@ -684,11 +933,13 @@
         _updatePref: async (key, val) => {
             const prefs = { ..._readPushPrefs(), [key]: Boolean(val), updatedAt: Date.now() };
             _writePushPrefs(prefs);
-            await _syncSubscriptionToCloud(prefs);
-            if (typeof showNotification === 'function') showNotification('✅ Reminder preference saved!');
+            await _syncSubscriptionToCloud(prefs, 'prefs_only');
+            if (typeof showNotification === 'function') showNotification('✅ Reminder preference synced across your devices!');
         },
         enablePushReminders,
         disablePushReminders,
+        removeDevice,
+        disableAllDevices,
         sendTestNotification
     };
 })();

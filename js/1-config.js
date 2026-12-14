@@ -1887,3 +1887,363 @@ window.reportMcqsError = function(contextLabel, err) {
         originalError: err
     });
 };
+
+// ==========================================
+// PHASE 5.1: IN-APP NOTIFICATION CENTER BELL (PC, MOBILE APP & WHITE MOBILE WEB)
+// 100% Universal Reach (Works even on Brave & iOS Safari) — Max 1 Read / 15 Mins
+// ==========================================
+window.McqsNotifCenter = (function initMcqsNotifCenter() {
+    const CACHE_KEY = 'mcqs_announcements_cache_v1';
+    const READ_IDS_KEY = 'mcqs_notif_read_ids_v1';
+    const CACHE_TTL_MS = 15 * 60 * 1000;
+    let _announcements = [];
+    let _isOpen = false;
+    let _loadedOnce = false;
+
+    const TYPE_META = {
+        live: { icon: '🔥', label: 'LIVE EVENT', color: '#f97316', bg: 'rgba(249,115,22,0.14)', border: 'rgba(249,115,22,0.4)' },
+        content: { icon: '🆕', label: 'NEW CONTENT', color: '#10b981', bg: 'rgba(16,185,129,0.14)', border: 'rgba(16,185,129,0.4)' },
+        update: { icon: '📢', label: 'ANNOUNCEMENT', color: '#38bdf8', bg: 'rgba(56,189,248,0.14)', border: 'rgba(56,189,248,0.4)' },
+        alert: { icon: '⚡', label: 'IMPORTANT', color: '#fdb813', bg: 'rgba(253,184,19,0.14)', border: 'rgba(253,184,19,0.4)' }
+    };
+
+    function _injectCss() {
+        if (document.getElementById('mcqs-notif-bell-styles')) return;
+        const st = document.createElement('style');
+        st.id = 'mcqs-notif-bell-styles';
+        st.textContent = `
+            .notif-bell-wrap { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
+            .notif-bell-btn {
+                position: relative; width: 35px; height: 35px; border-radius: 50%;
+                border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
+                color: #f8fafc; font-size: 16px; cursor: pointer; display: inline-flex;
+                align-items: center; justify-content: center; transition: 0.18s ease; padding: 0;
+            }
+            .notif-bell-btn:hover { background: rgba(253,184,19,0.16); border-color: rgba(253,184,19,0.55); transform: translateY(-1px); }
+            :root[data-theme="light"] .notif-bell-btn,
+            body.mcqs-mobile-web-mode .notif-bell-btn {
+                background: #f1f5f9 !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important;
+            }
+            .notif-bell-badge {
+                position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px;
+                padding: 0 4px; border-radius: 999px; background: #ef4444; color: #ffffff;
+                font-size: 10px; font-weight: 900; display: inline-flex; align-items: center;
+                justify-content: center; border: 2px solid #050811; box-sizing: border-box;
+                line-height: 1; pointer-events: none;
+            }
+            :root[data-theme="light"] .notif-bell-badge,
+            body.mcqs-mobile-web-mode .notif-bell-badge { border-color: #ffffff !important; }
+
+            .notif-center-panel {
+                position: absolute; top: calc(100% + 10px); right: 0; width: 360px; max-width: calc(100vw - 20px);
+                background: var(--bg-card, #0d1527); color: var(--text-primary, #f8fafc);
+                border: 1.5px solid var(--border-strong, rgba(255,255,255,0.14)); border-radius: 16px;
+                box-shadow: 0 22px 54px rgba(0,0,0,0.65); z-index: 9500; overflow: hidden; box-sizing: border-box;
+            }
+            :root[data-theme="light"] .notif-center-panel,
+            body.mcqs-mobile-web-mode .notif-center-panel {
+                background: #ffffff !important; color: #0f172a !important;
+                border: 1px solid #cbd5e1 !important; box-shadow: 0 18px 44px rgba(15,23,42,0.18) !important;
+            }
+            .nc-head {
+                display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                padding: 12px 14px; border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+            }
+            .nc-list { max-height: 390px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+            .nc-card {
+                background: var(--bg-elevated, #121b30); border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+                border-radius: 12px; padding: 11px 12px; transition: 0.15s ease;
+            }
+            .nc-card.unread { border-left: 3.5px solid #fdb813; }
+            :root[data-theme="light"] .nc-card,
+            body.mcqs-mobile-web-mode .nc-card { background: #f8fafc !important; border-color: #e2e8f0 !important; }
+            :root[data-theme="light"] .nc-card.unread,
+            body.mcqs-mobile-web-mode .nc-card.unread { background: #eff6ff !important; border-left-color: #2563eb !important; }
+            .nc-foot {
+                display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                padding: 9px 12px; border-top: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+                background: var(--bg-inset, rgba(0,0,0,0.2));
+            }
+            :root[data-theme="light"] .nc-foot,
+            body.mcqs-mobile-web-mode .nc-foot { background: #f8fafc !important; border-top-color: #e2e8f0 !important; }
+            .nc-mini-btn {
+                border: 1px solid var(--border-strong, rgba(255,255,255,0.16)); background: transparent;
+                color: var(--text-primary, #f8fafc); border-radius: 8px; padding: 5px 9px;
+                font-size: 11px; font-weight: 800; cursor: pointer; font-family: inherit;
+            }
+            @media (max-width: 640px) {
+                .notif-center-panel {
+                    position: fixed; top: 60px; right: 10px; left: 10px;
+                    width: auto; max-width: 400px; margin-left: auto;
+                }
+                .notif-bell-btn { width: 32px; height: 32px; font-size: 14px; }
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    function _readSeenSet() {
+        try {
+            const arr = JSON.parse(localStorage.getItem(READ_IDS_KEY) || '[]');
+            return new Set(Array.isArray(arr) ? arr : []);
+        } catch (e) { return new Set(); }
+    }
+
+    function _saveSeenSet(setObj) {
+        try {
+            localStorage.setItem(READ_IDS_KEY, JSON.stringify(Array.from(setObj).slice(-60)));
+        } catch (e) {}
+    }
+
+    function _formatRelTime(ms) {
+        const diffSec = Math.max(0, Math.floor((Date.now() - (Number(ms) || Date.now())) / 1000));
+        if (diffSec < 60) return 'Just now';
+        if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+        if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+        const days = Math.floor(diffSec / 86400);
+        if (days <= 7) return `${days}d ago`;
+        return new Date(ms).toLocaleDateString();
+    }
+
+    function _hasUnseenResolvedReports() {
+        const dot = document.getElementById('reportMenuDot');
+        return Boolean(dot && dot.style.display && dot.style.display !== 'none');
+    }
+
+    function _getSmartLocalNudges() {
+        const nudges = [];
+        try {
+            if (typeof window.getMcqsSrsDueCount === 'function') {
+                const srs = window.getMcqsSrsDueCount();
+                if (srs && srs.due > 0) {
+                    nudges.push({
+                        id: 'local_srs_due',
+                        title: `${srs.due} Spaced-Repetition Mistake${srs.due === 1 ? '' : 's'} Ready`,
+                        body: 'Review your Box 1–4 weak questions now to lock them into long-term memory.',
+                        icon: '🧠',
+                        tag: 'SRS REVISION',
+                        ctaLabel: 'Revise Now →',
+                        ctaRoute: '/revision'
+                    });
+                }
+            }
+            const hourNow = new Date().getHours();
+            const practicedToday = typeof verifiedStreakData !== 'undefined' && verifiedStreakData && verifiedStreakData.practicedToday;
+            if (hourNow >= 18 && !practicedToday) {
+                nudges.push({
+                    id: 'local_streak_saver',
+                    title: 'Protect Your Daily 10-MCQ Streak!',
+                    body: 'Solve 10 quick MCQs before midnight to keep your streak counter climbing.',
+                    icon: '🔥',
+                    tag: 'STREAK SAVER',
+                    ctaLabel: 'Start Daily Quiz →',
+                    ctaAction: 'daily'
+                });
+            }
+        } catch (e) {}
+        return nudges;
+    }
+
+    async function fetchAnnouncements(force = false) {
+        if (!force) {
+            try {
+                const raw = sessionStorage.getItem(CACHE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.items) && (Date.now() - parsed.fetchedAt) < CACHE_TTL_MS) {
+                        _announcements = parsed.items;
+                        _loadedOnce = true;
+                        updateBadge();
+                        return _announcements;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        if (typeof db === 'undefined' || navigator.onLine === false) {
+            updateBadge();
+            return _announcements;
+        }
+
+        try {
+            const snap = await db.collection('settings').doc('announcements').get();
+            const items = (snap.exists && Array.isArray(snap.data()?.items)) ? snap.data().items : [];
+            _announcements = items
+                .filter(it => it && it.id && it.title)
+                .sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0))
+                .slice(0, 20);
+            _loadedOnce = true;
+            try {
+                sessionStorage.setItem(CACHE_KEY, JSON.stringify({ items: _announcements, fetchedAt: Date.now() }));
+            } catch (e) {}
+        } catch (e) {}
+        updateBadge();
+        return _announcements;
+    }
+
+    function updateBadge() {
+        const badge = document.getElementById('mcqsNotifBellBadge');
+        if (!badge) return;
+        const seen = _readSeenSet();
+        let unread = _announcements.filter(a => !seen.has(a.id)).length;
+        if (_hasUnseenResolvedReports()) unread += 1;
+        if (unread > 0) {
+            badge.style.display = 'inline-flex';
+            badge.innerText = unread > 9 ? '9+' : String(unread);
+        } else {
+            badge.style.display = 'none';
+        }
+    }
+
+    function _navigateCta(routeOrAction) {
+        close();
+        if (routeOrAction === 'daily') {
+            if (typeof jumpToSection === 'function') jumpToSection(['Daily Quiz Challenge']);
+            return;
+        }
+        if (routeOrAction === 'reports') {
+            if (typeof openUserReportsModal === 'function') openUserReportsModal();
+            setTimeout(updateBadge, 1200);
+            return;
+        }
+        if (routeOrAction === 'reminders') {
+            if (typeof window.openOfflineHub === 'function') window.openOfflineHub('reminders');
+            return;
+        }
+        const safe = String(routeOrAction || '').trim();
+        if (safe.startsWith('/')) {
+            if (window.McqsRouter) window.McqsRouter.navigate(safe);
+            else window.location.href = safe;
+        } else if (typeof window.isSafeHttpUrl === 'function' && window.isSafeHttpUrl(safe)) {
+            window.open(safe, '_blank', 'noopener,noreferrer');
+        }
+    }
+
+    function renderPanel() {
+        const panel = document.getElementById('mcqsNotifPanel');
+        if (!panel) return;
+        const seen = _readSeenSet();
+        const hasReportAlert = _hasUnseenResolvedReports();
+        const nudges = _getSmartLocalNudges();
+
+        const reportCardHtml = hasReportAlert ? `
+            <div class="nc-card unread" style="border-left-color:#10b981;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                    <span style="font-size:10px; font-weight:900; color:#10b981; background:rgba(16,185,129,0.14); padding:2px 7px; border-radius:999px;">✅ REPORT RESOLVED</span>
+                </div>
+                <div style="font-size:13px; font-weight:900; margin-bottom:3px;">Your Question Report Was Reviewed!</div>
+                <div style="font-size:12px; color:var(--text-secondary,#94a3b8); line-height:1.45; margin-bottom:7px;">Admin has updated one or more mistakes you reported.</div>
+                <button type="button" class="nc-mini-btn" style="background:rgba(16,185,129,0.15); border-color:rgba(16,185,129,0.45); color:#10b981;" onclick="window.McqsNotifCenter._cta('reports')">View My Reports →</button>
+            </div>
+        ` : '';
+
+        const annHtml = _announcements.map(a => {
+            const meta = TYPE_META[a.type] || TYPE_META.update;
+            const isUnread = !seen.has(a.id);
+            const safeCta = String(a.ctaRoute || '').replace(/'/g, "\\'");
+            return `
+                <div class="nc-card ${isUnread ? 'unread' : ''}">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+                        <span style="font-size:10px; font-weight:900; color:${meta.color}; background:${meta.bg}; border:1px solid ${meta.border}; padding:2px 7px; border-radius:999px;">${meta.icon} ${meta.label}</span>
+                        <span style="font-size:10.5px; color:var(--text-secondary,#94a3b8);">${_formatRelTime(a.createdAtMs)}</span>
+                    </div>
+                    <div style="font-size:13.5px; font-weight:900; margin-bottom:3px; line-height:1.35;">${window.escapeHtml(a.title)}</div>
+                    ${a.body ? `<div style="font-size:12px; color:var(--text-secondary,#94a3b8); line-height:1.48; white-space:pre-line;">${window.escapeHtml(a.body)}</div>` : ''}
+                    ${a.ctaRoute ? `<button type="button" class="nc-mini-btn" style="margin-top:8px; background:var(--accent-soft,rgba(253,184,19,0.14)); border-color:var(--accent-border,rgba(253,184,19,0.45)); color:var(--accent-primary,#fdb813);" onclick="window.McqsNotifCenter._cta('${safeCta}')">${window.escapeHtml(a.ctaLabel || 'Open Now →')}</button>` : ''}
+                </div>
+            `;
+        }).join('');
+
+        const nudgesHtml = nudges.map(n => {
+            const target = String(n.ctaAction || n.ctaRoute || '').replace(/'/g, "\\'");
+            return `
+                <div class="nc-card" style="border-style:dashed;">
+                    <div style="font-size:10px; font-weight:900; color:var(--accent-primary,#fdb813); margin-bottom:3px;">${n.icon} ${n.tag}</div>
+                    <div style="font-size:12.5px; font-weight:900; margin-bottom:2px;">${window.escapeHtml(n.title)}</div>
+                    <div style="font-size:11.5px; color:var(--text-secondary,#94a3b8); line-height:1.4; margin-bottom:7px;">${window.escapeHtml(n.body)}</div>
+                    <button type="button" class="nc-mini-btn" onclick="window.McqsNotifCenter._cta('${target}')">${window.escapeHtml(n.ctaLabel)}</button>
+                </div>
+            `;
+        }).join('');
+
+        const emptyHtml = (!reportCardHtml && !annHtml && !nudgesHtml) ? `
+            <div style="text-align:center; padding:26px 12px; color:var(--text-secondary,#94a3b8);">
+                <div style="font-size:30px; margin-bottom:6px;">🔔</div>
+                <div style="font-size:13px; font-weight:800; color:var(--text-primary,#f8fafc);">You're all caught up!</div>
+                <div style="font-size:11.5px; margin-top:3px;">New mock tests, PYQ drops &amp; study alerts will appear here.</div>
+            </div>
+        ` : '';
+
+        panel.innerHTML = `
+            <div class="nc-head">
+                <span style="font-size:14px; font-weight:900;">🔔 Notifications &amp; Updates</span>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    ${_announcements.length > 0 ? `<button type="button" class="nc-mini-btn" onclick="window.McqsNotifCenter.markAllRead()">✓ Mark Read</button>` : ''}
+                    <button type="button" class="nc-mini-btn" onclick="window.McqsNotifCenter.close()">✕</button>
+                </div>
+            </div>
+            <div class="nc-list">${reportCardHtml}${annHtml}${nudgesHtml}${emptyHtml}</div>
+            <div class="nc-foot">
+                <button type="button" class="nc-mini-btn" onclick="window.McqsNotifCenter._cta('reminders')">⚙️ Push Settings</button>
+                <button type="button" class="nc-mini-btn" onclick="window.McqsNotifCenter.refresh()">🔄 Refresh</button>
+            </div>
+        `;
+    }
+
+    function markAllRead() {
+        const seen = _readSeenSet();
+        _announcements.forEach(a => seen.add(a.id));
+        _saveSeenSet(seen);
+        updateBadge();
+        if (_isOpen) renderPanel();
+    }
+
+    function open() {
+        _injectCss();
+        const panel = document.getElementById('mcqsNotifPanel');
+        if (!panel) return;
+        const profMenu = document.getElementById('profileMenu');
+        if (profMenu) profMenu.classList.remove('active');
+        _isOpen = true;
+        panel.style.display = 'block';
+        renderPanel();
+        if (!_loadedOnce) {
+            fetchAnnouncements(false).then(() => { if (_isOpen) renderPanel(); });
+        }
+        // Automatically mark announcements seen after viewing for 1.2s
+        setTimeout(() => {
+            if (_isOpen && _announcements.length > 0) markAllRead();
+        }, 1200);
+    }
+
+    function close() {
+        _isOpen = false;
+        const panel = document.getElementById('mcqsNotifPanel');
+        if (panel) panel.style.display = 'none';
+    }
+
+    function toggle(e) {
+        if (e) e.stopPropagation();
+        if (_isOpen) close(); else open();
+    }
+
+    async function refresh() {
+        await fetchAnnouncements(true);
+        if (_isOpen) renderPanel();
+    }
+
+    document.addEventListener('click', (e) => {
+        if (!_isOpen) return;
+        const wrap = document.getElementById('mcqsNotifBellWrap');
+        if (wrap && !wrap.contains(e.target)) close();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (_isOpen && e.key === 'Escape') close();
+    });
+    window.addEventListener('load', () => {
+        _injectCss();
+        setTimeout(() => fetchAnnouncements(false), 1400);
+    });
+
+    return { toggle, open, close, refresh, markAllRead, updateBadge, _cta: _navigateCta };
+})();

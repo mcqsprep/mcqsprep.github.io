@@ -465,6 +465,7 @@ async function _renderAdminPanel() {
                 <div class="admin-pill ${adminCurrentTab === 'custom-practice' ? 'active' : ''}" onclick="switchAdminTab('custom-practice')">🎯 Custom Practice</div>
                 <div class="admin-pill ${adminCurrentTab === 'flashcards' ? 'active' : ''}" onclick="switchAdminTab('flashcards')">🃏 Flashcards</div>
                 <div class="admin-pill ${adminCurrentTab === 'health' ? 'active' : ''}" onclick="switchAdminTab('health')">🛡️ Health &amp; Backups</div>
+                <div class="admin-pill ${adminCurrentTab === 'broadcasts' ? 'active' : ''}" onclick="switchAdminTab('broadcasts')">📢 Broadcasts</div>
                 <div class="admin-pill ${adminCurrentTab === 'manage' ? 'active' : ''}" onclick="switchAdminTab('manage')">📋 Edit MCQs / PDFs</div>
                 <div class="admin-pill ${adminCurrentTab === 'reports' ? 'active' : ''}" onclick="switchAdminTab('reports')">🚨 Reports</div>
                 <div class="admin-pill ${adminCurrentTab === 'users' ? 'active' : ''}" onclick="switchAdminTab('users')">👥 Users</div>
@@ -1271,6 +1272,58 @@ async function _renderAdminPanel() {
                 </div>
             </div>
 
+            <!-- 10C. ADMIN ANNOUNCEMENT BROADCAST STUDIO (PHASE 5.1) -->
+            <div id="admin-broadcasts-view" style="display:${adminCurrentTab === 'broadcasts' ? 'block' : 'none'};">
+                <div class="admin-panel-card" style="border-color:rgba(56,189,248,0.45); background:linear-gradient(145deg, rgba(56,189,248,0.06), rgba(23,23,30,0.98));">
+                    <div style="border-bottom:1px solid rgba(56,189,248,0.22); padding-bottom:12px; margin-bottom:16px;">
+                        <h3 style="margin:0; font-size:18px; color:#38bdf8;">📢 Publish In-App Broadcast Announcement</h3>
+                        <span style="font-size:12px; color:var(--text-muted);">Appears instantly inside the 🔔 Notification Bell for 100% of students across PC, Mobile App &amp; Mobile Web (even Brave &amp; iOS Safari) — costs max 1 Firestore read per session!</span>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:10px;">
+                        <div>
+                            <label style="display:block; font-size:11.5px; color:#94a3b8; font-weight:800; margin-bottom:5px;">ANNOUNCEMENT TITLE *</label>
+                            <input type="text" id="admBcTitle" class="input-field" placeholder="e.g. NEET 2026 Biology PYQs Added!" maxlength="110" style="margin-bottom:0;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:11.5px; color:#94a3b8; font-weight:800; margin-bottom:5px;">BADGE TYPE</label>
+                            <select id="admBcType" class="input-field" style="margin-bottom:0;">
+                                <option value="update">📢 Announcement</option>
+                                <option value="content">🆕 New Content / PYQs</option>
+                                <option value="live">🔥 Live Mock / Event</option>
+                                <option value="alert">⚡ Important Notice</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom:10px;">
+                        <label style="display:block; font-size:11.5px; color:#94a3b8; font-weight:800; margin-bottom:5px;">MESSAGE DETAILS</label>
+                        <textarea id="admBcBody" class="input-field" rows="3" maxlength="380" placeholder="Short, clear note for students (e.g. Practice 180 fresh NCERT-tagged questions in NTA CBT mode now!)" style="margin-bottom:0;"></textarea>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:14px;">
+                        <div>
+                            <label style="display:block; font-size:11.5px; color:#94a3b8; font-weight:800; margin-bottom:5px;">OPTIONAL BUTTON LABEL</label>
+                            <input type="text" id="admBcCtaLabel" class="input-field" placeholder="e.g. Take CBT Mock →" maxlength="40" style="margin-bottom:0;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:11.5px; color:#94a3b8; font-weight:800; margin-bottom:5px;">OPTIONAL BUTTON ROUTE</label>
+                            <input type="text" id="admBcCtaRoute" class="input-field" placeholder="e.g. /cbt or /neet-ug or /flashcards" maxlength="140" style="margin-bottom:0;">
+                        </div>
+                    </div>
+
+                    <button type="button" id="btnPublishBroadcast" class="btn-exam btn-yellow-glow" onclick="publishAdminBroadcast()" style="padding:11px 22px; font-size:13.5px;">🚀 Publish Announcement Now</button>
+                </div>
+
+                <div class="admin-panel-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h3 style="margin:0; font-size:17px;">📋 Active Broadcast History (Latest 20)</h3>
+                        <button type="button" class="btn-exam" onclick="loadAdminBroadcastsList()" style="padding:6px 12px; font-size:12px;">🔄 Refresh</button>
+                    </div>
+                    <div id="admin-broadcasts-list"></div>
+                </div>
+            </div>
+
             <!-- 11. SETTINGS TAB -->
             <div id="admin-settings-view" style="display:${adminCurrentTab === 'settings' ? 'block' : 'none'};">
                 <div class="admin-panel-card" style="border-color: rgba(16, 185, 129, 0.45); background: linear-gradient(145deg, rgba(16,185,129,0.06), rgba(23,23,30,0.98));">
@@ -1329,6 +1382,7 @@ async function _renderAdminPanel() {
     else if (adminCurrentTab === 'custom-practice') { initAdminCustomPracticeTab(); }
     else if (adminCurrentTab === 'flashcards') { initAdminFlashcardsTab(); }
     else if (adminCurrentTab === 'health') { initAdminHealthTab(); }
+    else if (adminCurrentTab === 'broadcasts') { initAdminBroadcastsTab(); }
     else if (adminCurrentTab === 'manage') { _buildManageSelectors(); loadContentForManagement(false); }
     else if (adminCurrentTab === 'reports') loadAdminReports();
     else if (adminCurrentTab === 'users') loadAdminUsers();
@@ -7235,5 +7289,117 @@ async function executeAdminBackupRestore() {
         showNotification('❌ Restore Error: ' + e.message);
     } finally {
         if (btn) { btn.disabled = false; btn.innerText = '🚀 Start Restore'; }
+    }
+}
+
+// ==========================================
+// PHASE 5.1: ADMIN BROADCAST STUDIO (settings/announcements)
+// ==========================================
+function initAdminBroadcastsTab() {
+    loadAdminBroadcastsList();
+}
+
+async function loadAdminBroadcastsList() {
+    const mount = document.getElementById('admin-broadcasts-list');
+    if (!mount) return;
+    mount.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:14px;">Loading broadcasts...</p>`;
+    try {
+        const snap = await db.collection('settings').doc('announcements').get();
+        const items = (snap.exists && Array.isArray(snap.data()?.items)) ? snap.data().items : [];
+        if (!items.length) {
+            mount.innerHTML = `<div style="text-align:center; padding:24px; color:#94a3b8; background:#0b0f19; border:1px dashed #334155; border-radius:10px;">No announcements published yet. Create your first broadcast above!</div>`;
+            return;
+        }
+        const sorted = [...items].sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+        mount.innerHTML = sorted.map(it => {
+            const safeId = String(it.id || '').replace(/'/g, "\\'");
+            const dateTxt = it.createdAtMs ? new Date(it.createdAtMs).toLocaleString() : '';
+            return `
+                <div style="background:#141824; border:1px solid #263147; border-left:4px solid #38bdf8; border-radius:10px; padding:12px 14px; margin-bottom:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+                        <div style="font-size:14px; font-weight:900; color:#fff;">${window.escapeHtml(it.title || '')}</div>
+                        <button type="button" onclick="deleteAdminBroadcast('${safeId}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#f87171; padding:4px 9px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:800;">🗑️ Delete</button>
+                    </div>
+                    ${it.body ? `<div style="font-size:12.5px; color:#cbd5e1; margin-bottom:6px; line-height:1.45;">${window.escapeHtml(it.body)}</div>` : ''}
+                    <div style="font-size:11px; color:#94a3b8;">
+                        Type: <b style="color:#38bdf8;">${window.escapeHtml(it.type || 'update')}</b>
+                        ${it.ctaRoute ? ` • Button: <b style="color:#fdb813;">${window.escapeHtml(it.ctaLabel || 'Open')}</b> (${window.escapeHtml(it.ctaRoute)})` : ''}
+                        • ${window.escapeHtml(dateTxt)}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        mount.innerHTML = `<p style="color:var(--wrong-red); font-size:13px;">❌ ${window.escapeHtml(e.message)}</p>`;
+    }
+}
+
+async function publishAdminBroadcast() {
+    const title = String(document.getElementById('admBcTitle')?.value || '').trim();
+    const body = String(document.getElementById('admBcBody')?.value || '').trim();
+    const type = String(document.getElementById('admBcType')?.value || 'update').trim();
+    const ctaLabel = String(document.getElementById('admBcCtaLabel')?.value || '').trim();
+    const ctaRoute = String(document.getElementById('admBcCtaRoute')?.value || '').trim();
+
+    if (!title) { showNotification('⚠️ Enter an announcement title first.'); return; }
+    if (ctaRoute && !ctaRoute.startsWith('/') && !(typeof window.isSafeHttpUrl === 'function' && window.isSafeHttpUrl(ctaRoute))) {
+        showNotification('⚠️ Button Route must start with / (e.g. /cbt or /neet-ug) or https://');
+        return;
+    }
+
+    const btn = document.getElementById('btnPublishBroadcast');
+    if (btn) { btn.disabled = true; btn.innerText = '⏳ Publishing...'; }
+
+    try {
+        const docRef = db.collection('settings').doc('announcements');
+        const snap = await docRef.get();
+        const existing = (snap.exists && Array.isArray(snap.data()?.items)) ? snap.data().items : [];
+        const newItem = {
+            id: 'bc_' + Date.now().toString(36),
+            title,
+            body,
+            type,
+            ctaLabel: ctaRoute ? (ctaLabel || 'Open Now →') : '',
+            ctaRoute,
+            createdAtMs: Date.now()
+        };
+        const updated = [newItem, ...existing].slice(0, 20);
+        await docRef.set({
+            items: updated,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        ['admBcTitle', 'admBcBody', 'admBcCtaLabel', 'admBcCtaRoute'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        sessionStorage.removeItem('mcqs_announcements_cache_v1');
+        if (window.McqsNotifCenter) await window.McqsNotifCenter.refresh();
+        showNotification('📢 Broadcast published live to all students!');
+        loadAdminBroadcastsList();
+    } catch (e) {
+        showNotification('❌ Broadcast Error: ' + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '🚀 Publish Announcement Now'; }
+    }
+}
+
+async function deleteAdminBroadcast(bcId) {
+    if (!confirm('Delete this announcement from the student Notification Bell?')) return;
+    try {
+        const docRef = db.collection('settings').doc('announcements');
+        const snap = await docRef.get();
+        const existing = (snap.exists && Array.isArray(snap.data()?.items)) ? snap.data().items : [];
+        const updated = existing.filter(it => it && it.id !== bcId);
+        await docRef.set({
+            items: updated,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        sessionStorage.removeItem('mcqs_announcements_cache_v1');
+        if (window.McqsNotifCenter) await window.McqsNotifCenter.refresh();
+        showNotification('🗑️ Broadcast deleted.');
+        loadAdminBroadcastsList();
+    } catch (e) {
+        showNotification('❌ ' + e.message);
     }
 }
