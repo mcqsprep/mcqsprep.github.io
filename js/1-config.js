@@ -1708,3 +1708,182 @@ window.flushOfflineSyncQueue = async function(showToast = false) {
         }
     });
 })();
+
+// ==========================================
+// PHASE 4.4: LIGHTWEIGHT CRASH TELEMETRY & OPTIONAL SENTRY HOOK
+// ==========================================
+// Optional: Paste a free Sentry Browser DSN here later for instant email alerts (0 KB loaded until an error occurs)
+window.MCQS_SENTRY_DSN = '';
+
+window.McqsTelemetry = (function initMcqsTelemetry() {
+    const MAX_PER_SESSION = 5;
+    let _sentCount = 0;
+    const _seenFingerprints = new Set();
+    let _sentryLoadPromise = null;
+
+    const IGNORE_PATTERNS = [
+        /^script error\.?$/i,
+        /resizeobserver loop/i,
+        /chrome-extension:\/\//i,
+        /moz-extension:\/\//i,
+        /safari-extension:\/\//i,
+        /loading chunk \d+ failed/i,
+        /the user aborted a request/i,
+        /networkerror when attempting to fetch/i
+    ];
+
+    function _getAppVersion() {
+        try {
+            const sc = document.querySelector('script[src*="1-config.js"]');
+            const m = sc && sc.src ? sc.src.match(/[?&]v=([^&]+)/) : null;
+            return m ? ('v' + m[1]) : 'v128';
+        } catch (e) { return 'v128'; }
+    }
+
+    function _getViewMode() {
+        try {
+            if (window.McqsViewDispatcher && typeof window.McqsViewDispatcher.getMode === 'function') {
+                return window.McqsViewDispatcher.getMode();
+            }
+            const isApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (window.innerWidth <= 860) return isApp ? 'mobile-app' : 'mobile-web';
+            return 'pc';
+        } catch (e) { return 'unknown'; }
+    }
+
+    function _hashFingerprint(str) {
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return 'err_' + (h >>> 0).toString(36);
+    }
+
+    function _shouldIgnore(msg, src) {
+        const combined = `${msg || ''} ${src || ''}`.trim();
+        if (!combined) return true;
+        return IGNORE_PATTERNS.some(re => re.test(combined));
+    }
+
+    function _forwardToSentryIfConfigured(errObj, contextInfo) {
+        const dsn = String(window.MCQS_SENTRY_DSN || '').trim();
+        if (!dsn || !dsn.startsWith('https://')) return;
+
+        const send = () => {
+            try {
+                if (window.Sentry && typeof window.Sentry.captureException === 'function') {
+                    window.Sentry.captureException(errObj instanceof Error ? errObj : new Error(String(errObj)), {
+                        extra: contextInfo
+                    });
+                }
+            } catch (e) {}
+        };
+
+        if (window.Sentry && window.Sentry.__mcqsInit) { send(); return; }
+        if (!_sentryLoadPromise) {
+            _sentryLoadPromise = new Promise((resolve) => {
+                const s = document.createElement('script');
+                s.src = 'https://browser.sentry-cdn.com/8.38.0/bundle.min.js';
+                s.crossOrigin = 'anonymous';
+                s.async = true;
+                s.onload = () => {
+                    try {
+                        if (window.Sentry) {
+                            window.Sentry.init({
+                                dsn,
+                                release: 'mcqsprep@' + _getAppVersion(),
+                                sampleRate: 1.0
+                            });
+                            window.Sentry.__mcqsInit = true;
+                        }
+                    } catch (e) {}
+                    resolve();
+                };
+                s.onerror = () => resolve();
+                document.head.appendChild(s);
+            });
+        }
+        _sentryLoadPromise.then(send);
+    }
+
+    function reportError(details = {}) {
+        try {
+            if (_sentCount >= MAX_PER_SESSION && !details.forceTest) return;
+
+            const rawMsg = String(details.message || 'Unknown Runtime Error').replace(/\s+/g, ' ').trim();
+            const rawSrc = String(details.source || 'inline').trim();
+            if (!details.forceTest && _shouldIgnore(rawMsg, rawSrc)) return;
+
+            const message = rawMsg.slice(0, 320);
+            const source = rawSrc.slice(0, 180);
+            const stack = String(details.stack || '').slice(0, 900);
+            const fingerprint = _hashFingerprint(`${message}|${source}`);
+
+            if (!details.forceTest && _seenFingerprints.has(fingerprint)) return;
+            _seenFingerprints.add(fingerprint);
+            if (!details.forceTest) _sentCount++;
+
+            const route = ((window.location.pathname || '/') + (window.location.hash || '')).slice(0, 160);
+            const mode = _getViewMode();
+            const appVersion = _getAppVersion();
+            const ua = String(navigator.userAgent || '').slice(0, 180);
+
+            _forwardToSentryIfConfigured(details.originalError || message, { source, route, mode, appVersion });
+
+            if (typeof db !== 'undefined' && navigator.onLine !== false) {
+                db.collection('error_logs').doc(fingerprint).set({
+                    fingerprint,
+                    message,
+                    source,
+                    stack,
+                    route,
+                    mode,
+                    appVersion,
+                    userAgent: ua,
+                    isSignedIn: Boolean((typeof auth !== 'undefined' && auth.currentUser) || window.currentUser),
+                    status: 'open',
+                    count: firebase.firestore.FieldValue.increment(1),
+                    lastSeenAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true }).catch(() => {});
+            }
+        } catch (e) {}
+    }
+
+    window.addEventListener('error', (event) => {
+        if (!event || !event.message) return;
+        const file = String(event.filename || '').replace(window.location.origin, '') || 'unknown';
+        reportError({
+            message: event.message,
+            source: `${file}:${event.lineno || 0}:${event.colno || 0}`,
+            stack: event.error && event.error.stack ? event.error.stack : '',
+            originalError: event.error || event.message
+        });
+    });
+
+    window.addEventListener('unhandledrejection', (event) => {
+        const reason = event && event.reason;
+        const msg = reason && typeof reason === 'object'
+            ? (reason.message || String(reason))
+            : String(reason || 'Unhandled Promise Rejection');
+        if (/permission-denied|cancelled|popup-closed-by-user/i.test(msg)) return;
+        reportError({
+            message: `PromiseRejection: ${msg}`,
+            source: 'unhandledrejection',
+            stack: reason && reason.stack ? reason.stack : '',
+            originalError: reason
+        });
+    });
+
+    return { reportError, getAppVersion: _getAppVersion };
+})();
+
+window.reportMcqsError = function(contextLabel, err) {
+    if (!window.McqsTelemetry) return;
+    window.McqsTelemetry.reportError({
+        message: `${contextLabel || 'AppError'}: ${err && err.message ? err.message : String(err || '')}`,
+        source: String(contextLabel || 'manual'),
+        stack: err && err.stack ? err.stack : '',
+        originalError: err
+    });
+};

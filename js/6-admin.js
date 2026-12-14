@@ -464,6 +464,7 @@ async function _renderAdminPanel() {
                 <div class="admin-pill ${adminCurrentTab === 'sidebar-links' ? 'active' : ''}" onclick="switchAdminTab('sidebar-links')">🔗 Quick Links & Essential</div>
                 <div class="admin-pill ${adminCurrentTab === 'custom-practice' ? 'active' : ''}" onclick="switchAdminTab('custom-practice')">🎯 Custom Practice</div>
                 <div class="admin-pill ${adminCurrentTab === 'flashcards' ? 'active' : ''}" onclick="switchAdminTab('flashcards')">🃏 Flashcards</div>
+                <div class="admin-pill ${adminCurrentTab === 'health' ? 'active' : ''}" onclick="switchAdminTab('health')">🛡️ Health &amp; Backups</div>
                 <div class="admin-pill ${adminCurrentTab === 'manage' ? 'active' : ''}" onclick="switchAdminTab('manage')">📋 Edit MCQs / PDFs</div>
                 <div class="admin-pill ${adminCurrentTab === 'reports' ? 'active' : ''}" onclick="switchAdminTab('reports')">🚨 Reports</div>
                 <div class="admin-pill ${adminCurrentTab === 'users' ? 'active' : ''}" onclick="switchAdminTab('users')">👥 Users</div>
@@ -1231,6 +1232,45 @@ async function _renderAdminPanel() {
                 <div id="doubts-list-container"></div>
             </div>
 
+            <!-- 10B. SYSTEM HEALTH, CRASH TELEMETRY & BACKUPS TAB (PHASE 4.4) -->
+            <div id="admin-health-view" style="display:${adminCurrentTab === 'health' ? 'block' : 'none'};">
+                <div class="admin-panel-card" style="border-color:rgba(16,185,129,0.45); background:linear-gradient(145deg, rgba(16,185,129,0.06), rgba(23,23,30,0.98));">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(16,185,129,0.25); padding-bottom:14px; margin-bottom:16px;">
+                        <div>
+                            <h3 style="margin:0; font-size:18px; color:#10b981;">💾 Full Database Backup &amp; Safe Restore</h3>
+                            <span style="font-size:12px; color:var(--text-muted);">Exports all MCQs, PDFs, Folders, Flashcards &amp; Site Settings into a portable JSON snapshot. Take a 1-click snapshot before major bulk edits!</span>
+                        </div>
+                    </div>
+
+                    <div id="adminBackupStatusBox" style="font-size:12.5px; color:#cbd5e1; background:#090d17; border:1px solid #1e293b; border-radius:10px; padding:12px 14px; margin-bottom:14px; line-height:1.55;">
+                        Ready to download a full Firestore backup or restore from a previous <code>.json</code> snapshot.
+                    </div>
+
+                    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:18px;">
+                        <button type="button" id="btnAdminDownloadBackup" class="btn-exam btn-green-glow" onclick="downloadFullFirestoreBackupJson()" style="padding:11px 20px; font-size:13.5px;">⬇️ Download Full JSON Backup Now</button>
+                        <input type="file" id="adminRestoreFileInput" accept=".json,application/json" style="display:none;" onchange="handleAdminRestoreFileSelect(this)">
+                        <button type="button" class="btn-exam" onclick="document.getElementById('adminRestoreFileInput').click()" style="background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:11px 18px; font-size:13.5px;">♻️ Restore from Backup JSON...</button>
+                    </div>
+
+                    <div id="adminRestorePreviewBox" style="display:none; background:#111522; border:1.5px solid rgba(253,184,19,0.5); border-radius:12px; padding:14px; margin-top:8px;"></div>
+                </div>
+
+                <div class="admin-panel-card" style="border-color:rgba(239,68,68,0.4);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(239,68,68,0.22); padding-bottom:14px; margin-bottom:14px;">
+                        <div>
+                            <h3 style="margin:0; font-size:18px; color:#f87171;">🚨 Live Student Crash &amp; Error Monitor</h3>
+                            <span style="font-size:12px; color:var(--text-muted);">Automatically groups runtime JS errors across PC, Mobile App &amp; Mobile Web with exact line numbers &amp; routes.</span>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="btn-exam" onclick="triggerTelemetryTestError()" style="background:rgba(253,184,19,0.14); color:#fdb813; border:1px solid rgba(253,184,19,0.4); padding:6px 12px; font-size:12px;">🧪 Test Logger</button>
+                            <button type="button" class="btn-exam" onclick="loadAdminErrorLogs()" style="padding:6px 12px; font-size:12px;">🔄 Refresh</button>
+                            <button type="button" class="btn-exam" onclick="clearAllAdminErrorLogs()" style="background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.4); padding:6px 12px; font-size:12px;">🧹 Clear All</button>
+                        </div>
+                    </div>
+                    <div id="admin-error-logs-mount"></div>
+                </div>
+            </div>
+
             <!-- 11. SETTINGS TAB -->
             <div id="admin-settings-view" style="display:${adminCurrentTab === 'settings' ? 'block' : 'none'};">
                 <div class="admin-panel-card" style="border-color: rgba(16, 185, 129, 0.45); background: linear-gradient(145deg, rgba(16,185,129,0.06), rgba(23,23,30,0.98));">
@@ -1288,6 +1328,7 @@ async function _renderAdminPanel() {
     else if (adminCurrentTab === 'sidebar-links') { initAdminSidebarLinksTab(); }
     else if (adminCurrentTab === 'custom-practice') { initAdminCustomPracticeTab(); }
     else if (adminCurrentTab === 'flashcards') { initAdminFlashcardsTab(); }
+    else if (adminCurrentTab === 'health') { initAdminHealthTab(); }
     else if (adminCurrentTab === 'manage') { _buildManageSelectors(); loadContentForManagement(false); }
     else if (adminCurrentTab === 'reports') loadAdminReports();
     else if (adminCurrentTab === 'users') loadAdminUsers();
@@ -6917,4 +6958,282 @@ async function deleteAdminFlashcard(docId) {
         showNotification('🗑️ Flashcard deleted!');
         loadAdminFlashcardsList();
     } catch (e) { showNotification('❌ Error: ' + e.message); }
+}
+
+// ==========================================
+// PHASE 4.4: ADMIN TELEMETRY MONITOR, JSON BACKUP & SAFE RESTORE
+// ==========================================
+let _adminPendingRestoreData = null;
+
+function initAdminHealthTab() {
+    loadAdminErrorLogs();
+}
+
+async function loadAdminErrorLogs() {
+    const mount = document.getElementById('admin-error-logs-mount');
+    if (!mount) return;
+    mount.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:16px;">Loading telemetry logs...</p>`;
+
+    try {
+        const snap = await db.collection('error_logs').orderBy('lastSeenAt', 'desc').limit(50).get();
+        if (snap.empty) {
+            mount.innerHTML = `
+                <div style="text-align:center; padding:30px 14px; background:#0b0f19; border:1px dashed rgba(16,185,129,0.4); border-radius:12px;">
+                    <div style="font-size:34px; margin-bottom:6px;">✅</div>
+                    <div style="font-size:15px; font-weight:800; color:#10b981;">Zero Unresolved Crashes!</div>
+                    <div style="font-size:12px; color:#94a3b8; margin-top:4px;">All student sessions across PC, Mobile App &amp; Mobile Web are running cleanly.</div>
+                </div>`;
+            return;
+        }
+
+        const rows = [];
+        snap.forEach(doc => rows.push({ id: doc.id, ...doc.data() }));
+
+        mount.innerHTML = rows.map(r => {
+            const isResolved = r.status === 'resolved';
+            const when = r.lastSeenAt && typeof r.lastSeenAt.toDate === 'function'
+                ? r.lastSeenAt.toDate().toLocaleString()
+                : 'Just now';
+            const safeMsg = window.escapeHtml(r.message || 'Unknown error');
+            const safeSrc = window.escapeHtml(r.source || 'unknown');
+            const safeRoute = window.escapeHtml(r.route || '/');
+            const safeStack = window.escapeHtml(r.stack || 'No stack trace captured.');
+            const safeMode = window.escapeHtml(r.mode || 'unknown');
+            const safeVer = window.escapeHtml(r.appVersion || '-');
+
+            return `
+                <div style="background:#141824; border:1px solid ${isResolved ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.42)'}; border-left:4px solid ${isResolved ? '#10b981' : '#ef4444'}; border-radius:10px; padding:12px 14px; margin-bottom:10px; opacity:${isResolved ? '0.68' : '1'};">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                            <span style="background:${isResolved ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.18)'}; color:${isResolved ? '#10b981' : '#f87171'}; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:900;">×${Number(r.count) || 1} hit${(Number(r.count) || 1) === 1 ? '' : 's'}</span>
+                            <span style="background:#1e293b; color:#38bdf8; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:800;">${safeMode} • ${safeVer}</span>
+                            <span style="font-size:11px; color:#94a3b8;">Route: <b style="color:#e2e8f0;">${safeRoute}</b></span>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            ${!isResolved ? `<button type="button" onclick="resolveAdminErrorLog('${r.id}')" style="background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.4); color:#10b981; padding:4px 9px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:800;">✅ Mark Fixed</button>` : ''}
+                            <button type="button" onclick="deleteAdminErrorLog('${r.id}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#f87171; padding:4px 9px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:800;">🗑️</button>
+                        </div>
+                    </div>
+                    <div style="font-size:13.5px; font-weight:800; color:#fff; margin-bottom:4px; word-break:break-word;">${safeMsg}</div>
+                    <div style="font-size:11.5px; color:#fdb813; margin-bottom:6px;">📍 ${safeSrc} &nbsp;•&nbsp; 🕒 ${window.escapeHtml(when)}</div>
+                    <details style="font-size:11px; color:#94a3b8;">
+                        <summary style="cursor:pointer; font-weight:700; color:#cbd5e1;">Inspect Stack Trace &amp; Device Info</summary>
+                        <pre style="white-space:pre-wrap; word-break:break-all; background:#090d17; border:1px solid #1e293b; border-radius:8px; padding:10px; margin-top:6px; color:#94a3b8; font-size:11px; max-height:180px; overflow:auto;">${safeStack}\n\nUA: ${window.escapeHtml(r.userAgent || '')}</pre>
+                    </details>
+                </div>`;
+        }).join('');
+    } catch (e) {
+        mount.innerHTML = `<p style="color:var(--wrong-red); font-size:13px;">⚠️ Error loading logs: ${window.escapeHtml(e.message)}</p>`;
+    }
+}
+
+async function resolveAdminErrorLog(docId) {
+    try {
+        await db.collection('error_logs').doc(docId).update({ status: 'resolved' });
+        showNotification('✅ Marked error as resolved.');
+        loadAdminErrorLogs();
+    } catch (e) { showNotification('❌ ' + e.message); }
+}
+
+async function deleteAdminErrorLog(docId) {
+    try {
+        await db.collection('error_logs').doc(docId).delete();
+        loadAdminErrorLogs();
+    } catch (e) { showNotification('❌ ' + e.message); }
+}
+
+async function clearAllAdminErrorLogs() {
+    if (!confirm('Clear all logged telemetry errors?')) return;
+    try {
+        const snap = await db.collection('error_logs').limit(400).get();
+        const batch = db.batch();
+        snap.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+        showNotification('🧹 All telemetry logs cleared.');
+        loadAdminErrorLogs();
+    } catch (e) { showNotification('❌ ' + e.message); }
+}
+
+function triggerTelemetryTestError() {
+    if (window.McqsTelemetry && typeof window.McqsTelemetry.reportError === 'function') {
+        window.McqsTelemetry.reportError({
+            message: 'Admin Telemetry Test Event — Monitoring Operational',
+            source: 'js/6-admin.js:test:1',
+            stack: 'TestError: Verified by Admin from System Health dashboard',
+            forceTest: true
+        });
+        showNotification('🧪 Test error sent! Refreshing log list...');
+        setTimeout(loadAdminErrorLogs, 900);
+    }
+}
+
+function _serializeBackupValue(val) {
+    if (val === null || val === undefined) return val;
+    if (typeof val.toDate === 'function') {
+        return { __mcqsTsMs: val.toDate().getTime() };
+    }
+    if (Array.isArray(val)) return val.map(_serializeBackupValue);
+    if (typeof val === 'object') {
+        const out = {};
+        Object.keys(val).forEach(k => { out[k] = _serializeBackupValue(val[k]); });
+        return out;
+    }
+    return val;
+}
+
+function _deserializeBackupValue(val) {
+    if (val === null || val === undefined) return val;
+    if (Array.isArray(val)) return val.map(_deserializeBackupValue);
+    if (typeof val === 'object') {
+        if (Object.keys(val).length === 1 && typeof val.__mcqsTsMs === 'number') {
+            return firebase.firestore.Timestamp.fromMillis(val.__mcqsTsMs);
+        }
+        const out = {};
+        Object.keys(val).forEach(k => { out[k] = _deserializeBackupValue(val[k]); });
+        return out;
+    }
+    return val;
+}
+
+async function downloadFullFirestoreBackupJson() {
+    const btn = document.getElementById('btnAdminDownloadBackup');
+    const statusBox = document.getElementById('adminBackupStatusBox');
+    const setStatus = (html) => { if (statusBox) statusBox.innerHTML = html; };
+
+    if (btn) { btn.disabled = true; btn.innerText = '⏳ Exporting Database...'; }
+    const collections = ['content', 'custom_topics', 'flashcards', 'settings'];
+    const backupObj = {
+        format: 'mcqsprep-firestore-backup-v1',
+        exportedAt: new Date().toISOString(),
+        collections: {}
+    };
+
+    try {
+        let totalDocs = 0;
+        const summaryParts = [];
+        for (const colName of collections) {
+            setStatus(`⏳ Reading collection <b>${colName}</b>...`);
+            const snap = await db.collection(colName).get();
+            const docsMap = {};
+            snap.forEach(doc => {
+                if (colName === 'settings' && doc.id === 'admin_auth') return;
+                docsMap[doc.id] = _serializeBackupValue(doc.data());
+                totalDocs++;
+            });
+            backupObj.collections[colName] = docsMap;
+            summaryParts.push(`${colName}: <b>${Object.keys(docsMap).length}</b>`);
+        }
+
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const jsonText = JSON.stringify(backupObj);
+        const blob = new Blob([jsonText], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `mcqsprep-backup-${dateTag}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+        const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+        setStatus(`✅ <b style="color:#10b981;">Backup Downloaded!</b> (${sizeMb} MB • <b>${totalDocs}</b> total docs)<br>${summaryParts.join(' &nbsp;•&nbsp; ')}`);
+        showNotification(`💾 Full backup downloaded (${totalDocs} docs)!`);
+    } catch (e) {
+        setStatus(`❌ <span style="color:#f87171;">Backup Error: ${window.escapeHtml(e.message)}</span>`);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '⬇️ Download Full JSON Backup Now'; }
+    }
+}
+
+function handleAdminRestoreFileSelect(inputEl) {
+    const file = inputEl && inputEl.files && inputEl.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            if (!parsed || !parsed.collections || typeof parsed.collections !== 'object') {
+                throw new Error('Invalid MCQsPrep backup JSON structure.');
+            }
+            _adminPendingRestoreData = parsed;
+            const cols = Object.keys(parsed.collections);
+            const countsHtml = cols.map(c => `<li><b>${window.escapeHtml(c)}</b>: ${Object.keys(parsed.collections[c] || {}).length} document(s)</li>`).join('');
+            const box = document.getElementById('adminRestorePreviewBox');
+            if (box) {
+                box.style.display = 'block';
+                box.innerHTML = `
+                    <div style="font-size:13px; font-weight:900; color:#fdb813; margin-bottom:6px;">♻️ Backup File Loaded: ${window.escapeHtml(file.name)}</div>
+                    <div style="font-size:11.5px; color:#94a3b8; margin-bottom:8px;">Exported: ${window.escapeHtml(parsed.exportedAt || 'Unknown')}</div>
+                    <ul style="margin:0 0 12px 18px; padding:0; font-size:12.5px; color:#e2e8f0; line-height:1.6;">${countsHtml}</ul>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:#cbd5e1; margin-bottom:12px; cursor:pointer;">
+                        <input type="checkbox" id="admRestoreOverwriteCb" style="accent-color:#ef4444;">
+                        <span>Overwrite existing documents with the same ID (leave unchecked to <b>safely restore deleted/missing docs only</b>)</span>
+                    </label>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button type="button" id="btnExecAdminRestore" class="btn-exam btn-yellow-glow" onclick="executeAdminBackupRestore()" style="padding:9px 18px; font-size:13px;">🚀 Start Restore</button>
+                        <button type="button" class="btn-exam" onclick="_adminPendingRestoreData=null; document.getElementById('adminRestorePreviewBox').style.display='none'; document.getElementById('adminRestoreFileInput').value='';" style="padding:9px 14px; font-size:12.5px;">Cancel</button>
+                    </div>`;
+            }
+        } catch (err) {
+            showNotification('❌ Could not read backup file: ' + err.message);
+        }
+    };
+    reader.readAsText(file);
+}
+
+async function executeAdminBackupRestore() {
+    if (!_adminPendingRestoreData || !_adminPendingRestoreData.collections) return;
+    const overwrite = Boolean(document.getElementById('admRestoreOverwriteCb')?.checked);
+    const modeLabel = overwrite ? 'OVERWRITE EXISTING + RESTORE MISSING' : 'RESTORE MISSING DOCS ONLY (SAFE)';
+    if (!confirm(`Proceed with database restore?\n\nMode: ${modeLabel}`)) return;
+
+    const btn = document.getElementById('btnExecAdminRestore');
+    const statusBox = document.getElementById('adminBackupStatusBox');
+    if (btn) { btn.disabled = true; btn.innerText = '⏳ Restoring...'; }
+
+    try {
+        const allowedCols = ['content', 'custom_topics', 'flashcards', 'settings'];
+        let written = 0, skipped = 0;
+
+        for (const colName of allowedCols) {
+            const colMap = _adminPendingRestoreData.collections[colName];
+            if (!colMap || typeof colMap !== 'object') continue;
+
+            const existingIds = new Set();
+            if (!overwrite) {
+                const existSnap = await db.collection(colName).get();
+                existSnap.forEach(d => existingIds.add(d.id));
+            }
+
+            const docIds = Object.keys(colMap).filter(id => !(colName === 'settings' && id === 'admin_auth'));
+            const toWrite = [];
+            docIds.forEach(id => {
+                if (!overwrite && existingIds.has(id)) { skipped++; return; }
+                toWrite.push({ id, data: _deserializeBackupValue(colMap[id]) });
+            });
+
+            for (let i = 0; i < toWrite.length; i += 350) {
+                const batch = db.batch();
+                toWrite.slice(i, i + 350).forEach(entry => {
+                    batch.set(db.collection(colName).doc(entry.id), entry.data, { merge: false });
+                });
+                await batch.commit();
+                written += Math.min(350, toWrite.length - i);
+            }
+        }
+
+        if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+        _adminPendingRestoreData = null;
+        document.getElementById('adminRestorePreviewBox').style.display = 'none';
+        document.getElementById('adminRestoreFileInput').value = '';
+        if (statusBox) {
+            statusBox.innerHTML = `✅ <b style="color:#10b981;">Restore Complete!</b> Restored <b>${written}</b> doc(s), skipped <b>${skipped}</b> already-present doc(s). Run <b>⚡ Sync All Fast Caches Now</b> in Settings next.`;
+        }
+        showNotification(`♻️ Restored ${written} document(s) successfully!`);
+    } catch (e) {
+        showNotification('❌ Restore Error: ' + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '🚀 Start Restore'; }
+    }
 }
