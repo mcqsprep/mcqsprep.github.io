@@ -2247,3 +2247,442 @@ window.McqsNotifCenter = (function initMcqsNotifCenter() {
 
     return { toggle, open, close, refresh, markAllRead, updateBadge, _cta: _navigateCta };
 })();
+
+// ==========================================
+// PHASE 5.2: OFFICIAL SUPPORT EMAIL, PERSONALIZED EXAM ONBOARDING,
+//            LIVE TARGET COUNTDOWN & SEO TRUST FOOTER
+// ==========================================
+// Change this single line anytime if you create a different support email or custom domain email:
+window.MCQS_SUPPORT_EMAIL = 'mcqsprep.help@gmail.com';
+
+window.McqsOnboarding = (function initMcqsOnboardingV1() {
+    const GOAL_KEY_PREFIX = 'mcqsprep_study_goal_v1_';
+    const GOAL_DISMISSED_KEY = 'mcqsprep_goal_prompt_dismissed_v1';
+
+    const EXAM_PRESETS = [
+        { id: 'neet-2027', label: 'NEET-UG 2027', shortLabel: 'NEET-UG', icon: '🩺', defaultDate: '2027-05-02', defaultScore: '650 / 720', aliases: ['neet-ug', 'neet'], cbtKey: 'NEET' },
+        { id: 'neet-2028', label: 'NEET-UG 2028', shortLabel: 'NEET-UG', icon: '🩺', defaultDate: '2028-05-07', defaultScore: '660 / 720', aliases: ['neet-ug', 'neet'], cbtKey: 'NEET' },
+        { id: 'jee-jan-2027', label: 'JEE Main 2027 (Jan)', shortLabel: 'JEE Main', icon: '⚡', defaultDate: '2027-01-22', defaultScore: '99+ %ile', aliases: ['jee', 'jee-main', 'iit-jee'], cbtKey: 'JEE' },
+        { id: 'jee-apr-2027', label: 'JEE Main 2027 (Apr)', shortLabel: 'JEE Main', icon: '⚡', defaultDate: '2027-04-02', defaultScore: '99+ %ile', aliases: ['jee', 'jee-main', 'iit-jee'], cbtKey: 'JEE' },
+        { id: 'boards-2027', label: 'Class 10 / 12 Boards 2027', shortLabel: 'Boards', icon: '📚', defaultDate: '2027-02-15', defaultScore: '95%+ Marks', aliases: ['board', 'boards', 'class-12', 'class-10'], cbtKey: '' },
+        { id: 'gk-2027', label: 'General Knowledge / Govt', shortLabel: 'General Knowledge', icon: '🌍', defaultDate: '', defaultScore: '90%+ Accuracy', aliases: ['general-knowledge', 'gk', 'general-studies'], cbtKey: '' }
+    ];
+
+    function _getUid() {
+        const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+        return u ? u.uid : null;
+    }
+
+    function _getGoalKey() {
+        return GOAL_KEY_PREFIX + (_getUid() || 'guest');
+    }
+
+    function getGoal() {
+        try {
+            const raw = localStorage.getItem(_getGoalKey()) || localStorage.getItem(GOAL_KEY_PREFIX + 'guest');
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return (parsed && parsed.presetId && parsed.label) ? parsed : null;
+        } catch (e) { return null; }
+    }
+
+    function _saveGoalLocal(goalObj) {
+        try {
+            const str = JSON.stringify(goalObj);
+            localStorage.setItem(_getGoalKey(), str);
+            localStorage.setItem(GOAL_KEY_PREFIX + 'guest', str);
+            localStorage.removeItem(GOAL_DISMISSED_KEY);
+        } catch (e) {}
+    }
+
+    async function saveGoal(goalObj, syncCloud = true) {
+        if (!goalObj || !goalObj.label) return;
+        const clean = {
+            presetId: String(goalObj.presetId || 'neet-2027'),
+            label: String(goalObj.label).slice(0, 60),
+            shortLabel: String(goalObj.shortLabel || goalObj.label).slice(0, 32),
+            icon: String(goalObj.icon || '🎯').slice(0, 8),
+            targetDate: String(goalObj.targetDate || '').slice(0, 12),
+            targetScore: String(goalObj.targetScore || '').slice(0, 32),
+            updatedAt: Date.now()
+        };
+        _saveGoalLocal(clean);
+
+        const uid = _getUid();
+        if (syncCloud && uid && typeof db !== 'undefined' && navigator.onLine !== false) {
+            try {
+                await db.collection('users').doc(uid).set({ studyGoal: clean }, { merge: true });
+            } catch (e) {}
+        }
+
+        mountHomeWidgets();
+        if (typeof showNotification === 'function') {
+            showNotification(`🎯 Study Goal Saved: ${clean.label}`);
+        }
+    }
+
+    function syncFromCloud(cloudGoal) {
+        if (!cloudGoal || typeof cloudGoal !== 'object' || !cloudGoal.label) return;
+        const local = getGoal();
+        if (!local || (Number(cloudGoal.updatedAt) || 0) >= (Number(local.updatedAt) || 0)) {
+            _saveGoalLocal(cloudGoal);
+            mountHomeWidgets();
+        }
+    }
+
+    function _calcDaysLeft(dateStr) {
+        if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+        const parts = dateStr.split('-').map(Number);
+        const target = new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+        return Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+    }
+
+    function _resolveExamKeyForGoal(goal) {
+        const preset = EXAM_PRESETS.find(p => p.id === goal?.presetId) || null;
+        const aliases = preset ? preset.aliases : [];
+        const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides?.deletedPaths) || []);
+        const roots = Object.keys(typeof appData !== 'undefined' ? appData : {})
+            .filter(k => k && k !== 'Daily Quiz Challenge' && !deletedSet.has(k));
+
+        for (const key of roots) {
+            const slug = (window.McqsRouter && window.McqsRouter.slugifySegment)
+                ? window.McqsRouter.slugifySegment(typeof getTopicDisplayName === 'function' ? getTopicDisplayName([key], key) : key)
+                : key.toLowerCase();
+            if (aliases.includes(slug)) return key;
+            if (aliases.some(a => slug.includes(a))) return key;
+        }
+        return roots[0] || '';
+    }
+
+    function _injectCss() {
+        if (document.getElementById('mcqs-onboarding-trust-css')) return;
+        const st = document.createElement('style');
+        st.id = 'mcqs-onboarding-trust-css';
+        st.textContent = `
+            #mcqsGoalCountdownBanner {
+                width: 100%; max-width: 1220px; margin: 0 auto 14px auto; box-sizing: border-box;
+                border-radius: 16px; padding: 14px 18px; display: flex; justify-content: space-between;
+                align-items: center; flex-wrap: wrap; gap: 12px;
+                background: linear-gradient(135deg, rgba(253,184,19,0.13) 0%, #0d1527 52%, rgba(56,189,248,0.12) 100%);
+                border: 1.5px solid rgba(253,184,19,0.42); box-shadow: 0 8px 26px rgba(0,0,0,0.32);
+                color: #f8fafc;
+            }
+            :root[data-theme="light"] #mcqsGoalCountdownBanner,
+            body.mcqs-mobile-web-mode #mcqsGoalCountdownBanner {
+                background: linear-gradient(135deg, #eff6ff 0%, #ffffff 55%, #fffbeb 100%) !important;
+                border: 1.5px solid #bfdbfe !important; box-shadow: 0 4px 16px rgba(15,23,42,0.06) !important;
+                color: #0f172a !important;
+            }
+            .goal-chip-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+            .goal-quick-chip {
+                background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18);
+                color: #f8fafc; border-radius: 999px; padding: 7px 12px; font-size: 12px;
+                font-weight: 800; cursor: pointer; font-family: inherit; transition: 0.15s ease;
+            }
+            .goal-quick-chip:hover { border-color: #fdb813; background: rgba(253,184,19,0.18); transform: translateY(-1px); }
+            :root[data-theme="light"] .goal-quick-chip,
+            body.mcqs-mobile-web-mode .goal-quick-chip {
+                background: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important;
+            }
+            :root[data-theme="light"] .goal-quick-chip:hover,
+            body.mcqs-mobile-web-mode .goal-quick-chip:hover {
+                background: #eff6ff !important; border-color: #2563eb !important; color: #1d4ed8 !important;
+            }
+            .goal-days-pill {
+                display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+                border-radius: 999px; font-size: 12.5px; font-weight: 900;
+                background: rgba(253,184,19,0.18); color: #fdb813; border: 1px solid rgba(253,184,19,0.5);
+            }
+            :root[data-theme="light"] .goal-days-pill,
+            body.mcqs-mobile-web-mode .goal-days-pill {
+                background: #dbeafe !important; color: #1d4ed8 !important; border-color: #93c5fd !important;
+            }
+            .goal-cta-btn {
+                border: none; border-radius: 10px; padding: 8px 14px; font-size: 12.5px; font-weight: 900;
+                cursor: pointer; font-family: inherit; background: linear-gradient(135deg, #fdb813, #f59e0b); color: #000;
+            }
+            :root[data-theme="light"] .goal-cta-btn,
+            body.mcqs-mobile-web-mode .goal-cta-btn {
+                background: linear-gradient(135deg, #2563eb, #1d4ed8) !important; color: #ffffff !important;
+            }
+            .goal-edit-btn {
+                border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: #cbd5e1;
+                border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; font-family: inherit;
+            }
+            :root[data-theme="light"] .goal-edit-btn,
+            body.mcqs-mobile-web-mode .goal-edit-btn {
+                background: #f1f5f9 !important; border-color: #cbd5e1 !important; color: #334155 !important;
+            }
+
+            /* Clean SEO Trust Footer */
+            #mcqsTrustFooter {
+                width: 100%; max-width: 1220px; margin: 28px auto 12px auto; padding: 18px 16px;
+                box-sizing: border-box; border-top: 1px solid var(--border-subtle, rgba(255,255,255,0.09));
+                display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+                color: var(--text-secondary, #94a3b8); font-size: 12.5px;
+            }
+            .trust-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+            .trust-footer-links a {
+                color: var(--text-secondary, #94a3b8); text-decoration: none; font-weight: 700; transition: 0.15s ease;
+            }
+            .trust-footer-links a:hover { color: var(--accent-primary, #fdb813); text-decoration: underline; }
+            @media (max-width: 860px) {
+                #mcqsGoalCountdownBanner { padding: 12px 13px; border-radius: 14px; }
+                body:not(.mcqs-mobile-web-mode) #mcqsTrustFooter { padding-bottom: 84px; }
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    function openGoalModal(preselectId = '') {
+        _injectCss();
+        let modal = document.getElementById('mcqsGoalSetupModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'mcqsGoalSetupModal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,17,0.8); backdrop-filter:blur(8px); z-index:99995; display:none; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;';
+            modal.addEventListener('click', () => { modal.style.display = 'none'; });
+            document.body.appendChild(modal);
+        }
+
+        const curr = getGoal();
+        const activeId = preselectId || curr?.presetId || 'neet-2027';
+        const activePreset = EXAM_PRESETS.find(p => p.id === activeId) || EXAM_PRESETS[0];
+        const initDate = (curr && curr.presetId === activeId && curr.targetDate) ? curr.targetDate : activePreset.defaultDate;
+        const initScore = (curr && curr.presetId === activeId && curr.targetScore) ? curr.targetScore : activePreset.defaultScore;
+
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light' || document.body.classList.contains('mcqs-mobile-web-mode');
+        const bg = isLight ? '#ffffff' : 'linear-gradient(155deg, #11192e 0%, #090d18 100%)';
+        const border = isLight ? '#cbd5e1' : 'rgba(253,184,19,0.45)';
+        const titleCol = isLight ? '#0f172a' : '#ffffff';
+        const subCol = isLight ? '#475569' : '#94a3b8';
+        const inpBg = isLight ? '#f8fafc' : '#0b101d';
+        const inpBorder = isLight ? '#cbd5e1' : 'rgba(255,255,255,0.16)';
+
+        const presetBtns = EXAM_PRESETS.map(p => {
+            const isSel = p.id === activeId;
+            return `
+                <button type="button" class="mcqs-goal-preset-btn" data-pid="${p.id}" onclick="window.McqsOnboarding._pickPresetInModal('${p.id}')" style="text-align:left; padding:10px 12px; border-radius:11px; cursor:pointer; font-family:inherit; border:1.5px solid ${isSel ? (isLight ? '#2563eb' : '#fdb813') : inpBorder}; background:${isSel ? (isLight ? '#eff6ff' : 'rgba(253,184,19,0.16)') : inpBg}; color:${titleCol};">
+                    <div style="font-size:13px; font-weight:900;">${p.icon} ${window.escapeHtml(p.label)}</div>
+                    <div style="font-size:11px; color:${subCol}; margin-top:2px;">Goal: ${window.escapeHtml(p.defaultScore)}</div>
+                </button>
+            `;
+        }).join('');
+
+        modal.innerHTML = `
+            <div onclick="event.stopPropagation()" style="width:100%; max-width:460px; max-height:90vh; overflow-y:auto; background:${bg}; border:1.5px solid ${border}; border-radius:18px; padding:22px 20px; box-shadow:0 24px 60px rgba(0,0,0,0.5); color:${titleCol}; box-sizing:border-box;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px;">
+                    <h3 style="margin:0; font-size:18px; font-weight:900;">🎯 Set Your Target Exam &amp; Countdown</h3>
+                    <button type="button" onclick="document.getElementById('mcqsGoalSetupModal').style.display='none'" style="background:${inpBg}; border:1px solid ${inpBorder}; color:${subCol}; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:800;">✕</button>
+                </div>
+                <p style="margin:0 0 14px 0; font-size:12.5px; color:${subCol}; line-height:1.45;">Pin your live exam countdown and 1-tap exam launcher to the top of your dashboard (switchable anytime).</p>
+
+                <input type="hidden" id="mcqsGoalModalPresetId" value="${window.escapeHtml(activeId)}">
+                <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-bottom:14px;">
+                    ${presetBtns}
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px;">
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:${subCol}; margin-bottom:5px;">TARGET EXAM DATE</label>
+                        <input type="date" id="mcqsGoalModalDate" value="${window.escapeHtml(initDate)}" style="width:100%; padding:10px; border-radius:10px; border:1px solid ${inpBorder}; background:${inpBg}; color:${titleCol}; font-family:inherit; font-size:13px; box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:${subCol}; margin-bottom:5px;">TARGET SCORE</label>
+                        <input type="text" id="mcqsGoalModalScore" value="${window.escapeHtml(initScore)}" placeholder="e.g. 650 / 720" maxlength="30" style="width:100%; padding:10px; border-radius:10px; border:1px solid ${inpBorder}; background:${inpBg}; color:${titleCol}; font-family:inherit; font-size:13px; box-sizing:border-box;">
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:10px;">
+                    <button type="button" onclick="document.getElementById('mcqsGoalSetupModal').style.display='none'" style="flex:1; padding:11px; border-radius:11px; border:1px solid ${inpBorder}; background:${inpBg}; color:${titleCol}; font-size:13px; font-weight:800; cursor:pointer; font-family:inherit;">Cancel</button>
+                    <button type="button" onclick="window.McqsOnboarding._submitGoalModal()" class="goal-cta-btn" style="flex:1.6; padding:11px; font-size:13.5px;">✅ Save &amp; Pin Countdown</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+    }
+
+    function _pickPresetInModal(pid) {
+        const p = EXAM_PRESETS.find(x => x.id === pid);
+        if (!p) return;
+        const hidden = document.getElementById('mcqsGoalModalPresetId');
+        const dateEl = document.getElementById('mcqsGoalModalDate');
+        const scoreEl = document.getElementById('mcqsGoalModalScore');
+        if (hidden) hidden.value = p.id;
+        if (dateEl) dateEl.value = p.defaultDate || '';
+        if (scoreEl) scoreEl.value = p.defaultScore || '';
+
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light' || document.body.classList.contains('mcqs-mobile-web-mode');
+        const inpBg = isLight ? '#f8fafc' : '#0b101d';
+        const inpBorder = isLight ? '#cbd5e1' : 'rgba(255,255,255,0.16)';
+        document.querySelectorAll('.mcqs-goal-preset-btn').forEach(btn => {
+            const sel = btn.getAttribute('data-pid') === pid;
+            btn.style.borderColor = sel ? (isLight ? '#2563eb' : '#fdb813') : inpBorder;
+            btn.style.background = sel ? (isLight ? '#eff6ff' : 'rgba(253,184,19,0.16)') : inpBg;
+        });
+    }
+
+    function _submitGoalModal() {
+        const pid = document.getElementById('mcqsGoalModalPresetId')?.value || 'neet-2027';
+        const preset = EXAM_PRESETS.find(p => p.id === pid) || EXAM_PRESETS[0];
+        const targetDate = String(document.getElementById('mcqsGoalModalDate')?.value || '').trim();
+        const targetScore = String(document.getElementById('mcqsGoalModalScore')?.value || preset.defaultScore).trim();
+        const modal = document.getElementById('mcqsGoalSetupModal');
+        if (modal) modal.style.display = 'none';
+        saveGoal({
+            presetId: preset.id,
+            label: preset.label,
+            shortLabel: preset.shortLabel,
+            icon: preset.icon,
+            targetDate,
+            targetScore
+        });
+    }
+
+    function launchTargetExam() {
+        const goal = getGoal();
+        const examKey = _resolveExamKeyForGoal(goal);
+        if (examKey && typeof jumpToSection === 'function') {
+            jumpToSection([examKey]);
+        } else if (window.McqsRouter) {
+            window.McqsRouter.navigate('/custom-setup');
+        }
+    }
+
+    function dismissSetupPrompt() {
+        try { localStorage.setItem(GOAL_DISMISSED_KEY, '1'); } catch (e) {}
+        const el = document.getElementById('mcqsGoalCountdownBanner');
+        if (el) el.remove();
+    }
+
+    function _buildCountdownBannerHtml() {
+        const goal = getGoal();
+        if (!goal) {
+            if (localStorage.getItem(GOAL_DISMISSED_KEY)) return '';
+            return `
+                <section id="mcqsGoalCountdownBanner" aria-label="Target Exam Setup">
+                    <div style="min-width:210px; flex:1;">
+                        <div style="font-size:11px; font-weight:900; letter-spacing:0.6px; text-transform:uppercase; opacity:0.85;">🎯 Personalize Your Dashboard (1 Tap)</div>
+                        <div style="font-size:14.5px; font-weight:900; margin-top:2px;">Which exam are you targeting? Pin your live countdown:</div>
+                    </div>
+                    <div class="goal-chip-row">
+                        <button type="button" class="goal-quick-chip" onclick="window.McqsOnboarding.openGoalModal('neet-2027')">🩺 NEET 2027</button>
+                        <button type="button" class="goal-quick-chip" onclick="window.McqsOnboarding.openGoalModal('jee-jan-2027')">⚡ JEE 2027</button>
+                        <button type="button" class="goal-quick-chip" onclick="window.McqsOnboarding.openGoalModal('boards-2027')">📚 Boards</button>
+                        <button type="button" class="goal-quick-chip" onclick="window.McqsOnboarding.openGoalModal('gk-2027')">🌍 GK</button>
+                        <button type="button" class="goal-edit-btn" onclick="window.McqsOnboarding.dismissSetupPrompt()" title="Hide for now">✕</button>
+                    </div>
+                </section>
+            `;
+        }
+
+        const daysLeft = _calcDaysLeft(goal.targetDate);
+        let countdownText = '🎯 Active Target';
+        if (daysLeft !== null) {
+            if (daysLeft > 0) countdownText = `⏳ ${daysLeft} Day${daysLeft === 1 ? '' : 's'} Left`;
+            else if (daysLeft === 0) countdownText = '🔥 Exam Day — All the Best!';
+            else countdownText = '✅ Exam Date Passed • Update';
+        }
+
+        return `
+            <section id="mcqsGoalCountdownBanner" aria-label="Live Exam Countdown">
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:210px; flex:1;">
+                    <span style="font-size:24px; line-height:1;">${window.escapeHtml(goal.icon || '🎯')}</span>
+                    <div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span style="font-size:15px; font-weight:900;">${window.escapeHtml(goal.label)}</span>
+                            <span class="goal-days-pill">${countdownText}</span>
+                        </div>
+                        <div style="font-size:12px; opacity:0.82; margin-top:2px;">
+                            ${goal.targetScore ? `Target Score: <b>${window.escapeHtml(goal.targetScore)}</b>` : 'Stay consistent with 10+ MCQs daily'}
+                            ${goal.targetDate ? ` • Exam Date: ${window.escapeHtml(goal.targetDate)}` : ''}
+                        </div>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" class="goal-cta-btn" onclick="window.McqsOnboarding.launchTargetExam()">🚀 Practice ${window.escapeHtml(goal.shortLabel || 'Exam')}</button>
+                    <button type="button" class="goal-edit-btn" onclick="window.McqsOnboarding.openGoalModal()">✏️ Edit Goal</button>
+                </div>
+            </section>
+        `;
+    }
+
+    function _buildTrustFooterHtml() {
+        const year = new Date().getFullYear();
+        const nav = (path) => `event.preventDefault(); if(window.McqsRouter) window.McqsRouter.navigate('${path}');`;
+        return `
+            <footer id="mcqsTrustFooter" aria-label="MCQsPrep Footer Navigation">
+                <div class="trust-footer-links">
+                    <a href="/about" onclick="${nav('/about')}">About Us</a>
+                    <a href="/privacy-policy" onclick="${nav('/privacy-policy')}">Privacy Policy</a>
+                    <a href="/terms" onclick="${nav('/terms')}">Terms of Use</a>
+                    <a href="/contact" onclick="${nav('/contact')}">Contact &amp; Support</a>
+                    <a href="/flashcards" onclick="${nav('/flashcards')}">3D Flashcards</a>
+                    <a href="/offline" onclick="${nav('/offline')}">Offline Study</a>
+                </div>
+                <div style="font-size:11.5px; opacity:0.8;">
+                    © ${year} <b>MCQsPrep</b> • Independent Free Exam Prep Platform for NEET, JEE, Boards &amp; GK (Not affiliated with NTA/NCERT)
+                </div>
+            </footer>
+        `;
+    }
+
+    function mountHomeWidgets() {
+        _injectCss();
+        const isHome = window.McqsRouter && typeof window.McqsRouter.isHome === 'function'
+            ? window.McqsRouter.isHome()
+            : (window.location.pathname === '/' || window.location.pathname === '/index.html');
+        if (!isHome) return;
+        if (document.body.classList.contains('admin-mode') || document.body.classList.contains('mcqs-quiz-screen-active')) return;
+
+        const mc = document.getElementById('dynamic-content');
+        if (!mc || !mc.children.length) return;
+
+        // 1. Mount or refresh Target Exam & Live Countdown Banner at top of Home
+        const oldBanner = document.getElementById('mcqsGoalCountdownBanner');
+        if (oldBanner) oldBanner.remove();
+        const bannerHtml = _buildCountdownBannerHtml();
+        if (bannerHtml) {
+            mc.insertAdjacentHTML('afterbegin', bannerHtml);
+        }
+
+        // 2. Mount clean SEO Trust Footer at bottom of Home
+        const oldFooter = document.getElementById('mcqsTrustFooter');
+        if (oldFooter) oldFooter.remove();
+        mc.insertAdjacentHTML('beforeend', _buildTrustFooterHtml());
+    }
+
+    function _bindToViewDispatcher() {
+        if (window._mcqsOnboardingHookBound) return;
+        if (window.McqsViewDispatcher && typeof window.McqsViewDispatcher.register === 'function') {
+            window._mcqsOnboardingHookBound = true;
+            window.McqsViewDispatcher.register({
+                afterRender: (ctx) => {
+                    if (ctx && ctx.isRootHome) {
+                        mountHomeWidgets();
+                    }
+                }
+            });
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', _bindToViewDispatcher);
+    window.addEventListener('load', () => {
+        _bindToViewDispatcher();
+        setTimeout(mountHomeWidgets, 250);
+    });
+
+    return {
+        getGoal,
+        saveGoal,
+        syncFromCloud,
+        openGoalModal,
+        launchTargetExam,
+        dismissSetupPrompt,
+        mountHomeWidgets,
+        _pickPresetInModal,
+        _submitGoalModal
+    };
+})();

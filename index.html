@@ -322,6 +322,18 @@
             } else if (head === 'flashcards') {
                 title = 'NCERT Formula & High-Yield 3D Flashcards (NEET, JEE & Boards) | MCQsPrep';
                 desc = 'Revise high-yield NEET, JEE & Board formulas, chemical reactions, and NCERT lines in 5 minutes with interactive 3D flip-cards on MCQsPrep.';
+           } else if (head === 'about') {
+                title = 'About MCQsPrep — Free NEET, JEE & Boards Preparation Platform';
+                desc = 'Learn about MCQsPrep, India’s free exam preparation platform offering NTA CBT mock tests, NCERT MCQs, PYQs, 3D flashcards, offline study, and 24/7 AI Tutor.';
+            } else if (head === 'privacy-policy') {
+                title = 'Privacy Policy | MCQsPrep';
+                desc = 'Read how MCQsPrep protects student privacy, handles optional Google Sign-In, local offline storage, push reminders, and account deletion rights.';
+            } else if (head === 'terms') {
+                title = 'Terms of Use & Educational Disclaimer | MCQsPrep';
+                desc = 'Review MCQsPrep Terms of Use, fair leaderboard conduct, AI Tutor guidance, and independent educational platform disclaimer.';
+            } else if (head === 'contact') {
+                title = 'Contact & Student Support | MCQsPrep';
+                desc = 'Contact the MCQsPrep support team for account help, question corrections, syllabus requests, or privacy inquiries.';
             } else if (head === 'custom-setup') {
                 title = 'Custom Mock Test Builder (20–250 MCQs) | MCQsPrep';
                 desc = 'Create free multi-subject and multi-chapter NEET, JEE, Boards & GK mock tests with Easy, Medium, Hard & Mixed difficulty tiers on MCQsPrep.';
@@ -365,9 +377,9 @@
     </script>
 
     <!-- 🚀 Prioritize core app scripts ahead of heavy third-party CDNs for fast mobile & Googlebot render -->
-    <link rel="preload" as="script" href="/js/1-config.js?v=129">
-    <link rel="preload" as="script" href="/js/2-auth-router.js?v=129">
-    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=129">
+    <link rel="preload" as="script" href="/js/1-config.js?v=130">
+    <link rel="preload" as="script" href="/js/2-auth-router.js?v=130">
+    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=130">
 
     <link rel="stylesheet" href="/style.css?v=32">
 
@@ -507,8 +519,10 @@
                     <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks'; toggleProfileMenu();">🔖 My Bookmarks</div>
                     <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/diary'); else window.location.hash='#/diary'; toggleProfileMenu();">📔 Doubt Diary</div>
                     <div class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline'); toggleProfileMenu();">📥 Offline Chapters</div>
+                    <div class="profile-menu-item" onclick="if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal(); toggleProfileMenu();">🎯 My Exam Goal</div>
                     <div class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('reminders'); toggleProfileMenu();">🔔 Push Reminders</div>
                     <div class="profile-menu-item" onclick="openUserReportsModal(); toggleProfileMenu();">🚨 My Reports <span id="reportMenuDot" style="display:none; color:var(--wrong-red); margin-left:auto;">●</span></div>
+                    <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/about'); toggleProfileMenu();">ℹ️ About &amp; Legal</div>
                     <div class="profile-menu-item" onclick="signOut(); toggleProfileMenu();">🚪 Sign Out</div>
                 </div>
             </div>
@@ -567,6 +581,23 @@
                     { href: '/leaderboard', label: 'All-India Leaderboards' }
                 ];
 
+                if (['about', 'privacy-policy', 'terms', 'contact'].indexOf(head) !== -1) {
+                    var trustTitles = {
+                        'about': 'About MCQsPrep — Free NEET, JEE &amp; Boards Exam Platform',
+                        'privacy-policy': 'MCQsPrep Privacy Policy',
+                        'terms': 'MCQsPrep Terms of Use &amp; Disclaimer',
+                        'contact': 'Contact &amp; Support — MCQsPrep'
+                    };
+                    title = trustTitles[head];
+                    desc = 'Official information and legal documentation for MCQsPrep — India’s free NEET-UG, JEE Main, Class 9–12 Boards &amp; GK exam preparation platform.';
+                    links = [
+                        { href: '/about', label: 'About MCQsPrep' },
+                        { href: '/privacy-policy', label: 'Privacy Policy' },
+                        { href: '/terms', label: 'Terms of Use' },
+                        { href: '/contact', label: 'Contact &amp; Support' },
+                        { href: '/', label: 'Back to MCQsPrep Home' }
+                    ];
+                } else
                 if (segs.length > 0) {
                     var labels = segs.map(pretty);
                     var root = labels[0];
@@ -752,11 +783,11 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="/js/1-config.js?v=129"></script>
-    <script defer src="/js/2-auth-router.js?v=129"></script>
-    <script defer src="/js/3-ui-progress.js?v=129"></script>
-    <script defer src="/js/4-quiz-engine.js?v=129"></script>
-    <script defer src="/js/5-ai-tutor.js?v=129"></script>
+    <script defer src="/js/1-config.js?v=130"></script>
+    <script defer src="/js/2-auth-router.js?v=130"></script>
+    <script defer src="/js/3-ui-progress.js?v=130"></script>
+    <script defer src="/js/4-quiz-engine.js?v=130"></script>
+    <script defer src="/js/5-ai-tutor.js?v=130"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>

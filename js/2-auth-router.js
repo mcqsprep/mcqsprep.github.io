@@ -405,6 +405,9 @@ auth.onAuthStateChanged(async (user) => {
                 if (d.rating && typeof syncUserRatingUI === 'function') {
                     syncUserRatingUI(d.rating, d.feedback || '');
                 }
+                if (d.studyGoal && window.McqsOnboarding && typeof window.McqsOnboarding.syncFromCloud === 'function') {
+                    window.McqsOnboarding.syncFromCloud(d.studyGoal);
+                }
             }
            const _devInfo = typeof getVisitorDeviceInfo === 'function'
                 ? getVisitorDeviceInfo()
@@ -753,7 +756,8 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard', 'board',
-        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders', 'admin', 'admin-panel', 'path'
+        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
     function slugifySegment(str) {
@@ -916,6 +920,7 @@ window.McqsRouter = (function() {
         if (head === 'flashcards') return '/flashcards';
         if (head === 'offline') return '/offline';
         if (head === 'reminders') return '/reminders';
+        if (head === 'about' || head === 'privacy-policy' || head === 'terms' || head === 'contact') return '/' + head;
         if (head === 'admin') return '/admin';
         if (head === 'admin-panel') return '/admin-panel';
 
@@ -981,6 +986,9 @@ window.McqsRouter = (function() {
         if (head === 'flashcards') return { type: 'flashcards', key: 'flashcards', segments: segs };
         if (head === 'offline') return { type: 'offline', key: 'offline', segments: segs };
         if (head === 'reminders') return { type: 'reminders', key: 'reminders', segments: segs };
+        if (head === 'about' || head === 'privacy-policy' || head === 'terms' || head === 'contact') {
+            return { type: 'trust', page: head, key: head, segments: segs };
+        }
         if (head === 'admin') return { type: 'admin', key: 'admin', segments: segs };
         if (head === 'admin-panel') return { type: 'admin-panel', key: 'admin-panel', segments: segs };
 
@@ -1151,6 +1159,35 @@ window.McqsRouter = (function() {
             canonicalPath = '/flashcards';
             robots = 'index, follow';
             crumbs.push({ name: '3D Flashcards', url: SITE_ORIGIN + '/flashcards' });
+        } else if (route.type === 'trust') {
+            const trustMeta = {
+                'about': {
+                    t: 'About MCQsPrep — Free NEET, JEE & Boards Preparation Platform',
+                    d: 'Learn about MCQsPrep, India’s free exam preparation platform offering NTA CBT mock tests, NCERT MCQs, PYQs, 3D flashcards, offline study, and 24/7 AI Tutor.',
+                    n: 'About Us'
+                },
+                'privacy-policy': {
+                    t: 'Privacy Policy | MCQsPrep',
+                    d: 'Read how MCQsPrep protects student privacy, handles optional Google Sign-In, local offline storage, push reminders, and account deletion rights.',
+                    n: 'Privacy Policy'
+                },
+                'terms': {
+                    t: 'Terms of Use & Educational Disclaimer | MCQsPrep',
+                    d: 'Review MCQsPrep Terms of Use, fair leaderboard conduct, AI Tutor guidance, and independent educational platform disclaimer.',
+                    n: 'Terms of Use'
+                },
+                'contact': {
+                    t: 'Contact & Student Support | MCQsPrep',
+                    d: 'Contact the MCQsPrep support team for account help, question corrections, syllabus requests, or privacy inquiries.',
+                    n: 'Contact & Support'
+                }
+            };
+            const m = trustMeta[route.page] || trustMeta.about;
+            title = m.t;
+            desc = m.d;
+            canonicalPath = '/' + (route.page || 'about');
+            robots = 'index, follow';
+            crumbs.push({ name: m.n, url: SITE_ORIGIN + canonicalPath });
         } else if (route.type === 'admin' || route.type === 'admin-panel') {
             title = 'Admin Workspace | MCQsPrep';
             canonicalPath = '/' + route.type;
@@ -1625,6 +1662,49 @@ async function openOfflineRoute(defaultTab) {
     }
 }
 
+// ==========================================
+// PHASE 5.2: ON-DEMAND LAZY LOADER FOR TRUST & LEGAL PAGES
+// ==========================================
+window.__mcqsTrustLoadPromise = null;
+
+window.loadTrustModule = function() {
+    if (window.McqsTrustPages && typeof window.McqsTrustPages.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsTrustLoadPromise) return window.__mcqsTrustLoadPromise;
+
+    window.__mcqsTrustLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/10-trust-pages.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsTrustLoadPromise = null;
+            reject(new Error('Failed to load page. Check your internet connection.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsTrustLoadPromise;
+};
+
+async function openTrustRoute(page) {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsTrustPages && typeof window.McqsTrustPages.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">Loading page...</p>
+        </div>`;
+    }
+    try {
+        await window.loadTrustModule();
+        const r = window.McqsRouter.getRoute();
+        if (r.type !== 'trust') return;
+        window.McqsTrustPages.mountRoute(page || r.page || 'about');
+    } catch (err) {
+        if (mc) {
+            mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Page</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+        }
+    }
+}
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1698,6 +1778,8 @@ function handleRouting() {
             openOfflineRoute('offline');
         } else if (route.type === 'reminders') {
             openOfflineRoute('reminders');
+        } else if (route.type === 'trust') {
+            openTrustRoute(route.page);
         } else if (route.type === 'progress') {
             if (typeof _renderProgressSelection === 'function') _renderProgressSelection();
         } else if (route.type === 'progress-detail') {
