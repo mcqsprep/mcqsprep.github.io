@@ -755,7 +755,7 @@ window.McqsRouter = (function() {
     const DEFAULT_DESC = 'MCQsPrep is India’s free exam preparation platform for NEET-UG, JEE Main, Boards (Class 9–12) & GK. Practice chapter-wise MCQs, full-length custom mock tests, NCERT PDFs, PYQs, deep subject-wise analytics, All-India leaderboards, and 24/7 AI Tutor.';
 
     const RESERVED_ROOTS = new Set([
-        'home', 'index.html', 'custom-setup', 'leaderboard', 'board',
+        'home', 'index.html', 'custom-setup', 'leaderboard',
         'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
@@ -910,7 +910,7 @@ window.McqsRouter = (function() {
 
         if (head === 'custom-setup') return '/custom-setup';
         if (head === 'leaderboard') return parts[1] ? buildBoardUrl(resolveExamCategorySlug(parts[1])) : '/leaderboard';
-        if (head === 'board') return parts[1] ? buildBoardUrl(resolveExamCategorySlug(parts[1])) : '/leaderboard';
+        if (head === 'board' && parts[1]) return buildBoardUrl(resolveExamCategorySlug(parts[1]));
         if (head === 'progress') return parts[1] ? buildProgressUrl(resolveExamCategorySlug(parts[1])) : '/progress';
         if (head === 'bookmarks') return '/bookmarks';
         if (head === 'diary') return '/diary';
@@ -964,7 +964,7 @@ window.McqsRouter = (function() {
 
         if (head === 'home') return { type: 'home', key: 'home', segments: [] };
         if (head === 'custom-setup') return { type: 'custom-setup', key: 'custom-setup', segments: segs };
-        if (head === 'leaderboard' || head === 'board') {
+        if (head === 'leaderboard') {
             if (segs[1]) {
                 const cat = resolveExamCategorySlug(segs[1]);
                 return { type: 'board', category: cat, key: 'board/' + encodeURIComponent(cat), segments: segs };
@@ -1325,7 +1325,7 @@ function updateBottomNav(routeKey) {
     if (!key || key === 'home') {
         const homeTab = document.querySelector('.app-tab[onclick="goHome()"]');
         if (homeTab) homeTab.classList.add('active');
-    } else if (key.includes('leaderboard') || key.includes('board/')) {
+    } else if (key === 'leaderboard' || key.startsWith('board/')) {
         const rankTab = document.querySelector('.app-tab[onclick*="leaderboard"]');
         if (rankTab) rankTab.classList.add('active');
     } else if (key.startsWith('progress')) {

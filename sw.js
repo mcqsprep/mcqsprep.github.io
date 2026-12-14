@@ -1,9 +1,9 @@
 // ==========================================
-// MCQsPrep Service Worker — Phase 4.3 (v130)
+// MCQsPrep Service Worker — Phase 4.3 (v131)
 // Supports: Offline Shell, Persistent Offline Diagram Media, KaTeX Offline Fonts,
 //           & Unified Background FCM / Web Push Notifications
 // ==========================================
-const CACHE_NAME = 'mcqsprep-cache-v130';
+const CACHE_NAME = 'mcqsprep-cache-v131';
 const OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 const CDN_STATIC_CACHE = 'mcqsprep-cdn-static-v1';
 
@@ -14,12 +14,12 @@ const ASSETS = [
     '/manifest.json',
     '/icon-192.png',
     '/icon-512.png',
-    '/js/1-config.js?v=130',
-    '/js/2-auth-router.js?v=130',
-    '/js/3-ui-progress.js?v=130',
-    '/js/4-quiz-engine.js?v=130',
-    '/js/5-ai-tutor.js?v=130',
-    '/js/9-offline-reminders.js?v=130'
+    '/js/1-config.js?v=131',
+    '/js/2-auth-router.js?v=131',
+    '/js/3-ui-progress.js?v=131',
+    '/js/4-quiz-engine.js?v=131',
+    '/js/5-ai-tutor.js?v=131',
+    '/js/9-offline-reminders.js?v=131'
 ];
 
 self.addEventListener('install', (event) => {

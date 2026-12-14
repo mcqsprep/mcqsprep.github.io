@@ -11,7 +11,7 @@
     }
 
     function _getEmail() {
-        return String(window.MCQS_SUPPORT_EMAIL || 'mcqsprep.help@gmail.com').trim();
+        return String(window.MCQS_SUPPORT_EMAIL || 'mcqsprepsupport@gmail.com').trim();
     }
 
     function _getOrigin() {

@@ -2253,7 +2253,7 @@ window.McqsNotifCenter = (function initMcqsNotifCenter() {
 //            LIVE TARGET COUNTDOWN & SEO TRUST FOOTER
 // ==========================================
 // Change this single line anytime if you create a different support email or custom domain email:
-window.MCQS_SUPPORT_EMAIL = 'mcqsprep.help@gmail.com';
+window.MCQS_SUPPORT_EMAIL = 'mcqsprepsupport@gmail.com';
 
 window.McqsOnboarding = (function initMcqsOnboardingV1() {
     const GOAL_KEY_PREFIX = 'mcqsprep_study_goal_v1_';
