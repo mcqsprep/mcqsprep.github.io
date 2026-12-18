@@ -1337,19 +1337,38 @@ async function _renderAdminPanel() {
                     <button id="btnRunPhase2Sync" class="btn-exam btn-green-glow" onclick="syncAllPhase2Caches()" style="width:100%; max-width:340px; font-size:14.5px; padding:12px 20px;">⚡ Sync All Fast Caches Now</button>
                 </div>
 
-                <div class="admin-panel-card" style="border-color: rgba(56, 189, 248, 0.45); background: linear-gradient(145deg, rgba(56,189,248,0.06), rgba(23,23,30,0.98));">
-                    <h3 class="admin-section-header" style="color:#38bdf8; border-color: rgba(56, 189, 248, 0.25);">🗺️ SEO Sitemap Generator (<code>sitemap.xml</code>)</h3>
+<div class="admin-panel-card" style="border-color: rgba(56, 189, 248, 0.45); background: linear-gradient(145deg, rgba(56,189,248,0.06), rgba(23,23,30,0.98));">
+                    <h3 class="admin-section-header" style="color:#38bdf8; border-color: rgba(56, 189, 248, 0.25);">🗺️ SEO Sitemap &amp; Domain Studio (<code>sitemap.xml</code> + <code>robots.txt</code>)</h3>
                     <p style="color:var(--text-muted); font-size:13px; line-height:1.6; margin-bottom:14px;">
-                        Automatically scans all live Exams, Subjects, Chapters, PYQs &amp; NCERT PDF folders from Firestore and generates a fresh, Google-ready <b>sitemap.xml</b>. Whenever you add new exams or chapters, generate &amp; paste into <code>sitemap.xml</code> on GitHub.
+                        Generates Google Search Console–ready <b>sitemap.xml</b> and <b>robots.txt</b> using your exact live routes, including <b>3D Flashcards</b>, <b>Exam Leaderboards</b>, and all <b>Trust/Legal pages</b> — automatically excluding private <code>noindex</code> routes &amp; thin difficulty leaves.
                     </p>
-                    <div id="adminSitemapGenStatus" style="font-size:12.5px; color:#94a3b8; background:#090d17; border:1px solid #1e293b; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
-                        Ready to generate sitemap from your live Firestore syllabus tree.
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:12px;">
+                        <div>
+                            <label style="display:block; font-size:11px; font-weight:800; color:#94a3b8; margin-bottom:5px;">CANONICAL SITE DOMAIN</label>
+                            <input type="text" id="admSeoSiteOrigin" class="input-field" value="${window.escapeHtml(localStorage.getItem('mcqs_seo_custom_origin_v1') || (window.McqsRouter && window.McqsRouter.SITE_ORIGIN) || 'https://mcqsprep.web.app')}" placeholder="https://mcqsprep.web.app" style="margin-bottom:0;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:11px; font-weight:800; color:#94a3b8; margin-bottom:5px;">SITEMAP FILTER MODE</label>
+                            <select id="admSeoSitemapScope" class="input-field" style="margin-bottom:0;">
+                                <option value="priority">🎯 Priority SEO (Recommended — Skips Empty State Leaves)</option>
+                                <option value="active_only">🔥 Strictly Filled Folders Only (Scans Live Content)</option>
+                                <option value="full">🌐 Complete Syllabus Tree (All Public Folders)</option>
+                            </select>
+                        </div>
                     </div>
-                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <button type="button" class="btn-exam btn-yellow-glow" onclick="generateAndDownloadSitemapXml('download')" style="padding:10px 18px; font-size:13px;">⬇️ Download sitemap.xml</button>
-                        <button type="button" class="btn-exam" onclick="generateAndDownloadSitemapXml('copy')" style="background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:10px 18px; font-size:13px; font-weight:800;">📋 Copy sitemap.xml</button>
+
+                    <div id="adminSitemapGenStatus" style="font-size:12.5px; color:#94a3b8; background:#090d17; border:1px solid #1e293b; border-radius:10px; padding:12px 14px; margin-bottom:14px; line-height:1.55;">
+                        Ready to generate fresh <code>sitemap.xml</code> &amp; <code>robots.txt</code>. Re-run whenever you upload major new chapters or switch to a custom domain.
                     </div>
-                </div>
+
+                    <div style="display:flex; gap:9px; flex-wrap:wrap;">
+                        <button type="button" class="btn-exam btn-yellow-glow" onclick="runAdminSeoStudioExport('sitemap', 'download')" style="padding:10px 16px; font-size:12.5px;">⬇️ Download sitemap.xml</button>
+                        <button type="button" class="btn-exam" onclick="runAdminSeoStudioExport('sitemap', 'copy')" style="background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:10px 16px; font-size:12.5px; font-weight:800;">📋 Copy sitemap.xml</button>
+                        <button type="button" class="btn-exam" onclick="runAdminSeoStudioExport('robots', 'download')" style="background:rgba(16,185,129,0.14); color:#10b981; border:1px solid rgba(16,185,129,0.42); padding:10px 16px; font-size:12.5px; font-weight:800;">⬇️ Download robots.txt</button>
+                        <button type="button" class="btn-exam" onclick="runAdminSeoStudioExport('robots', 'copy')" style="background:rgba(148,163,184,0.12); color:#e2e8f0; border:1px solid rgba(148,163,184,0.35); padding:10px 16px; font-size:12.5px; font-weight:800;">📋 Copy robots.txt</button>
+                    </div>
+                </div>                
 
                 <div class="admin-grid-2">
                     <div class="admin-panel-card" style="margin-bottom: 0; border-color: rgba(56, 189, 248, 0.4);">
@@ -7401,5 +7420,241 @@ async function deleteAdminBroadcast(bcId) {
         loadAdminBroadcastsList();
     } catch (e) {
         showNotification('❌ ' + e.message);
+    }
+}
+
+// ==========================================
+// PHASE 5.3: SMART SEO SITEMAP & ROBOTS STUDIO (ZERO-404, THIN-CONTENT SAFE)
+// ==========================================
+function _seoEscapeXml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+
+function _seoGetCleanOrigin() {
+    const raw = String(document.getElementById('admSeoSiteOrigin')?.value || (window.McqsRouter && window.McqsRouter.SITE_ORIGIN) || 'https://mcqsprep.web.app').trim();
+    const normalized = raw.replace(/\/+$/, '');
+    if (!/^https?:\/\/[a-z0-9.-]+/i.test(normalized)) {
+        return 'https://mcqsprep.web.app';
+    }
+    try { localStorage.setItem('mcqs_seo_custom_origin_v1', normalized); } catch (e) {}
+    return normalized;
+}
+
+function _seoBuildRobotsTxt(origin) {
+    return [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /admin-panel',
+        'Disallow: /quiz',
+        'Disallow: /cbt',
+        'Disallow: /revision',
+        'Disallow: /offline',
+        'Disallow: /reminders',
+        'Disallow: /bookmarks',
+        'Disallow: /diary',
+        'Disallow: /progress',
+        'Disallow: /daily-quiz-challenge',
+        '',
+        `Sitemap: ${origin}/sitemap.xml`,
+        ''
+    ].join('\n');
+}
+
+function _seoTriggerDownload(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function runAdminSeoStudioExport(fileType = 'sitemap', action = 'download') {
+    const statusEl = document.getElementById('adminSitemapGenStatus');
+    const setStatus = (html) => { if (statusEl) statusEl.innerHTML = html; };
+
+    const origin = _seoGetCleanOrigin();
+    const today = new Date().toISOString().slice(0, 10);
+
+    // 1. Robots.txt Export
+    if (fileType === 'robots') {
+        const robotsTxt = _seoBuildRobotsTxt(origin);
+        if (action === 'copy') {
+            try {
+                await navigator.clipboard.writeText(robotsTxt);
+                setStatus(`✅ <b style="color:#10b981;">Copied fresh robots.txt</b> for <code>${window.escapeHtml(origin)}</code>. Paste into <code>robots.txt</code> on GitHub.`);
+                showNotification('📋 robots.txt copied to clipboard!');
+            } catch (e) {
+                _seoTriggerDownload('robots.txt', robotsTxt, 'text/plain;charset=utf-8');
+                showNotification('⬇️ Downloaded robots.txt');
+            }
+        } else {
+            _seoTriggerDownload('robots.txt', robotsTxt, 'text/plain;charset=utf-8');
+            setStatus(`✅ <b style="color:#10b981;">Downloaded robots.txt</b> for <code>${window.escapeHtml(origin)}</code>.`);
+            showNotification('⬇️ robots.txt downloaded!');
+        }
+        return;
+    }
+
+    // 2. Smart Sitemap.xml Export
+    const scope = String(document.getElementById('admSeoSitemapScope')?.value || 'priority');
+    setStatus('⚙️ Scanning live syllabus tree &amp; building Google-ready sitemap.xml...');
+
+    try {
+        const deletedSet = new Set((typeof topicOverrides !== 'undefined' && topicOverrides?.deletedPaths) || []);
+        const DIFF_LEAVES = new Set(['easy', 'medium', 'hard', 'mixed']);
+        const urlEntries = new Map();
+
+        const addEntry = (pathUrl, changefreq, priority, group) => {
+            if (!pathUrl || !pathUrl.startsWith('/')) return;
+            const cleanUrl = pathUrl === '/' ? '/' : pathUrl.replace(/\/+$/, '');
+            const loc = `${origin}${cleanUrl === '/' ? '/' : cleanUrl}`;
+            if (!urlEntries.has(loc)) {
+                urlEntries.set(loc, { loc, lastmod: today, changefreq, priority, group });
+            }
+        };
+
+        // A. Core High-Value Public Pages & Trust Pages
+        addEntry('/', 'daily', '1.0', 'core');
+        addEntry('/custom-setup', 'weekly', '0.85', 'core');
+        addEntry('/flashcards', 'weekly', '0.85', 'core');
+        addEntry('/leaderboard', 'daily', '0.75', 'core');
+        addEntry('/about', 'monthly', '0.60', 'trust');
+        addEntry('/privacy-policy', 'monthly', '0.40', 'trust');
+        addEntry('/terms', 'monthly', '0.40', 'trust');
+        addEntry('/contact', 'monthly', '0.55', 'trust');
+
+        // B. Per-Exam Public Leaderboards (skip Boards)
+        const rootExams = typeof getMergedChildKeysAtPath === 'function'
+            ? getMergedChildKeysAtPath([])
+            : Object.keys(typeof appData !== 'undefined' ? appData : {}).filter(k => k !== 'Daily Quiz Challenge' && !deletedSet.has(k));
+
+        rootExams.forEach(exKey => {
+            const disp = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([exKey], exKey) : exKey;
+            if (/\bboards?\b/i.test(exKey) || /\bboards?\b/i.test(disp)) return;
+            const boardUrl = window.McqsRouter && typeof window.McqsRouter.buildBoardUrl === 'function'
+                ? window.McqsRouter.buildBoardUrl(exKey)
+                : '';
+            if (boardUrl) addEntry(boardUrl, 'daily', '0.70', 'core');
+        });
+
+        // C. Optional Live-Content Active Path Set (for 'active_only' mode)
+        let activePathSet = null;
+        if (scope === 'active_only') {
+            setStatus('🔎 Scanning Firestore content collection for populated chapters &amp; PDFs...');
+            activePathSet = new Set();
+            const contentSnap = await db.collection('content').get();
+            contentSnap.forEach(doc => {
+                const p = String(doc.data()?.path || '').trim();
+                if (!p) return;
+                const parts = p.split(' > ').map(s => s.trim()).filter(Boolean);
+                for (let i = 1; i <= parts.length; i++) {
+                    activePathSet.add(parts.slice(0, i).join(' > '));
+                }
+            });
+        }
+
+        // D. Recursive Syllabus Tree Walk (Matches McqsRouter Slugs 100%)
+        let skippedThinCount = 0;
+
+        const walkTree = (pathArr) => {
+            const children = typeof getMergedChildKeysAtPath === 'function' ? getMergedChildKeysAtPath(pathArr) : [];
+            children.forEach(childKey => {
+                const nextArr = [...pathArr, childKey];
+                const fullPath = nextArr.join(' > ');
+                if (deletedSet.has(fullPath)) return;
+                if (nextArr[0] === 'Daily Quiz Challenge') return;
+
+                const cleanLeaf = (typeof getTopicDisplayName === 'function'
+                    ? getTopicDisplayName(nextArr, childKey)
+                    : childKey).replace(/^\d+\.\s*/, '').trim().toLowerCase();
+
+                // Never include thin Easy/Medium/Hard/Mixed quiz-leaf folders
+                if (DIFF_LEAVES.has(cleanLeaf)) {
+                    skippedThinCount++;
+                    return;
+                }
+
+                // In 'priority' mode, skip empty individual State Board leaves under /board/class-X/state-boards/<state>
+                const cleanUrl = window.McqsRouter && typeof window.McqsRouter.buildPathUrl === 'function'
+                    ? window.McqsRouter.buildPathUrl(nextArr)
+                    : '';
+                if (scope === 'priority' && /^\/board\/class-\d+\/state-boards\/[^/]+$/i.test(cleanUrl)) {
+                    skippedThinCount++;
+                    return;
+                }
+
+                // In 'active_only' mode, include root exams + only paths that have actual uploaded MCQs or PDFs
+                if (scope === 'active_only' && nextArr.length > 1 && activePathSet && !activePathSet.has(fullPath)) {
+                    skippedThinCount++;
+                    return;
+                }
+
+                const depth = nextArr.length;
+                const priority = depth === 1 ? '0.95' : (depth === 2 ? '0.88' : (depth === 3 ? '0.80' : '0.72'));
+                const freq = depth <= 2 ? 'daily' : 'weekly';
+                if (cleanUrl && cleanUrl !== '/') {
+                    addEntry(cleanUrl, freq, priority, 'syllabus');
+                }
+
+                if (depth < 5) walkTree(nextArr);
+            });
+        };
+
+        walkTree([]);
+
+        // E. Serialize Valid Sitemap 0.9 XML
+        const entriesArr = Array.from(urlEntries.values());
+        const xmlLines = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        ];
+        entriesArr.forEach(e => {
+            xmlLines.push(
+                '  <url>',
+                `    <loc>${_seoEscapeXml(e.loc)}</loc>`,
+                `    <lastmod>${e.lastmod}</lastmod>`,
+                `    <changefreq>${e.changefreq}</changefreq>`,
+                `    <priority>${e.priority}</priority>`,
+                '  </url>'
+            );
+        });
+        xmlLines.push('</urlset>', '');
+        const xmlOutput = xmlLines.join('\n');
+
+        const coreCnt = entriesArr.filter(e => e.group === 'core' || e.group === 'trust').length;
+        const sylCnt = entriesArr.filter(e => e.group === 'syllabus').length;
+
+        if (action === 'copy') {
+            try {
+                await navigator.clipboard.writeText(xmlOutput);
+                showNotification(`📋 Copied sitemap.xml (${entriesArr.length} URLs)!`);
+            } catch (copyErr) {
+                _seoTriggerDownload('sitemap.xml', xmlOutput, 'application/xml;charset=utf-8');
+                showNotification(`⬇️ Downloaded sitemap.xml (${entriesArr.length} URLs)`);
+            }
+        } else {
+            _seoTriggerDownload('sitemap.xml', xmlOutput, 'application/xml;charset=utf-8');
+            showNotification(`⬇️ Downloaded sitemap.xml (${entriesArr.length} URLs)!`);
+        }
+
+        setStatus(
+            `✅ <b style="color:#10b981;">Generated sitemap.xml (${entriesArr.length} Clean URLs)</b> • Date: <b>${today}</b><br>` +
+            `• Domain: <code>${window.escapeHtml(origin)}</code> • Mode: <b>${window.escapeHtml(scope)}</b><br>` +
+            `• Breakdown: <b>${coreCnt}</b> Core/Trust/Leaderboard pages + <b>${sylCnt}</b> Exam/Chapter pages (Skipped <b>${skippedThinCount}</b> thin/empty leaves)<br>` +
+            `👉 Replace <code>sitemap.xml</code> in GitHub, push, then click <b>Submit</b> in Google Search Console.`
+        );
+    } catch (err) {
+        setStatus(`❌ <span style="color:#ef4444;">Sitemap Error: ${window.escapeHtml(err.message)}</span>`);
+        showNotification('❌ Sitemap generation failed: ' + err.message);
     }
 }

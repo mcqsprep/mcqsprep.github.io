@@ -3,8 +3,13 @@ Allow: /
 Disallow: /admin
 Disallow: /admin-panel
 Disallow: /quiz
+Disallow: /cbt
+Disallow: /revision
+Disallow: /offline
+Disallow: /reminders
 Disallow: /bookmarks
 Disallow: /diary
 Disallow: /progress
+Disallow: /daily-quiz-challenge
 
 Sitemap: https://mcqsprep.web.app/sitemap.xml

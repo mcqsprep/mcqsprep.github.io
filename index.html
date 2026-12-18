@@ -337,14 +337,9 @@
             } else if (head === 'custom-setup') {
                 title = 'Custom Mock Test Builder (20–250 MCQs) | MCQsPrep';
                 desc = 'Create free multi-subject and multi-chapter NEET, JEE, Boards & GK mock tests with Easy, Medium, Hard & Mixed difficulty tiers on MCQsPrep.';
-            } else if (head === 'leaderboard' || head === 'board') {
-                if (head === 'leaderboard') {
-                    title = segs[1] ? (prettySlug(segs[1]) + ' All-India Leaderboard | MCQsPrep') : 'All-India Exam Leaderboards — NEET, JEE, Boards & GK | MCQsPrep';
-                    desc = 'Compare your All-India rank and cumulative accuracy across NEET-UG, JEE, Boards, and General Knowledge on MCQsPrep.';
-                } else {
-                    title = 'Board Free MCQs, NCERT PDFs, PYQs & Mock Tests | MCQsPrep';
-                    desc = 'Prepare for Class 9–12 Board exams with free chapter-wise NCERT MCQs, PYQs, PDFs, and mock tests on MCQsPrep.';
-                }
+            } else if (head === 'leaderboard') {
+                title = segs[1] ? (prettySlug(segs[1]) + ' All-India Leaderboard | MCQsPrep') : 'All-India Exam Leaderboards — NEET, JEE, Boards & GK | MCQsPrep';
+                desc = 'Compare your All-India rank and cumulative accuracy across NEET-UG, JEE, Boards, and General Knowledge on MCQsPrep.';
             } else {
                 var labels = segs.map(prettySlug);
                 var root = labels[0];
@@ -377,9 +372,9 @@
     </script>
 
     <!-- 🚀 Prioritize core app scripts ahead of heavy third-party CDNs for fast mobile & Googlebot render -->
-    <link rel="preload" as="script" href="/js/1-config.js?v=132">
-    <link rel="preload" as="script" href="/js/2-auth-router.js?v=132">
-    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=132">
+    <link rel="preload" as="script" href="/js/1-config.js?v=133">
+    <link rel="preload" as="script" href="/js/2-auth-router.js?v=133">
+    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=133">
 
     <link rel="stylesheet" href="/style.css?v=32">
 
@@ -783,11 +778,11 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="/js/1-config.js?v=132"></script>
-    <script defer src="/js/2-auth-router.js?v=132"></script>
-    <script defer src="/js/3-ui-progress.js?v=132"></script>
-    <script defer src="/js/4-quiz-engine.js?v=132"></script>
-    <script defer src="/js/5-ai-tutor.js?v=132"></script>
+    <script defer src="/js/1-config.js?v=133"></script>
+    <script defer src="/js/2-auth-router.js?v=133"></script>
+    <script defer src="/js/3-ui-progress.js?v=133"></script>
+    <script defer src="/js/4-quiz-engine.js?v=133"></script>
+    <script defer src="/js/5-ai-tutor.js?v=133"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
