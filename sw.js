@@ -1,9 +1,9 @@
 // ==========================================
-// MCQsPrep Service Worker — Phase 4.3 (v131)
+// MCQsPrep Service Worker — Phase 5.2 (v132)
 // Supports: Offline Shell, Persistent Offline Diagram Media, KaTeX Offline Fonts,
-//           & Unified Background FCM / Web Push Notifications
+//           Safe Response Fallbacks & Unified Background FCM / Web Push
 // ==========================================
-const CACHE_NAME = 'mcqsprep-cache-v131';
+const CACHE_NAME = 'mcqsprep-cache-v132';
 const OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 const CDN_STATIC_CACHE = 'mcqsprep-cdn-static-v1';
 
@@ -14,13 +14,19 @@ const ASSETS = [
     '/manifest.json',
     '/icon-192.png',
     '/icon-512.png',
-    '/js/1-config.js?v=131',
-    '/js/2-auth-router.js?v=131',
-    '/js/3-ui-progress.js?v=131',
-    '/js/4-quiz-engine.js?v=131',
-    '/js/5-ai-tutor.js?v=131',
-    '/js/9-offline-reminders.js?v=131'
+    '/js/1-config.js?v=132',
+    '/js/2-auth-router.js?v=132',
+    '/js/3-ui-progress.js?v=132',
+    '/js/4-quiz-engine.js?v=132',
+    '/js/5-ai-tutor.js?v=132',
+    '/js/9-offline-reminders.js?v=132'
 ];
+
+self.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+        self.skipWaiting();
+    }
+});
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
@@ -30,7 +36,6 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-    // Keep current app cache, persistent downloaded diagrams cache, and static CDN cache
     const keepCaches = new Set([CACHE_NAME, OFFLINE_MEDIA_CACHE, CDN_STATIC_CACHE]);
     event.waitUntil(
         caches.keys()
@@ -43,20 +48,23 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
-    const url = event.request.url;
+    const url = event.request.url || '';
 
-    // Never intercept live Firebase API / Auth / Push endpoints
+    // Never intercept non-HTTP(S) extension URLs, live Firebase APIs, Cloudflare Workers, or Google Docs viewer
     if (
+        (!url.startsWith('http://') && !url.startsWith('https://')) ||
         url.includes('firestore.googleapis.com') ||
         url.includes('identitytoolkit.googleapis.com') ||
         url.includes('securetoken.googleapis.com') ||
         url.includes('fcmregistrations.googleapis.com') ||
-        url.includes('firebaseinstallations.googleapis.com')
+        url.includes('firebaseinstallations.googleapis.com') ||
+        url.includes('.workers.dev') ||
+        url.includes('docs.google.com')
     ) {
         return;
     }
 
-    // 1. Offline Diagram Media (Cloudinary & external images pre-cached by Offline Downloader)
+    // 1. Offline Diagram Media (Cloudinary & images)
     if (url.includes('res.cloudinary.com') || event.request.destination === 'image') {
         event.respondWith(
             caches.open(OFFLINE_MEDIA_CACHE).then(async (mediaCache) => {
@@ -78,7 +86,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Static CDN assets (KaTeX math CSS/JS/fonts, DOMPurify, Firebase compat SDK) — Cache-first for Airplane Mode
+    // 2. Static CDN assets (KaTeX, DOMPurify, Firebase SDK) — Cache-first
     if (
         url.includes('cdn.jsdelivr.net/npm/katex') ||
         url.includes('cdn.jsdelivr.net/npm/dompurify') ||
@@ -102,52 +110,59 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 3. Page Navigations — Network-first with offline SPA shell fallback
+    // 3. Page Navigations — Network-first with guaranteed Response fallback
     if (event.request.mode === 'navigate') {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
                 try {
                     const networkResponse = await fetch(event.request);
                     if (networkResponse && networkResponse.status === 200) {
-                        cache.put('/index.html', networkResponse.clone());
+                        cache.put('/index.html', networkResponse.clone()).catch(() => {});
                     }
                     return networkResponse;
                 } catch (err) {
-                    return (await cache.match('/index.html', { ignoreSearch: true })) || (await cache.match('/', { ignoreSearch: true }));
+                    const cachedShell =
+                        (await cache.match('/index.html', { ignoreSearch: true })) ||
+                        (await cache.match('/', { ignoreSearch: true }));
+                    return cachedShell || new Response(
+                        'You appear to be offline. Reconnect to the internet to load MCQsPrep.',
+                        { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+                    );
                 }
             })
         );
         return;
     }
 
-    // 4. Core JS & CSS — Network-first so updates land immediately, offline fallback to cache
+    // 4. Core JS & CSS — Network-first with guaranteed Response fallback
     if (url.includes('/js/') || url.includes('/style.css') || url.endsWith('/index.html')) {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
                 try {
                     const networkResponse = await fetch(event.request);
                     if (networkResponse && networkResponse.status === 200) {
-                        cache.put(event.request, networkResponse.clone());
+                        cache.put(event.request, networkResponse.clone()).catch(() => {});
                     }
                     return networkResponse;
                 } catch (err) {
-                    return await cache.match(event.request, { ignoreSearch: true });
+                    const cachedAsset = await cache.match(event.request, { ignoreSearch: true });
+                    return cachedAsset || new Response('', { status: 503 });
                 }
             })
         );
         return;
     }
 
-    // 5. Everything else — Stale-While-Revalidate
+    // 5. Everything else — Stale-While-Revalidate with guaranteed Response fallback
     event.respondWith(
         caches.open(CACHE_NAME).then(async (cache) => {
             const cachedResponse = await cache.match(event.request, { ignoreSearch: true });
             const fetchedResponse = fetch(event.request).then((networkResponse) => {
                 if (networkResponse && networkResponse.status === 200) {
-                    cache.put(event.request, networkResponse.clone());
+                    cache.put(event.request, networkResponse.clone()).catch(() => {});
                 }
                 return networkResponse;
-            }).catch(() => cachedResponse);
+            }).catch(() => cachedResponse || new Response('', { status: 503 }));
             return cachedResponse || fetchedResponse;
         })
     );
