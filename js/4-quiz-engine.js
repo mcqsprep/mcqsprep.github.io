@@ -7,6 +7,9 @@ let currentIndex = 0;
 let userAnswers = {};
 let currentTimer = null;
 let timeSpent = {};
+let currentPracticeMode = 'timed'; // 'instant' | 'timed'
+let instantRevealedMap = {};       // { [qId]: true } when checked & locked in Instant Learning Mode
+let _qeCurrentStudioData = null;
 
 const QUIZ_MATH_DELIMS = [
     { left: '$$', right: '$$', display: true },
@@ -148,6 +151,82 @@ const QUIZ_MATH_DELIMS = [
         .btn-anytime-submit:hover {
             transform: translateY(-1px);
             box-shadow: 0 6px 18px rgba(16, 185, 129, 0.4);
+        }
+        /* Phase 6.1: Pre-Launch Practice Studio, Smart Filter Chips & Instant Learning UI */
+        .qe-studio-card {
+            max-width: 780px; margin: 12px auto; background: var(--bg-card);
+            border: 1px solid var(--border-subtle); border-radius: 18px; padding: 22px 20px;
+            box-shadow: var(--shadow-card); color: var(--text-primary); box-sizing: border-box;
+        }
+        .qe-mode-grid {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0 16px 0;
+        }
+        .qe-mode-card {
+            text-align: left; padding: 13px 14px; border-radius: 13px; cursor: pointer;
+            font-family: inherit; border: 1.5px solid var(--border-strong); background: var(--bg-elevated);
+            color: var(--text-primary); transition: 0.16s ease; position: relative;
+        }
+        .qe-mode-card:hover { border-color: var(--accent-primary); transform: translateY(-1px); }
+        .qe-mode-card.active {
+            border-color: var(--accent-primary); background: var(--accent-soft);
+            box-shadow: 0 0 0 1px var(--accent-border), 0 8px 22px var(--accent-glow);
+        }
+        .qe-chip-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+        .qe-filter-chip {
+            display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px;
+            border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer;
+            font-family: inherit; border: 1.5px solid var(--border-strong);
+            background: var(--bg-elevated); color: var(--text-secondary); transition: 0.14s ease;
+        }
+        .qe-filter-chip:hover:not(:disabled) { border-color: var(--accent-primary); color: var(--text-primary); }
+        .qe-filter-chip.active {
+            background: var(--accent-primary); color: var(--accent-on-primary);
+            border-color: var(--accent-primary);
+        }
+        .qe-filter-chip:disabled { opacity: 0.42; cursor: not-allowed; }
+        .qe-instant-verdict {
+            margin-top: 14px; border-radius: 14px; padding: 14px 16px;
+            border: 1.5px solid var(--border-subtle); background: var(--bg-elevated);
+        }
+        .qe-instant-verdict.is-correct {
+            background: var(--status-success-bg); border-color: var(--status-success-border);
+            border-left: 5px solid var(--status-success);
+        }
+        .qe-instant-verdict.is-wrong {
+            background: var(--status-danger-bg); border-color: var(--status-danger-border);
+            border-left: 5px solid var(--status-danger);
+        }
+        .qe-ask-ai-wrong-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            padding: 9px 15px; border-radius: 10px; border: none; cursor: pointer;
+            font-family: inherit; font-size: 12.5px; font-weight: 900;
+            background: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%);
+            color: #ffffff; box-shadow: 0 4px 16px rgba(124, 58, 237, 0.38);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .qe-ask-ai-wrong-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(124, 58, 237, 0.55); }
+        .qe-ask-ai-subtle-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 8px 13px; border-radius: 10px; cursor: pointer; font-family: inherit;
+            font-size: 12px; font-weight: 800; border: 1px solid rgba(124, 58, 237, 0.45);
+            background: rgba(124, 58, 237, 0.12); color: var(--text-primary);
+        }
+        .quiz-option.instant-locked { cursor: default !important; }
+        .quiz-option.instant-locked:hover { transform: none !important; }
+        .quiz-option.instant-correct {
+            background: var(--status-success-bg) !important;
+            border: 2px solid var(--status-success) !important;
+            color: var(--text-primary) !important; font-weight: 700 !important;
+        }
+        .quiz-option.instant-wrong {
+            background: var(--status-danger-bg) !important;
+            border: 2px solid var(--status-danger) !important;
+            color: var(--text-primary) !important; font-weight: 700 !important;
+        }
+        .quiz-option.instant-dim { opacity: 0.58; }
+        @media (max-width: 640px) {
+            .qe-studio-card { padding: 16px 14px; border-radius: 14px; }
+            .qe-mode-grid { grid-template-columns: 1fr; }
         }
     `;
     document.head.appendChild(st);
@@ -316,6 +395,8 @@ window.saveLiveQuizSessionProgress = function() {
             currentIndex: typeof currentIndex === 'number' ? currentIndex : 0,
             userAnswers: { ...(userAnswers || {}) },
             timeSpent: { ...(timeSpent || {}) },
+            practiceMode: currentPracticeMode || 'timed',
+            instantRevealedMap: currentPracticeMode === 'instant' ? { ...(instantRevealedMap || {}) } : {},
             updatedAt: Date.now()
         };
         map[currentQuizPath] = rec;
@@ -377,34 +458,74 @@ window.recordSubmittedQuizMastery = function() {
     _qeWriteAllTopicsProgressMap(map);
 };
 
+function _qeRecordSingleInstantMastery(q, selectedVal) {
+    if (!q || !q.id) return;
+    const isRight = _qeIsAnsweredCorrectly(q, selectedVal);
+    const map = _qeReadAllTopicsProgressMap();
+    const targets = Array.from(new Set([currentQuizPath, q.path].filter(Boolean)));
+    targets.forEach(pKey => {
+        if (pKey === 'Daily Quiz Challenge' || pKey.startsWith('Daily Quiz Challenge > ')) return;
+        const rec = map[pKey] || { correctIds: [], wrongIds: [], skippedIds: [], inProgress: null };
+        const corr = new Set(rec.correctIds || []);
+        const wrong = new Set(rec.wrongIds || []);
+        const skip = new Set(rec.skippedIds || []);
+        if (isRight) {
+            corr.add(q.id); wrong.delete(q.id); skip.delete(q.id);
+        } else {
+            wrong.add(q.id); corr.delete(q.id); skip.delete(q.id);
+        }
+        rec.correctIds = Array.from(corr);
+        rec.wrongIds = Array.from(wrong);
+        rec.skippedIds = Array.from(skip);
+        map[pKey] = rec;
+    });
+    _qeWriteAllTopicsProgressMap(map);
+}
+
 window.triggerAnytimeQuizSubmit = function() {
     const total = Array.isArray(currentQuestions) ? currentQuestions.length : 0;
-    const attempted = userAnswers ? Object.keys(userAnswers).length : 0;
-    const msg = attempted < total
-        ? `You have attempted ${attempted} out of ${total} questions.\n\nDo you want to save and submit your attempted questions now?`
-        : `Submit your test (${attempted}/${total} attempted)?`;
+    const attempted = userAnswers ? Object.keys(userAnswers).filter(k => {
+        const v = userAnswers[k];
+        return v !== undefined && v !== null && String(v).trim() !== '';
+    }).length : 0;
+    const msg = currentPracticeMode === 'instant'
+        ? `Finish Instant Learning session (${attempted}/${total} practiced) and view your Score Report & Solutions?`
+        : (attempted < total
+            ? `You have attempted ${attempted} out of ${total} questions.\n\nDo you want to save and submit your attempted questions now?`
+            : `Submit your test (${attempted}/${total} attempted)?`);
     if (confirm(msg)) {
         submitQuiz(true);
     }
 };
 
-function _qeLaunchSession(pathString, questionsList, restoredSession = null) {
+function _qeLaunchSession(pathString, questionsList, restoredSession = null, practiceMode = 'timed') {
     currentQuizPath = pathString;
     currentQuestions = questionsList;
     if (typeof currentTimer !== 'undefined' && currentTimer) clearInterval(currentTimer);
+
+    currentPracticeMode = (restoredSession && restoredSession.practiceMode)
+        ? restoredSession.practiceMode
+        : (practiceMode === 'instant' ? 'instant' : 'timed');
 
     if (restoredSession) {
         currentIndex = Math.min(questionsList.length - 1, Math.max(0, restoredSession.currentIndex || 0));
         userAnswers = { ...(restoredSession.userAnswers || {}) };
         timeSpent = { ...(restoredSession.timeSpent || {}) };
+        instantRevealedMap = (currentPracticeMode === 'instant' && restoredSession.instantRevealedMap)
+            ? { ...restoredSession.instantRevealedMap }
+            : {};
     } else {
         currentIndex = 0;
         userAnswers = {};
         timeSpent = {};
+        instantRevealedMap = {};
     }
 
     renderQuizInterface();
-    if (typeof startQuestionTimer === 'function') startQuestionTimer();
+    const currQ = currentQuestions[currentIndex];
+    if (typeof startQuestionTimer === 'function' && !(currentPracticeMode === 'instant' && currQ && instantRevealedMap[currQ.id])) {
+        startQuestionTimer();
+    }
 }
 
 function _renderDailyQuizLockedScreen(mc, displayLabel, dailyState, cycleInfo) {
@@ -711,6 +832,7 @@ async function _initiateQuizEngine(optionalPathString) {
                     currentIndex = 0;
                     userAnswers = {};
                     timeSpent = {};
+                    currentPracticeMode = 'timed'; instantRevealedMap = {};
                     renderQuizInterface();
                     startQuestionTimer();
                     return;
@@ -958,6 +1080,7 @@ async function _initiateQuizEngine(optionalPathString) {
             currentIndex = 0;
             userAnswers = {};
             timeSpent = {};
+            currentPracticeMode = 'timed'; instantRevealedMap = {};
 
             renderQuizInterface();
             startQuestionTimer();
@@ -1082,117 +1205,279 @@ async function _initiateQuizEngine(optionalPathString) {
         const hasInProgress = Boolean(inProg && inProg.userAnswers && Object.keys(inProg.userAnswers).length > 0);
         const hasPreviousHistory = savedCorrectSet.size > 0 || savedWrongSet.size > 0;
 
-        if (!hasInProgress && !hasPreviousHistory) {
-            _qeLaunchSession(targetPath, shuffleArrayNonSerial(allDocs), null);
-            return;
-        }
-
-        const wrongAndSkippedAndUnattempted = allDocs.filter(q => !savedCorrectSet.has(q.id));
-        const wrongCount = allDocs.filter(q => savedWrongSet.has(q.id) && !savedCorrectSet.has(q.id)).length;
-        const skippedCount = allDocs.filter(q => savedSkippedSet.has(q.id) && !savedCorrectSet.has(q.id) && !savedWrongSet.has(q.id)).length;
-        const unattemptedCount = Math.max(0, wrongAndSkippedAndUnattempted.length - wrongCount - skippedCount);
-        const inProgAnsweredCount = hasInProgress ? Object.keys(inProg.userAnswers).length : 0;
-        const safeTargetPath = window.escapeHtml ? window.escapeHtml(targetPath) : targetPath;
-
-       mc.innerHTML = `
-            <div class="q-resume-card">
-                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                    <span style="font-size:26px;">🎯</span>
-                    <div>
-                        <h2 style="margin:0; font-size:20px; color:var(--text-primary);">Welcome Back to This Topic!</h2>
-                        <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;">${safeTargetPath} • Total Questions: <b style="color:var(--status-warning);">${allDocs.length}</b></div>
-                    </div>
-                </div>
-
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; margin:18px 0;">
-                    <div class="q-stat-box" style="border-color:var(--status-success-border);">
-                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">✅ CORRECT</div>
-                        <div style="font-size:20px; font-weight:900; color:var(--status-success); margin-top:2px;">${savedCorrectSet.size}</div>
-                    </div>
-                    <div class="q-stat-box" style="border-color:var(--status-danger-border);">
-                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">❌ WRONG</div>
-                        <div style="font-size:20px; font-weight:900; color:var(--status-danger); margin-top:2px;">${wrongCount}</div>
-                    </div>
-                    <div class="q-stat-box" style="border-color:var(--status-warning-border);">
-                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">⏭️ SKIPPED</div>
-                        <div style="font-size:20px; font-weight:900; color:var(--status-warning); margin-top:2px;">${skippedCount}</div>
-                    </div>
-                    <div class="q-stat-box" style="border-color:var(--status-info-border);">
-                        <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">🆕 UNATTEMPTED</div>
-                        <div style="font-size:20px; font-weight:900; color:var(--status-info); margin-top:2px;">${unattemptedCount}</div>
-                    </div>
-                </div>
-
-                <div style="display:flex; flex-direction:column; gap:12px; margin-top:20px;">
-                    <button type="button" id="btnResumeTopicPractice" class="btn-exam btn-yellow-glow" style="padding:14px 18px; font-size:14.5px; font-weight:800; text-align:left; display:flex; justify-content:space-between; align-items:center; border-radius:12px; background:var(--primary-yellow); color:#000; border:none;">
-                        <div>
-                            <div>▶️ Resume Practice</div>
-                            <div style="font-size:11.5px; font-weight:500; opacity:0.85; margin-top:2px;">
-                                ${hasInProgress
-                                    ? `Continue where you left off (${inProgAnsweredCount}/${allDocs.length} answered in current session)`
-                                    : `Continue practicing with your previous progress preserved`}
-                            </div>
-                        </div>
-                        <span style="font-size:18px;">&rarr;</span>
-                    </button>
-
-                    <button type="button" id="btnStartNewSmartPractice" class="btn-exam" style="background:linear-gradient(135deg, #10b981, #059669); color:#fff; border:none; padding:14px 18px; font-size:14.5px; font-weight:800; text-align:left; display:flex; justify-content:space-between; align-items:center; border-radius:12px; cursor:pointer;">
-                        <div>
-                            <div>🚀 Start New (${wrongAndSkippedAndUnattempted.length} Questions — Exclude Correct)</div>
-                            <div style="font-size:11.5px; font-weight:500; opacity:0.92; margin-top:2px;">
-                                Gives only Wrong (${wrongCount}), Skipped (${skippedCount}) &amp; Not Attempted (${unattemptedCount}) • Skips ${savedCorrectSet.size} Correct MCQs
-                            </div>
-                        </div>
-                        <span style="font-size:18px;">&rarr;</span>
-                    </button>
-
-                    <button type="button" id="btnResetAllPracticeFresh" class="btn-exam" style="background:var(--bg-elevated); color:var(--text-secondary); border:1px solid var(--border-strong); padding:10px 16px; font-size:12.5px; font-weight:700; border-radius:10px; cursor:pointer; text-align:center;">
-                        🔄 Reset Topic History &amp; Practice All ${allDocs.length} Questions from Scratch
-                    </button>
-                </div>
-            </div>
-        `;
-        document.getElementById('btnResumeTopicPractice').onclick = () => {
-            if (hasInProgress && Array.isArray(inProg.questionIds) && inProg.questionIds.length > 0) {
-                const docMap = new Map(allDocs.map(d => [d.id, d]));
-                const ordered = inProg.questionIds.map(id => docMap.get(id)).filter(Boolean);
-                const existingSet = new Set(ordered.map(d => d.id));
-                allDocs.forEach(d => { if (!existingSet.has(d.id)) ordered.push(d); });
-                _qeLaunchSession(targetPath, ordered, inProg);
-            } else {
-                const pool = wrongAndSkippedAndUnattempted.length > 0 ? wrongAndSkippedAndUnattempted : allDocs;
-                _qeLaunchSession(targetPath, pool, null);
-            }
+        _qeCurrentStudioData = {
+            targetPath,
+            allDocs,
+            rec,
+            inProg,
+            hasInProgress,
+            hasPreviousHistory,
+            savedCorrectSet,
+            savedWrongSet,
+            savedSkippedSet,
+            selectedMode: (localStorage.getItem('mcqsprep_pref_practice_mode_v1') === 'instant') ? 'instant' : 'timed',
+            selectedFilter: 'all',
+            selectedDifficulty: 'all'
         };
 
-        document.getElementById('btnStartNewSmartPractice').onclick = () => {
-            if (wrongAndSkippedAndUnattempted.length === 0) {
-                alert(`🎉 You have already answered all ${allDocs.length} questions in this topic correctly! Clicking OK will reset history so you can practice all ${allDocs.length} questions again.`);
-                const map = _qeReadAllTopicsProgressMap();
-                delete map[targetPath];
-                _qeWriteAllTopicsProgressMap(map);
-                _qeLaunchSession(targetPath, shuffleArrayNonSerial(allDocs), null);
-                return;
-            }
-            const map = _qeReadAllTopicsProgressMap();
-            if (map[targetPath]) {
-                map[targetPath].correctIds = Array.from(savedCorrectSet);
-                map[targetPath].wrongIds = Array.from(savedWrongSet);
-                map[targetPath].inProgress = null;
-                _qeWriteAllTopicsProgressMap(map);
-            }
-            _qeLaunchSession(targetPath, shuffleArrayNonSerial(wrongAndSkippedAndUnattempted), null);
-        };
-
-        document.getElementById('btnResetAllPracticeFresh').onclick = () => {
-            const map = _qeReadAllTopicsProgressMap();
-            delete map[targetPath];
-            _qeWriteAllTopicsProgressMap(map);
-            _qeLaunchSession(targetPath, shuffleArrayNonSerial(allDocs), null);
-        };
+        _renderPracticePreLaunchStudio();
     } catch (err) {
         mc.innerHTML = `<div class="card"><h2 class="section-title" style="color:var(--wrong-red); justify-content:center;">Error</h2><p style="text-align:center;">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><div style="text-align:center;"><button class="btn-exam" onclick="goBack()">Go Back</button></div></div>`;
     }
+}
+
+// ==========================================
+// PHASE 6.1: SMART PRE-LAUNCH PRACTICE STUDIO (MODE SWITCH + LIVE FILTER CHIPS)
+// ==========================================
+function _qeDetectQuestionDifficulty(q) {
+    const raw = String(q?.sourceDifficulty || q?.level || '').trim().toLowerCase();
+    if (['easy', 'medium', 'hard'].includes(raw)) return raw;
+    const leaf = String(q?.path || '').split(' > ').pop().replace(/^\d+\.\s*/, '').trim().toLowerCase();
+    if (['easy', 'medium', 'hard'].includes(leaf)) return leaf;
+    return 'mixed';
+}
+
+function _qeIsPyqQuestion(q) {
+    if (!q) return false;
+    if (String(q.pyqTag || '').trim()) return true;
+    return /\bpyqs?\b/i.test(String(q.path || ''));
+}
+
+function _qeIsNcertTagged(q) {
+    return Boolean(q && String(q.ncertRef || '').trim());
+}
+
+function _qeGetFilteredStudioDocs(st, overrideFilter = null, overrideDiff = null) {
+    if (!st || !Array.isArray(st.allDocs)) return [];
+    const filt = overrideFilter !== null ? overrideFilter : (st.selectedFilter || 'all');
+    const diff = overrideDiff !== null ? overrideDiff : (st.selectedDifficulty || 'all');
+
+    return st.allDocs.filter(q => {
+        if (filt === 'unattempted') {
+            if (st.savedCorrectSet.has(q.id) || st.savedWrongSet.has(q.id)) return false;
+        } else if (filt === 'exclude_correct') {
+            if (st.savedCorrectSet.has(q.id)) return false;
+        } else if (filt === 'mistakes') {
+            if (st.savedCorrectSet.has(q.id)) return false;
+            if (!st.savedWrongSet.has(q.id) && !st.savedSkippedSet.has(q.id)) return false;
+        } else if (filt === 'pyq') {
+            if (!_qeIsPyqQuestion(q)) return false;
+        } else if (filt === 'ncert') {
+            if (!_qeIsNcertTagged(q)) return false;
+        } else if (filt === 'numerical') {
+            if (q.questionType !== 'numerical') return false;
+        }
+
+        if (diff !== 'all' && _qeDetectQuestionDifficulty(q) !== diff) return false;
+        return true;
+    });
+}
+
+window._qeSetStudioMode = function(mode) {
+    if (!_qeCurrentStudioData) return;
+    _qeCurrentStudioData.selectedMode = (mode === 'instant') ? 'instant' : 'timed';
+    try { localStorage.setItem('mcqsprep_pref_practice_mode_v1', _qeCurrentStudioData.selectedMode); } catch (e) {}
+    _renderPracticePreLaunchStudio();
+};
+
+window._qeSetStudioFilter = function(filterKey) {
+    if (!_qeCurrentStudioData) return;
+    _qeCurrentStudioData.selectedFilter = filterKey || 'all';
+    _renderPracticePreLaunchStudio();
+};
+
+window._qeSetStudioDifficulty = function(diffKey) {
+    if (!_qeCurrentStudioData) return;
+    _qeCurrentStudioData.selectedDifficulty = diffKey || 'all';
+    _renderPracticePreLaunchStudio();
+};
+
+window._qeLaunchFromStudio = function(actionType = 'filtered') {
+    const st = _qeCurrentStudioData;
+    if (!st) return;
+
+    if (actionType === 'resume') {
+        if (st.hasInProgress && Array.isArray(st.inProg.questionIds) && st.inProg.questionIds.length > 0) {
+            const docMap = new Map(st.allDocs.map(d => [d.id, d]));
+            const ordered = st.inProg.questionIds.map(id => docMap.get(id)).filter(Boolean);
+            const existingSet = new Set(ordered.map(d => d.id));
+            st.allDocs.forEach(d => { if (!existingSet.has(d.id)) ordered.push(d); });
+            _qeLaunchSession(st.targetPath, ordered, st.inProg, st.inProg.practiceMode || st.selectedMode);
+        } else {
+            const pool = _qeGetFilteredStudioDocs(st, 'exclude_correct', 'all');
+            _qeLaunchSession(st.targetPath, pool.length ? pool : st.allDocs, null, st.selectedMode);
+        }
+        return;
+    }
+
+    if (actionType === 'reset') {
+        if (!confirm(`Reset all saved history for this topic and start all ${st.allDocs.length} questions fresh?`)) return;
+        const map = _qeReadAllTopicsProgressMap();
+        delete map[st.targetPath];
+        _qeWriteAllTopicsProgressMap(map);
+        _qeLaunchSession(st.targetPath, shuffleArrayNonSerial(st.allDocs), null, st.selectedMode);
+        return;
+    }
+
+    const filtered = _qeGetFilteredStudioDocs(st);
+    if (filtered.length === 0) {
+        if (typeof showNotification === 'function') showNotification('⚠️ No questions match this filter combination. Try switching to All.');
+        return;
+    }
+    _qeLaunchSession(st.targetPath, shuffleArrayNonSerial(filtered), null, st.selectedMode);
+};
+
+function _renderPracticePreLaunchStudio() {
+    const st = _qeCurrentStudioData;
+    const mc = document.getElementById('dynamic-content');
+    if (!st || !mc) return;
+
+    document.body.classList.remove('mcqs-quiz-screen-active', 'mcqs-anti-cheat-active');
+
+    const total = st.allDocs.length;
+    const wrongCount = st.allDocs.filter(q => st.savedWrongSet.has(q.id) && !st.savedCorrectSet.has(q.id)).length;
+    const skippedCount = st.allDocs.filter(q => st.savedSkippedSet.has(q.id) && !st.savedCorrectSet.has(q.id) && !st.savedWrongSet.has(q.id)).length;
+    const unattemptedCount = st.allDocs.filter(q => !st.savedCorrectSet.has(q.id) && !st.savedWrongSet.has(q.id)).length;
+    const excludeCorrectCount = st.allDocs.filter(q => !st.savedCorrectSet.has(q.id)).length;
+    const mistakesCount = wrongCount + skippedCount;
+    const pyqCount = st.allDocs.filter(_qeIsPyqQuestion).length;
+    const ncertCount = st.allDocs.filter(_qeIsNcertTagged).length;
+    const numericalCount = st.allDocs.filter(q => q.questionType === 'numerical').length;
+
+    const diffCounts = { easy: 0, medium: 0, hard: 0 };
+    st.allDocs.forEach(q => {
+        const d = _qeDetectQuestionDifficulty(q);
+        if (diffCounts[d] !== undefined) diffCounts[d]++;
+    });
+    const activeDiffBuckets = Object.keys(diffCounts).filter(k => diffCounts[k] > 0);
+    const showDiffRow = activeDiffBuckets.length >= 2;
+
+    const matchedNow = _qeGetFilteredStudioDocs(st);
+    const inProgAnsweredCount = st.hasInProgress ? Object.keys(st.inProg.userAnswers || {}).length : 0;
+    const safePath = window.escapeHtml ? window.escapeHtml(st.targetPath) : st.targetPath;
+    const leafTitle = st.targetPath.split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).slice(-2).join(' › ');
+    const safeLeaf = window.escapeHtml ? window.escapeHtml(leafTitle) : leafTitle;
+
+    const primaryChips = [
+        { id: 'all', label: 'All', count: total, showAlways: true },
+        { id: 'unattempted', label: '🆕 Unattempted', count: unattemptedCount, showAlways: st.hasPreviousHistory },
+        { id: 'exclude_correct', label: '🎯 Exclude Correct', count: excludeCorrectCount, showAlways: st.savedCorrectSet.size > 0 },
+        { id: 'mistakes', label: '❌ Wrong / Skipped', count: mistakesCount, showAlways: mistakesCount > 0 },
+        { id: 'pyq', label: '🏆 PYQs Only', count: pyqCount, showAlways: true },
+        { id: 'ncert', label: '📖 NCERT Tagged', count: ncertCount, showAlways: true },
+        { id: 'numerical', label: '🔢 Numerical', count: numericalCount, showAlways: true }
+    ].filter(c => c.showAlways || c.count > 0);
+
+    const chipsHtml = primaryChips.map(c => {
+        const active = st.selectedFilter === c.id;
+        return `<button type="button" class="qe-filter-chip ${active ? 'active' : ''}" ${c.count === 0 ? 'disabled' : ''} onclick="window._qeSetStudioFilter('${c.id}')">${c.label} <span style="opacity:0.82;">(${c.count})</span></button>`;
+    }).join('');
+
+    const diffRowHtml = showDiffRow ? `
+        <div style="margin-top:12px;">
+            <div style="font-size:11px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px;">Difficulty Tier</div>
+            <div class="qe-chip-row">
+                <button type="button" class="qe-filter-chip ${st.selectedDifficulty === 'all' ? 'active' : ''}" onclick="window._qeSetStudioDifficulty('all')">All Levels</button>
+                ${['easy', 'medium', 'hard'].filter(d => diffCounts[d] > 0).map(d => {
+                    const lbl = d.charAt(0).toUpperCase() + d.slice(1);
+                    return `<button type="button" class="qe-filter-chip ${st.selectedDifficulty === d ? 'active' : ''}" onclick="window._qeSetStudioDifficulty('${d}')">${lbl} (${diffCounts[d]})</button>`;
+                }).join('')}
+            </div>
+        </div>
+    ` : '';
+
+    const statsBarHtml = (st.hasPreviousHistory || st.hasInProgress) ? `
+        <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin:14px 0;">
+            <div class="q-stat-box" style="border-color:var(--status-success-border); padding:9px 6px; text-align:center;">
+                <div style="font-size:10px; color:var(--text-secondary); font-weight:800;">✅ CORRECT</div>
+                <div style="font-size:18px; font-weight:900; color:var(--status-success);">${st.savedCorrectSet.size}</div>
+            </div>
+            <div class="q-stat-box" style="border-color:var(--status-danger-border); padding:9px 6px; text-align:center;">
+                <div style="font-size:10px; color:var(--text-secondary); font-weight:800;">❌ WRONG</div>
+                <div style="font-size:18px; font-weight:900; color:var(--status-danger);">${wrongCount}</div>
+            </div>
+            <div class="q-stat-box" style="border-color:var(--status-warning-border); padding:9px 6px; text-align:center;">
+                <div style="font-size:10px; color:var(--text-secondary); font-weight:800;">⏭️ SKIPPED</div>
+                <div style="font-size:18px; font-weight:900; color:var(--status-warning);">${skippedCount}</div>
+            </div>
+            <div class="q-stat-box" style="border-color:var(--status-info-border); padding:9px 6px; text-align:center;">
+                <div style="font-size:10px; color:var(--text-secondary); font-weight:800;">🆕 NEW</div>
+                <div style="font-size:18px; font-weight:900; color:var(--status-info);">${unattemptedCount}</div>
+            </div>
+        </div>
+    ` : '';
+
+    const resumeBtnHtml = st.hasInProgress ? `
+        <button type="button" onclick="window._qeLaunchFromStudio('resume')" class="btn-exam" style="width:100%; background:linear-gradient(135deg, #10b981, #059669); color:#ffffff; border:none; padding:13px 16px; font-size:14px; font-weight:900; border-radius:12px; display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; text-align:left;">
+            <div>
+                <div>▶️ Resume Unfinished Session (${st.inProg.practiceMode === 'instant' ? '⚡ Instant' : '📝 Timed'})</div>
+                <div style="font-size:11.5px; font-weight:500; opacity:0.92; margin-top:2px;">Continue right where you paused (${inProgAnsweredCount}/${total} answered)</div>
+            </div>
+            <span style="font-size:18px;">&rarr;</span>
+        </button>
+    ` : '';
+
+    const modeCtaLabel = st.selectedMode === 'instant'
+        ? `⚡ Start Instant Learning (${matchedNow.length} Question${matchedNow.length === 1 ? '' : 's'})`
+        : `📝 Start Timed Test (${matchedNow.length} Question${matchedNow.length === 1 ? '' : 's'})`;
+
+    mc.innerHTML = `
+        <div class="qe-studio-card page-transition">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+                <div style="min-width:0; flex:1;">
+                    <div style="font-size:11px; font-weight:900; color:var(--accent-primary); text-transform:uppercase; letter-spacing:0.6px;">🎯 Practice Launch Studio</div>
+                    <h2 style="margin:3px 0 4px 0; font-size:20px; font-weight:900; color:var(--text-primary); line-height:1.3;">${safeLeaf}</h2>
+                    <div style="font-size:12px; color:var(--text-secondary);">${safePath} • <b>${total}</b> Total MCQs</div>
+                </div>
+                <button type="button" class="btn-exam" onclick="goBack()" style="padding:7px 12px; font-size:12px;">❮ Back</button>
+            </div>
+
+            ${statsBarHtml}
+            ${resumeBtnHtml}
+
+            <div style="margin-top:8px;">
+                <div style="font-size:11px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px;">1. Choose Practice Mode</div>
+                <div class="qe-mode-grid">
+                    <button type="button" class="qe-mode-card ${st.selectedMode === 'instant' ? 'active' : ''}" onclick="window._qeSetStudioMode('instant')">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size:14.5px; font-weight:900;">⚡ Instant Learning</span>
+                            ${st.selectedMode === 'instant' ? '<span style="font-size:11px; font-weight:900; color:var(--accent-primary);">SELECTED ✓</span>' : ''}
+                        </div>
+                        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px; line-height:1.45;">
+                            Instant green/red check after every question, auto-expanded solution &amp; 1-Tap Ask AI.
+                        </div>
+                    </button>
+                    <button type="button" class="qe-mode-card ${st.selectedMode === 'timed' ? 'active' : ''}" onclick="window._qeSetStudioMode('timed')">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size:14.5px; font-weight:900;">📝 Timed Test Mode</span>
+                            ${st.selectedMode === 'timed' ? '<span style="font-size:11px; font-weight:900; color:var(--accent-primary);">SELECTED ✓</span>' : ''}
+                        </div>
+                        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px; line-height:1.45;">
+                            Real exam simulation — answer all questions first, then submit for rank &amp; analytics.
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:14px; padding:13px 14px; margin-bottom:16px;">
+                <div style="font-size:11px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px;">2. Smart Question Filter</div>
+                <div class="qe-chip-row">${chipsHtml}</div>
+                ${diffRowHtml}
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <button type="button" class="btn-exam btn-yellow-glow" onclick="window._qeLaunchFromStudio('filtered')" ${matchedNow.length === 0 ? 'disabled' : ''} style="width:100%; padding:14px 18px; font-size:15px; font-weight:900; border-radius:12px;">
+                    ${modeCtaLabel} &rarr;
+                </button>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="btn-exam" onclick="if(typeof window.launchFolderAsTimedCbt==='function') window.launchFolderAsTimedCbt('${st.targetPath.replace(/'/g, "\\'")}')" style="flex:1; min-width:170px; padding:10px 14px; font-size:12.5px; background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border);">
+                        🖥️ Open in NTA CBT Simulator
+                    </button>
+                    ${(st.hasPreviousHistory || st.hasInProgress) ? `<button type="button" class="btn-exam" onclick="window._qeLaunchFromStudio('reset')" style="flex:1; min-width:170px; padding:10px 14px; font-size:12.5px; background:var(--bg-elevated); color:var(--text-secondary); border:1px solid var(--border-strong);">🔄 Reset Topic History</button>` : ''}
+                </div>
+            </div>
+        </div>
+    `;
 }
 
 function jumpToQuestion(idx) {
@@ -1200,8 +1485,22 @@ function jumpToQuestion(idx) {
     stopQuestionTimer();
     currentIndex = idx;
     renderQuizInterface();
-    startQuestionTimer();
+    const targetQ = currentQuestions[currentIndex];
+    if (!(currentPracticeMode === 'instant' && targetQ && instantRevealedMap[targetQ.id])) {
+        startQuestionTimer();
+    }
 }
+
+window.askAiAboutQuizQuestionByIndex = function(idx) {
+    if (!Array.isArray(currentQuestions) || !currentQuestions[idx]) return;
+    const q = currentQuestions[idx];
+    const uAns = userAnswers ? userAnswers[q.id] : undefined;
+    if (typeof window.askAiAboutQuestion === 'function') {
+        window.askAiAboutQuestion(q, uAns, { quizPath: currentQuizPath });
+    } else if (typeof openAIModal === 'function') {
+        openAIModal();
+    }
+};
 
 async function flagQuestionDoubt(qId) {
     let q = currentQuestions.find(item => item.id === qId);
@@ -1250,10 +1549,24 @@ function renderQuizInterface() {
     const q = currentQuestions[currentIndex];
     const uAns = userAnswers[q.id];
     const total = currentQuestions.length;
-    const attemptedCount = Object.keys(userAnswers).filter(k => {
-        const v = userAnswers[k];
-        return v !== undefined && v !== null && String(v).trim() !== '';
-    }).length;
+    const isInstant = currentPracticeMode === 'instant';
+    const isRevealed = isInstant && Boolean(instantRevealedMap[q.id]);
+    const isRightNow = isRevealed && _qeIsAnsweredCorrectly(q, uAns);
+
+    let attemptedCount = 0;
+    let instantCorrectCount = 0;
+    let instantWrongCount = 0;
+    currentQuestions.forEach(item => {
+        const v = userAnswers[item.id];
+        if (v !== undefined && v !== null && String(v).trim() !== '') {
+            attemptedCount++;
+            if (isInstant && instantRevealedMap[item.id]) {
+                if (_qeIsAnsweredCorrectly(item, v)) instantCorrectCount++;
+                else instantWrongCount++;
+            }
+        }
+    });
+
     const isBookmarked = Array.isArray(userBookmarks) && userBookmarks.includes(q.id);
     const isNumerical = q.questionType === 'numerical';
     const safeQId = String(q.id || '').replace(/'/g, "\\'");
@@ -1265,10 +1578,16 @@ function renderQuizInterface() {
         let bg = 'var(--bg-elevated, #0f172a)';
         let color = 'var(--text-secondary, #94a3b8)';
         let border = 'var(--border-strong, rgba(255,255,255,0.14))';
+
         if (isCurr) {
             bg = 'var(--primary-yellow, #fdb813)';
             color = '#000000';
             border = 'var(--primary-yellow, #fdb813)';
+        } else if (isInstant && instantRevealedMap[item.id] && isAns) {
+            const ok = _qeIsAnsweredCorrectly(item, ansVal);
+            bg = ok ? 'rgba(16, 185, 129, 0.22)' : 'rgba(239, 68, 68, 0.22)';
+            color = ok ? '#10b981' : '#ef4444';
+            border = ok ? 'rgba(16, 185, 129, 0.6)' : 'rgba(239, 68, 68, 0.6)';
         } else if (isAns) {
             bg = 'rgba(16, 185, 129, 0.22)';
             color = '#10b981';
@@ -1282,25 +1601,85 @@ function renderQuizInterface() {
         const numVal = (uAns !== undefined && uAns !== null) ? String(uAns) : '';
         const safeVal = window.escapeHtml ? window.escapeHtml(numVal) : numVal;
         answerAreaHtml = `
-            <div style="background:var(--bg-elevated, #0d1527); border:1.5px solid var(--border-strong, rgba(255,255,255,0.15)); border-radius:12px; padding:16px; margin-bottom:18px;">
+            <div style="background:var(--bg-elevated, #0d1527); border:1.5px solid var(--border-strong, rgba(255,255,255,0.15)); border-radius:12px; padding:16px; margin-bottom:16px;">
                 <label style="display:block; font-size:12px; font-weight:800; color:var(--primary-yellow, #fdb813); text-transform:uppercase; margin-bottom:8px;">🔢 Enter Numerical / Integer Answer</label>
-                <div style="display:flex; gap:10px; align-items:center;">
-                    <input type="text" inputmode="decimal" id="quizNumericalInput" class="input-field" value="${safeVal}" placeholder="Type exact numeric value (e.g. 42 or 3.14)" oninput="selectNumericalAnswer(this.value)" style="margin-bottom:0; flex:1; font-size:16px; font-weight:800;">
-                    <button type="button" class="btn-exam" onclick="selectNumericalAnswer(''); const inp=document.getElementById('quizNumericalInput'); if(inp){inp.value=''; inp.focus();}" style="padding:10px 14px; font-size:12px;">Clear</button>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                    <input type="text" inputmode="decimal" id="quizNumericalInput" class="input-field" value="${safeVal}" ${isRevealed ? 'disabled' : ''} placeholder="Type exact numeric value (e.g. 42 or 3.14)" oninput="selectNumericalAnswer(this.value)" onkeydown="if(event.key==='Enter' && currentPracticeMode==='instant' && !instantRevealedMap['${safeQId}']){ event.preventDefault(); checkInstantNumericalAnswer(); }" style="margin-bottom:0; flex:1; min-width:170px; font-size:16px; font-weight:800;">
+                    ${isInstant && !isRevealed
+                        ? `<button type="button" class="btn-exam btn-green-glow" onclick="checkInstantNumericalAnswer()" style="padding:10px 16px; font-size:12.5px;">✓ Check Answer</button>`
+                        : (!isRevealed ? `<button type="button" class="btn-exam" onclick="selectNumericalAnswer(''); const inp=document.getElementById('quizNumericalInput'); if(inp){inp.value=''; inp.focus();}" style="padding:10px 14px; font-size:12px;">Clear</button>` : '')}
                 </div>
             </div>`;
     } else {
+        const correctArr = Array.isArray(q.correctAnswers) && q.correctAnswers.length
+            ? q.correctAnswers
+            : [q.correctAnswer || 'A'];
+
         answerAreaHtml = ['A', 'B', 'C', 'D'].map(opt => {
             const text = q.options ? q.options[opt] : '';
             if (!text) return '';
             const isSelected = uAns === opt;
+            const isTrueCorrect = correctArr.includes(opt);
             const safeOptHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(text) : text;
+
+            let cls = 'quiz-option';
+            let badgeMark = '';
+            if (isRevealed) {
+                cls += ' instant-locked';
+                if (isTrueCorrect) {
+                    cls += ' instant-correct';
+                    badgeMark = `<span style="margin-left:auto; font-size:12px; font-weight:900; color:var(--status-success); padding-left:10px; flex-shrink:0;">✓ Correct</span>`;
+                } else if (isSelected) {
+                    cls += ' instant-wrong';
+                    badgeMark = `<span style="margin-left:auto; font-size:12px; font-weight:900; color:var(--status-danger); padding-left:10px; flex-shrink:0;">✗ Your Pick</span>`;
+                } else {
+                    cls += ' instant-dim';
+                }
+            } else if (isSelected) {
+                cls += ' selected';
+            }
+
             return `
-                <div class="quiz-option ${isSelected ? 'selected' : ''}" id="quizOpt_${opt}" onclick="selectOption('${opt}')">
+                <div class="${cls}" id="quizOpt_${opt}" ${isRevealed ? '' : `onclick="selectOption('${opt}')"`}>
                     <span style="min-width:28px; height:28px; border-radius:50%; background:var(--bg-inset, rgba(255,255,255,0.08)); display:inline-flex; align-items:center; justify-content:center; font-weight:800; font-size:12.5px; margin-right:12px; flex-shrink:0;">${opt}</span>
                     <span style="flex:1; min-width:0; word-break:break-word;">${safeOptHtml}</span>
+                    ${badgeMark}
                 </div>`;
         }).join('');
+    }
+
+    // Instant Learning Feedback & Auto-Expanded Explanation Drawer
+    let instantDrawerHtml = '';
+    if (isRevealed) {
+        const spentSec = Math.max(1, Math.round((Number(timeSpent[q.id]) || 0) / 1000));
+        const correctLabel = isNumerical
+            ? `${window.escapeHtml ? window.escapeHtml(String(q.numericalAnswer ?? '')) : String(q.numericalAnswer ?? '')}${Number(q.numericalTolerance) > 0 ? ` (±${q.numericalTolerance})` : ''}`
+            : `Option ${(Array.isArray(q.correctAnswers) && q.correctAnswers.length ? q.correctAnswers : [q.correctAnswer || 'A']).join(', ')}`;
+        const expHtml = typeof window.sanitizeHtml === 'function'
+            ? window.sanitizeHtml(q.explanation || 'No detailed explanation provided yet. Tap Ask AI for an instant NCERT-aligned walkthrough!')
+            : (q.explanation || 'No detailed explanation provided yet.');
+
+        instantDrawerHtml = `
+            <div class="qe-instant-verdict ${isRightNow ? 'is-correct' : 'is-wrong'}">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+                    <div>
+                        <div style="font-size:15px; font-weight:900; color:${isRightNow ? 'var(--status-success)' : 'var(--status-danger)'};">
+                            ${isRightNow ? '✅ Spot On! (+4 Marks)' : `❌ Incorrect (-1 Mark) • Correct: ${correctLabel}`}
+                        </div>
+                        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+                            ⏱ Time on this question: <b>${spentSec}s</b>${!isRightNow ? ' • Added automatically to your SRS Mistake Queue 🧠' : ''}
+                        </div>
+                    </div>
+                    <button type="button" class="${isRightNow ? 'qe-ask-ai-subtle-btn' : 'qe-ask-ai-wrong-btn'}" onclick="window.askAiAboutQuizQuestionByIndex(${currentIndex})">
+                        ${isRightNow ? '✨ Explain Deeper with AI' : '✨ Ask AI Why I Got This Wrong'}
+                    </button>
+                </div>
+                <div id="instantExpBox" style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px; font-size:13.8px; line-height:1.65; color:var(--text-primary);">
+                    <strong style="color:var(--accent-primary); display:block; margin-bottom:6px;">📖 Official Explanation:</strong>
+                    <div>${expHtml}</div>
+                </div>
+            </div>
+        `;
     }
 
     const qHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(q.question || '') : (q.question || '');
@@ -1309,12 +1688,16 @@ function renderQuizInterface() {
     const elapsedSec = Math.floor((timeSpent[q.id] || 0) / 1000);
     const initTimerStr = `⏱ ${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
 
+    const modeBadgeHtml = isInstant
+        ? `<span style="font-size:11px; font-weight:900; color:#38bdf8; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); padding:3px 9px; border-radius:999px;">⚡ Instant Mode • ✅${instantCorrectCount} ❌${instantWrongCount}</span>`
+        : `<span style="font-size:11.5px; font-weight:800; color:var(--status-success, #10b981); background:var(--status-success-bg, rgba(16,185,129,0.14)); border:1px solid var(--status-success-border, rgba(16,185,129,0.4)); padding:3px 9px; border-radius:999px;" id="quizAttemptedPill">${attemptedCount}/${total} Answered</span>`;
+
     mc.innerHTML = `
         <div class="card page-transition" style="max-width:860px; margin:0 auto;">
             <div class="quiz-header" style="flex-wrap:wrap; gap:10px;">
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <span style="font-weight:900; font-size:14.5px; color:var(--text-primary);">Question ${currentIndex + 1} <span style="opacity:0.65;">/ ${total}</span></span>
-                    <span style="font-size:11.5px; font-weight:800; color:var(--status-success, #10b981); background:var(--status-success-bg, rgba(16,185,129,0.14)); border:1px solid var(--status-success-border, rgba(16,185,129,0.4)); padding:3px 9px; border-radius:999px;" id="quizAttemptedPill">${attemptedCount}/${total} Answered</span>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span style="font-weight:900; font-size:14.5px; color:var(--text-primary);">Q${currentIndex + 1} <span style="opacity:0.65;">/ ${total}</span></span>
+                    ${modeBadgeHtml}
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <div class="quiz-timer" id="qTimerDisplay">${initTimerStr}</div>
@@ -1332,10 +1715,13 @@ function renderQuizInterface() {
             ${q.imageUrl ? `<img src="${q.imageUrl}" alt="Question Diagram" class="quiz-image" onclick="openStudentDiagramLightbox(this.src, 'Question Diagram')">` : ''}
 
             <div id="quizOptionsWrap">${answerAreaHtml}</div>
+            ${instantDrawerHtml}
 
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:20px; padding-top:16px; border-top:1px solid var(--border-subtle, rgba(255,255,255,0.08));">
-                <button type="button" class="btn-exam" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''} style="min-width:104px;">❮ Prev</button>
-                <button type="button" id="btnAnytimeSubmit" class="btn-exam btn-anytime-submit" onclick="window.triggerAnytimeQuizSubmit()" style="flex:1; min-width:155px; max-width:250px;">✅ Submit (${attemptedCount}/${total})</button>
+                <button type="button" class="btn-exam" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''} style="min-width:100px;">❮ Prev</button>
+                <button type="button" id="btnAnytimeSubmit" class="btn-exam btn-anytime-submit" onclick="window.triggerAnytimeQuizSubmit()" style="flex:1; min-width:155px; max-width:260px;">
+                    ${isInstant ? `🏁 Finish &amp; Report (${attemptedCount}/${total})` : `✅ Submit (${attemptedCount}/${total})`}
+                </button>
                 ${isLast
                     ? `<button type="button" class="btn-exam btn-yellow-glow" onclick="submitQuiz(false)" style="min-width:118px; background:var(--primary-yellow); color:#000; border:none;">Finish ✓</button>`
                     : `<button type="button" class="btn-exam btn-yellow-glow" onclick="nextQuestion()" style="min-width:104px; background:var(--primary-yellow); color:#000; border:none;">Next ❯</button>`}
@@ -1343,8 +1729,7 @@ function renderQuizInterface() {
         </div>
     `;
 
-    // Delegated click-to-zoom for any inline diagram images inside question text
-    mc.querySelectorAll('.mcq-diagram-card img, .mcq-question-text-img-wrap img').forEach(img => {
+    mc.querySelectorAll('.mcq-diagram-card img, .mcq-question-text-img-wrap img, .mcq-explanation-img-wrap img').forEach(img => {
         img.onclick = () => openStudentDiagramLightbox(img.src, img.alt || 'Diagram');
     });
 
@@ -1355,6 +1740,8 @@ function renderQuizInterface() {
             const elO = document.getElementById('quizOpt_' + opt);
             if (elO) renderMathInElement(elO, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
         });
+        const elExp = document.getElementById('instantExpBox');
+        if (elExp) renderMathInElement(elExp, { delimiters: QUIZ_MATH_DELIMS, throwOnError: false });
     }
 
     if (typeof window.__mcqsSyncQuizAndAntiCheatState === 'function') {
@@ -1365,6 +1752,24 @@ function renderQuizInterface() {
 function selectOption(opt) {
     const q = currentQuestions[currentIndex];
     if (!q) return;
+
+    if (currentPracticeMode === 'instant') {
+        if (instantRevealedMap[q.id]) return; // Locked after instant check
+        stopQuestionTimer();
+        userAnswers[q.id] = opt;
+        instantRevealedMap[q.id] = true;
+        const isRight = _qeIsAnsweredCorrectly(q, opt);
+        _qeRecordSingleInstantMastery(q, opt);
+        if (typeof window.recordMcqsSrsOutcome === 'function') {
+            window.recordMcqsSrsOutcome(q.id, isRight, q.path || currentQuizPath);
+        }
+        if (typeof window.saveLiveQuizSessionProgress === 'function') {
+            window.saveLiveQuizSessionProgress();
+        }
+        renderQuizInterface();
+        return;
+    }
+
     if (userAnswers[q.id] === opt) {
         delete userAnswers[q.id];
     } else {
@@ -1378,7 +1783,7 @@ function selectOption(opt) {
 
 function selectNumericalAnswer(val) {
     const q = currentQuestions[currentIndex];
-    if (!q) return;
+    if (!q || (currentPracticeMode === 'instant' && instantRevealedMap[q.id])) return;
     const cleaned = String(val ?? '').trim();
     if (!cleaned) delete userAnswers[q.id];
     else userAnswers[q.id] = cleaned;
@@ -1392,9 +1797,35 @@ function selectNumericalAnswer(val) {
         return v !== undefined && v !== null && String(v).trim() !== '';
     }).length;
     const subBtn = document.getElementById('btnAnytimeSubmit');
-    if (subBtn) subBtn.innerText = `✅ Submit (${attemptedCount}/${total})`;
+    if (subBtn) subBtn.innerText = currentPracticeMode === 'instant'
+        ? `🏁 Finish & Report (${attemptedCount}/${total})`
+        : `✅ Submit (${attemptedCount}/${total})`;
     const pill = document.getElementById('quizAttemptedPill');
     if (pill) pill.innerText = `${attemptedCount}/${total} Answered`;
+}
+
+function checkInstantNumericalAnswer() {
+    const q = currentQuestions[currentIndex];
+    if (!q || currentPracticeMode !== 'instant' || instantRevealedMap[q.id]) return;
+    const inp = document.getElementById('quizNumericalInput');
+    const cleaned = String(inp ? inp.value : (userAnswers[q.id] || '')).trim();
+    if (!cleaned) {
+        if (typeof showNotification === 'function') showNotification('⚠️ Enter a numerical value before checking.');
+        if (inp) inp.focus();
+        return;
+    }
+    stopQuestionTimer();
+    userAnswers[q.id] = cleaned;
+    instantRevealedMap[q.id] = true;
+    const isRight = _qeIsAnsweredCorrectly(q, cleaned);
+    _qeRecordSingleInstantMastery(q, cleaned);
+    if (typeof window.recordMcqsSrsOutcome === 'function') {
+        window.recordMcqsSrsOutcome(q.id, isRight, q.path || currentQuizPath);
+    }
+    if (typeof window.saveLiveQuizSessionProgress === 'function') {
+        window.saveLiveQuizSessionProgress();
+    }
+    renderQuizInterface();
 }
 
 function nextQuestion() {
@@ -1403,7 +1834,10 @@ function nextQuestion() {
         currentIndex++;
         if (typeof window.saveLiveQuizSessionProgress === 'function') window.saveLiveQuizSessionProgress();
         renderQuizInterface();
-        startQuestionTimer();
+        const q = currentQuestions[currentIndex];
+        if (!(currentPracticeMode === 'instant' && q && instantRevealedMap[q.id])) {
+            startQuestionTimer();
+        }
     }
 }
 
@@ -1413,15 +1847,54 @@ function prevQuestion() {
         currentIndex--;
         if (typeof window.saveLiveQuizSessionProgress === 'function') window.saveLiveQuizSessionProgress();
         renderQuizInterface();
-        startQuestionTimer();
+        const q = currentQuestions[currentIndex];
+        if (!(currentPracticeMode === 'instant' && q && instantRevealedMap[q.id])) {
+            startQuestionTimer();
+        }
     }
+}
+
+// PC High-Speed Keyboard Shortcuts (A-D / 1-4 to answer, Left/Right arrows, Enter for Next in Instant Mode)
+if (!window._mcqsQuizShortcutsBound) {
+    window._mcqsQuizShortcutsBound = true;
+    document.addEventListener('keydown', (e) => {
+        if (!document.body.classList.contains('mcqs-quiz-screen-active')) return;
+        const aiModal = document.getElementById('aiModal');
+        if (aiModal && aiModal.style.display === 'flex') return;
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        const q = currentQuestions[currentIndex];
+        if (!q) return;
+
+        const keyMap = { '1': 'A', '2': 'B', '3': 'C', '4': 'D', 'a': 'A', 'b': 'B', 'c': 'C', 'd': 'D' };
+        const mapped = keyMap[String(e.key || '').toLowerCase()];
+        if (mapped && q.questionType !== 'numerical' && q.options && q.options[mapped]) {
+            e.preventDefault();
+            selectOption(mapped);
+            return;
+        }
+        if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            nextQuestion();
+        } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            prevQuestion();
+        } else if (e.key === 'Enter' && currentPracticeMode === 'instant' && instantRevealedMap[q.id]) {
+            e.preventDefault();
+            if (currentIndex < currentQuestions.length - 1) nextQuestion();
+        }
+    });
 }
 
 let qStartTime = 0;
 function startQuestionTimer() {
-    qStartTime = Date.now();
     if (!currentQuestions[currentIndex]) return;
     const qId = currentQuestions[currentIndex].id;
+    if (currentPracticeMode === 'instant' && instantRevealedMap[qId]) return;
+
+    qStartTime = Date.now();
     if (!timeSpent[qId]) timeSpent[qId] = 0;
 
     if (currentTimer) clearInterval(currentTimer);
@@ -1648,7 +2121,9 @@ async function submitQuiz(skipConfirm = false) {
         showNotification('✈️ Offline Score Saved! It will auto-sync to your rank & streak once internet returns.');
     }
 
-    _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown);
+    currentPracticeMode = 'timed';
+instantRevealedMap = {};
+_renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown);
 }
 
 function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown = null) {
@@ -1752,28 +2227,46 @@ function _renderQuizReview(filterMode) {
             <div style="font-weight:500; font-size:15px; margin-bottom:15px; color:var(--text-primary);" id="revQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
             ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid var(--border-subtle); cursor:zoom-in;" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
             
-            <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:15px;">
-                ${['A', 'B', 'C', 'D'].map(opt => {
-                    let text = q.options ? q.options[opt] : '';
-                    if (!text) return '';
-                    let isTrueCorrect = Array.isArray(q.correctAnswers) && q.correctAnswers.includes(opt);
-                    let isUserSelect = (uAns === opt);
-                    let optCls = isTrueCorrect ? 'q-review-opt is-correct' : (isUserSelect ? 'q-review-opt is-wrong' : 'q-review-opt');
+            ${q.questionType === 'numerical' ? `
+             <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+                 <div style="flex:1; min-width:140px; padding:10px 13px; border-radius:10px; background:var(--bg-elevated); border:1px solid ${isCorrect ? 'var(--status-success-border)' : (uAns ? 'var(--status-danger-border)' : 'var(--border-subtle)')}; font-size:13px;">
+                     <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">YOUR ANSWER</div>
+                     <div style="font-size:16px; font-weight:900; color:${isCorrect ? 'var(--status-success)' : (uAns ? 'var(--status-danger)' : 'var(--text-secondary)')};">${uAns ? window.escapeHtml(String(uAns)) : 'Skipped'}</div>
+                 </div>
+                 <div style="flex:1; min-width:140px; padding:10px 13px; border-radius:10px; background:var(--status-success-bg); border:1px solid var(--status-success-border); font-size:13px;">
+                     <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">CORRECT ANSWER</div>
+                     <div style="font-size:16px; font-weight:900; color:var(--status-success);">${window.escapeHtml(String(q.numericalAnswer ?? ''))}${Number(q.numericalTolerance) > 0 ? ` (±${q.numericalTolerance})` : ''}</div>
+                 </div>
+             </div>
+         ` : `
+             <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:15px;">
+                 ${['A', 'B', 'C', 'D'].map(opt => {
+                     let text = q.options ? q.options[opt] : '';
+                     if (!text) return '';
+                     let isTrueCorrect = Array.isArray(q.correctAnswers) ? q.correctAnswers.includes(opt) : (q.correctAnswer === opt);
+                     let isUserSelect = (uAns === opt);
+                     let optCls = isTrueCorrect ? 'q-review-opt is-correct' : (isUserSelect ? 'q-review-opt is-wrong' : 'q-review-opt');
 
-                    return `<div class="${optCls}" id="revOpt_${q.id}_${opt}">
-                        <span style="font-weight:bold; font-size:12px; opacity:0.85;">${opt}</span><span>${window.sanitizeHtml(text)}</span>
-                    </div>`;
-                }).join('')}
-            </div>
-            
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <button onclick="toggleViewAnswer('sol_${q.id}')" class="btn-exam" style="padding:8px 14px; font-size:12px;">👁 View Explanation</button>
-                <div style="display:flex; gap:10px;">
-                    <button onclick="bookmarkQuestion('${q.id}')" style="background:transparent; color:var(--text-secondary); border:none; cursor:pointer; font-size:18px;" title="Bookmark">🔖</button>
-                    <button onclick="flagQuestionDoubt('${q.id}')" style="background:transparent; color:var(--status-warning); border:none; cursor:pointer; font-size:18px;" title="Flag Doubt">🚩</button>
-                    <button onclick="openReportModal('${q.id}')" style="background:transparent; color:var(--status-danger); border:none; cursor:pointer; font-size:18px;" title="Report Mistake">🚨</button>
-                </div>
-            </div>
+                     return `<div class="${optCls}" id="revOpt_${q.id}_${opt}">
+                         <span style="font-weight:bold; font-size:12px; opacity:0.85;">${opt}</span><span>${window.sanitizeHtml(text)}</span>
+                     </div>`;
+                 }).join('')}
+             </div>
+         `}
+
+         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                 <button type="button" onclick="toggleViewAnswer('sol_${q.id}')" class="btn-exam" style="padding:8px 14px; font-size:12px;">👁 View Explanation</button>
+                 <button type="button" onclick="window.askAiAboutQuizQuestionByIndex(${index})" class="${(uAns && !isCorrect) ? 'qe-ask-ai-wrong-btn' : 'qe-ask-ai-subtle-btn'}">
+                     ${(uAns && !isCorrect) ? '✨ Ask AI Why I Got This Wrong' : (!uAns ? '✨ Ask AI How to Solve' : '✨ Ask AI Tutor')}
+                 </button>
+             </div>
+             <div style="display:flex; gap:10px;">
+                 <button type="button" onclick="bookmarkQuestion('${q.id}')" style="background:transparent; color:var(--text-secondary); border:none; cursor:pointer; font-size:18px;" title="Bookmark">🔖</button>
+                 <button type="button" onclick="flagQuestionDoubt('${q.id}')" style="background:transparent; color:var(--status-warning); border:none; cursor:pointer; font-size:18px;" title="Flag Doubt">🚩</button>
+                 <button type="button" onclick="openReportModal('${q.id}')" style="background:transparent; color:var(--status-danger); border:none; cursor:pointer; font-size:18px;" title="Report Mistake">🚨</button>
+             </div>
+         </div>
             
             <div id="sol_${q.id}" class="quiz-explanation">
                 <strong style="color:var(--status-warning); display:block; margin-bottom:8px;">Explanation:</strong>

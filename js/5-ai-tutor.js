@@ -179,7 +179,8 @@ function closeAIModal() {
     const routeType = window.McqsRouter
         ? window.McqsRouter.getRoute().type
         : window.location.hash.replace(/^#\/?/, '');
-    if (routeType !== 'quiz' && routeType !== 'admin' && routeType !== 'admin-panel') {
+    const inActiveQuizUi = document.body.classList.contains('mcqs-quiz-screen-active');
+    if (!inActiveQuizUi && routeType !== 'quiz' && routeType !== 'cbt' && routeType !== 'custom-setup' && routeType !== 'admin' && routeType !== 'admin-panel') {
         document.body.classList.remove('hide-bottom-bar');
     }
     if (cropper) { cropper.destroy(); cropper = null; }
@@ -602,8 +603,162 @@ async function _renderDoubtDiary() {
         
         if (typeof renderMathInElement === 'function') {
             document.querySelectorAll('.katex-render-target').forEach(el => {
-                renderMathInElement(el, { delimiters: [ {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}, {left: '\\(', right: '\\)', display: false}, {left: '[', right: ']', display: true} ], throwOnError: false, errorColor: "#fdb813" });
+                renderMathInElement(el, { delimiters: [ {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}, {left: '\\(', right: '\\)', display: false}, {left: '\\[', right: '\\]', display: true} ], throwOnError: false, errorColor: "#fdb813" });
             });
         }
     } catch(e) { mc.innerHTML = `<div class="card"><h2>Error</h2><p>${e.message}</p></div>`; }
 }
+
+// ==========================================
+// PHASE 6.1: 1-TAP "ASK AI WHY I GOT THIS WRONG" SURGICAL BRIDGE
+// Reusable across Instant Learning Mode, Quiz Review & CBT Review (0 extra DB reads)
+// ==========================================
+function _aiStripHtmlKeepMath(dirtyStr) {
+    if (!dirtyStr) return '';
+    return String(dirtyStr)
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
+        .replace(/<td[^>]*>/gi, ' | ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'")
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim();
+}
+
+window.askAiAboutQuestion = async function(qObj, userAnswerVal = null, opts = {}) {
+    if (!qObj || typeof qObj !== 'object') return;
+
+    const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || currentUser || window.currentUser;
+    if (!activeUser) {
+        if (typeof showNotification === 'function') {
+            showNotification('🔒 Sign in with Google to ask the 24/7 AI Tutor why you missed this question.');
+        }
+        if (typeof showAuthModal === 'function') showAuthModal();
+        return;
+    }
+
+    const qText = _aiStripHtmlKeepMath(qObj.rawQuestionText || qObj.question || 'Untitled Question');
+    const isNumerical = qObj.questionType === 'numerical';
+    const hasUserAns = userAnswerVal !== undefined && userAnswerVal !== null && String(userAnswerVal).trim() !== '';
+    const isCorrect = typeof window.evaluateMcqsQuestionAnswer === 'function'
+        ? (hasUserAns && window.evaluateMcqsQuestionAnswer(qObj, userAnswerVal))
+        : Boolean(opts.isCorrect);
+
+    let optionsBlock = '';
+    let correctDisplay = '';
+    let userPickDisplay = hasUserAns ? String(userAnswerVal).trim() : 'Skipped (Not Attempted)';
+
+    if (isNumerical) {
+        const tol = Number(qObj.numericalTolerance) || 0;
+        correctDisplay = String(qObj.numericalAnswer ?? '') + (tol > 0 ? ` (±${tol})` : '');
+        optionsBlock = '(Numerical / Integer Type Question)';
+    } else {
+        const optLines = [];
+        ['A', 'B', 'C', 'D'].forEach(letter => {
+            const rawOpt = qObj.options ? qObj.options[letter] : '';
+            if (rawOpt) optLines.push(`${letter}) ${_aiStripHtmlKeepMath(rawOpt)}`);
+        });
+        optionsBlock = optLines.join('\n');
+
+        const correctKeys = Array.isArray(qObj.correctAnswers) && qObj.correctAnswers.length
+            ? qObj.correctAnswers
+            : [qObj.correctAnswer || 'A'];
+        correctDisplay = correctKeys.map(k => {
+            const txt = qObj.options && qObj.options[k] ? _aiStripHtmlKeepMath(qObj.options[k]) : '';
+            return txt ? `${k}) ${txt}` : k;
+        }).join(' / ');
+
+        if (hasUserAns) {
+            const pickedKey = String(userAnswerVal).trim().toUpperCase();
+            const pickedTxt = qObj.options && qObj.options[pickedKey] ? _aiStripHtmlKeepMath(qObj.options[pickedKey]) : '';
+            userPickDisplay = pickedTxt ? `${pickedKey}) ${pickedTxt}` : pickedKey;
+        }
+    }
+
+    const officialExp = _aiStripHtmlKeepMath(qObj.explanation || '');
+    const pathMeta = String(qObj.path || opts.quizPath || '').trim();
+    const tagsLine = [qObj.pyqTag ? `PYQ: ${qObj.pyqTag}` : '', qObj.ncertRef ? `NCERT: ${qObj.ncertRef}` : ''].filter(Boolean).join(' | ');
+
+    let instructionBlock = '';
+    if (hasUserAns && !isCorrect) {
+        instructionBlock = [
+            'Please diagnose my mistake concisely and clearly for exam preparation:',
+            '1. **Why My Choice Is Wrong:** Pinpoint the exact conceptual trap or calculation error in my chosen answer.',
+            '2. **Correct Step-by-Step Solution:** Walk through the cleanest NCERT-aligned reasoning (use LaTeX math where needed).',
+            '3. **1-Line Exam Shortcut / Memory Hook:** Give one crisp takeaway so I never fall for this trap again.'
+        ].join('\n');
+    } else if (!hasUserAns) {
+        instructionBlock = [
+            'I skipped this question during practice. Please teach me how to solve it fast in an exam:',
+            '1. **Core Concept / Formula:** State the exact NCERT rule or formula needed.',
+            '2. **Step-by-Step Solution:** Walk through the solution clearly (with LaTeX math if applicable).',
+            '3. **Quick Elimination / Memory Tip:** One line to recognize and solve this type quickly next time.'
+        ].join('\n');
+    } else {
+        instructionBlock = [
+            'I answered this correctly, but want deeper conceptual mastery:',
+            '1. **Key Concept Breakdown:** Briefly confirm why the correct option works and why the main distractor fails.',
+            '2. **Exam Twist to Watch For:** Mention one common variation examiners ask on this exact topic.'
+        ].join('\n');
+    }
+
+    const surgicalPrompt = [
+        pathMeta ? `Topic: ${pathMeta}` : '',
+        tagsLine ? `Reference: ${tagsLine}` : '',
+        `Question:\n${qText}`,
+        optionsBlock ? `Options:\n${optionsBlock}` : '',
+        `My Answer: ${userPickDisplay}`,
+        `Official Correct Answer: ${correctDisplay}`,
+        officialExp ? `Official Solution Note: ${officialExp}` : '',
+        '',
+        instructionBlock
+    ].filter(Boolean).join('\n\n');
+
+    // Open clean AI Modal without disturbing underlying Quiz/Review state
+    openAIModal();
+    const idleView = document.getElementById('ai-idle-view');
+    if (idleView) idleView.style.display = 'none';
+
+    const subjectLabel = pathMeta ? pathMeta.split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).slice(0, 3).join(' › ') : 'Quiz Doubt';
+    lastExtractedQuestion = {
+        extractedQuestion: qText.slice(0, 260),
+        subject: subjectLabel
+    };
+
+    const statusBadge = (hasUserAns && !isCorrect)
+        ? `<span style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(239,68,68,0.45); padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:800;">❌ Wrong Pick — Diagnose Mistake</span>`
+        : (!hasUserAns
+            ? `<span style="background:rgba(253,184,19,0.2); color:#fde68a; border:1px solid rgba(253,184,19,0.45); padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:800;">⏭️ Skipped — Teach Solution</span>`
+            : `<span style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid rgba(16,185,129,0.45); padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:800;">✅ Deep Concept Check</span>`);
+
+    const safeSnippet = window.escapeHtml ? window.escapeHtml(qText.slice(0, 175) + (qText.length > 175 ? '…' : '')) : qText.slice(0, 175);
+    const safeUserPick = window.escapeHtml ? window.escapeHtml(userPickDisplay.slice(0, 90)) : userPickDisplay.slice(0, 90);
+    const safeCorrect = window.escapeHtml ? window.escapeHtml(correctDisplay.slice(0, 90)) : correctDisplay.slice(0, 90);
+
+    const compactCardHtml = `
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <div>${statusBadge}</div>
+            <div style="font-weight:700; color:#fff; line-height:1.45;">${safeSnippet}</div>
+            <div style="font-size:12px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.12); padding-top:6px;">
+                <div><b>Your Answer:</b> ${safeUserPick}</div>
+                <div style="color:#6ee7b7; margin-top:2px;"><b>Correct:</b> ${safeCorrect}</div>
+            </div>
+        </div>
+    `;
+
+    appendChatBubble('user', compactCardHtml, qText);
+    aiChatHistory = [{ role: 'user', text: surgicalPrompt }];
+
+    await callAIWorker(
+        { mode: 'chat', text: surgicalPrompt, conversationHistory: [] },
+        3,
+        qText.slice(0, 220)
+    );
+};
