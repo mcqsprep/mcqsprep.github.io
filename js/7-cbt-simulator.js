@@ -1935,6 +1935,17 @@
             return `<tr><td style="text-align:left; font-weight:800;">${_esc(s.name)}</td><td>${s.total}</td><td style="color:var(--status-success);">${s.correct}</td><td style="color:var(--status-danger);">${s.wrong}</td><td style="color:var(--accent-primary); font-weight:900;">${s.marks}</td><td>${acc}%</td></tr>`;
         }).join('');
 
+        let cbtForensicsHtml = '';
+        if (window.McqsForensics && Array.isArray(_state.questions) && _state.questions.length > 0) {
+            const cbtAnalysis = window.McqsForensics.analyzeSession(
+                _state.questions,
+                (q) => res.evalMap[q.id] || { evaluated: false, isCorrect: false },
+                _state.timeSpent || {},
+                { posMark: cfg.posMark || 4, negMark: cfg.negMark ?? 1 }
+            );
+            cbtForensicsHtml = window.McqsForensics.renderPanelHtml(cbtAnalysis, { onFilterClick: 'window.McqsCbtSimulator._renderReview' });
+        }
+
         mc.innerHTML = `
             <div id="mcqsCbtRoot" class="page-transition">
                 <div class="cbt-intro-card" style="max-width:960px;">
@@ -1951,6 +1962,7 @@
                         <div class="cbt-meta-box"><div class="cbt-meta-val" style="color:var(--text-secondary);">⏭ ${res.skippedCount}</div><div class="cbt-meta-lbl">Skipped</div></div>
                     </div>
                     ${rankHtml}
+                    ${cbtForensicsHtml}
                     <div class="cbt-summary-table-wrap">
                         <table class="cbt-summary-table">
                             <thead><tr><th style="text-align:left;">Section</th><th>Qs</th><th>Right</th><th>Wrong</th><th>Marks</th><th>Acc</th></tr></thead>
@@ -1976,6 +1988,16 @@
         const res = _state.lastResult;
         if (!mc || !res) return;
 
+        const qCounts = { q_perfect: 0, q_overtime: 0, q_silly: 0, q_trap: 0 };
+        const qBucketById = {};
+        _state.questions.forEach(q => {
+            const ev = res.evalMap[q.id] || { evaluated: false, isCorrect: false };
+            const sec = Math.round((_state.timeSpent[q.id] || 0) / 1000);
+            const bk = window.McqsForensics ? window.McqsForensics.classifyQuestion(ev.evaluated, ev.isCorrect, sec) : 'conceptual';
+            qBucketById[q.id] = { bk, sec };
+            if (qCounts['q_' + bk] !== undefined) qCounts['q_' + bk]++;
+        });
+
         const numCount = _state.questions.filter(_isNumericalQuestion).length;
         const markedCount = _state.questions.filter(q => _state.statuses[q.id] === 'marked' || _state.statuses[q.id] === 'answered-marked').length;
         const tabs = [
@@ -1984,21 +2006,30 @@
             { id: 'skipped', lbl: `Skipped (${res.skippedCount})` },
             { id: 'marked', lbl: `Marked (${markedCount})` }
         ];
+        if (qCounts.q_silly > 0) tabs.push({ id: 'q_silly', lbl: `🤦 Silly (${qCounts.q_silly})` });
+        if (qCounts.q_trap > 0) tabs.push({ id: 'q_trap', lbl: `🕳️ Traps (${qCounts.q_trap})` });
+        if (qCounts.q_overtime > 0) tabs.push({ id: 'q_overtime', lbl: `🐢 Overtime (${qCounts.q_overtime})` });
+        if (qCounts.q_perfect > 0) tabs.push({ id: 'q_perfect', lbl: `⚡ Perfect (${qCounts.q_perfect})` });
         if (numCount > 0) tabs.push({ id: 'numerical', lbl: `Numericals (${numCount})` });
 
         let itemsHtml = '';
         let shown = 0;
         _state.questions.forEach((q, idx) => {
             const ev = res.evalMap[q.id] || { evaluated: false, isCorrect: false, marks: 0, uAns: null, status: 'not-visited' };
+            const qb = qBucketById[q.id] || { bk: 'skipped', sec: 0 };
             const isNum = _isNumericalQuestion(q);
             if (filterMode === 'wrong' && (!ev.evaluated || ev.isCorrect)) return;
             if (filterMode === 'skipped' && ev.evaluated) return;
             if (filterMode === 'marked' && ev.status !== 'marked' && ev.status !== 'answered-marked') return;
             if (filterMode === 'numerical' && !isNum) return;
+            if (filterMode.startsWith('q_') && ('q_' + qb.bk) !== filterMode) return;
             shown++;
 
             const badge = ev.isCorrect ? `<span class="q-review-badge is-correct">✅ +${ev.marks}</span>`
                 : (!ev.evaluated ? `<span class="q-review-badge is-skipped">⏭ 0</span>` : `<span class="q-review-badge is-wrong">❌ ${ev.marks}</span>`);
+            const quadBadge = (ev.evaluated && window.McqsMistakeBook)
+                ? window.McqsMistakeBook.getQuadrantBadgeHtml(qb.bk, qb.sec)
+                : '';
 
             const ansBlock = isNum ? `
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
@@ -2017,18 +2048,32 @@
                 </div>
             `;
 
+            const showTagger = (!ev.isCorrect || (window.McqsMistakeBook && window.McqsMistakeBook.getEntry(q.id)));
+            const taggerHtml = (showTagger && window.McqsMistakeBook)
+                ? window.McqsMistakeBook.renderInlineTaggerHtml(q, { path: q.path || _state.config?.quizPath || '', userAnswer: ev.uAns || '', quadrant: qb.bk, timeSec: qb.sec })
+                : '';
+
             itemsHtml += `
                 <div class="review-item">
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-                        <span style="color:var(--text-secondary); font-size:11.5px; font-weight:800;">Q${idx + 1} • ${_esc(q.__cbtSection)} • ${Math.floor((_state.timeSpent[q.id] || 0) / 1000)}s</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                            <span style="color:var(--text-secondary); font-size:11.5px; font-weight:800;">Q${idx + 1} • ${_esc(q.__cbtSection)} • ${qb.sec}s</span>
+                            ${quadBadge}
+                        </div>
                         ${badge}
                     </div>
                     ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
                     <div style="font-weight:600; font-size:14px; margin-bottom:10px;">${_san(q.question)}</div>
                     ${q.imageUrl ? `<img src="${_esc(q.imageUrl)}" style="max-height:150px; border-radius:8px; margin-bottom:10px; display:block; cursor:zoom-in;" onclick="if(typeof openStudentDiagramLightbox==='function') openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
                     ${ansBlock}
-                    <button type="button" class="cbt-btn" style="padding:6px 11px; font-size:11.5px;" onclick="if(typeof toggleViewAnswer==='function') toggleViewAnswer('cbtSol_${q.id}')">👁 Explanation</button>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <button type="button" class="cbt-btn" style="padding:6px 11px; font-size:11.5px;" onclick="if(typeof toggleViewAnswer==='function') toggleViewAnswer('cbtSol_${q.id}')">👁 Explanation</button>
+                        <button type="button" onclick="window.McqsCbtSimulator._askAiByIndex(${idx})" style="padding:7px 13px; border-radius:9px; border:none; cursor:pointer; font-family:inherit; font-size:11.5px; font-weight:900; background:${(ev.evaluated && !ev.isCorrect) ? 'linear-gradient(135deg, #7c3aed, #2563eb)' : 'rgba(124,58,237,0.16)'}; color:${(ev.evaluated && !ev.isCorrect) ? '#fff' : '#c084fc'};">
+                            ${(ev.evaluated && !ev.isCorrect) ? '✨ Ask AI Why I Got This Wrong' : '✨ Ask AI Tutor'}
+                        </button>
+                    </div>
                     <div id="cbtSol_${q.id}" class="quiz-explanation"><strong style="color:var(--status-warning); display:block; margin-bottom:5px;">Explanation:</strong>${_san(q.explanation || 'No explanation provided.')}</div>
+                    ${taggerHtml}
                 </div>
             `;
         });
@@ -2037,8 +2082,9 @@
             <div id="mcqsCbtRoot" class="page-transition">
                 <div class="cbt-intro-card" style="max-width:960px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                        <h2 style="margin:0; font-size:18px; font-weight:900;">📚 Detailed NTA Solutions</h2>
-                        <div style="display:flex; gap:6px;">
+                        <h2 style="margin:0; font-size:18px; font-weight:900;">📚 Detailed NTA Solutions &amp; Forensics</h2>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="cbt-btn" onclick="if(typeof window.openMistakeNotebook==='function') window.openMistakeNotebook()">📓 Mistake Book</button>
                             <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator._renderScorecard()">❮ Scorecard</button>
                             <button type="button" class="cbt-btn" onclick="window.McqsCbtSimulator.mountRoute()">🖥️ Hub</button>
                         </div>
@@ -2194,6 +2240,12 @@
         _openSubmitModal,
         _confirmFinalSubmit: () => _finalizeAndScoreExam(false),
         _renderScorecard,
-        _renderReview
+        _renderReview,
+        _askAiByIndex: (idx) => {
+            const q = _state.questions[idx];
+            if (!q || typeof window.askAiAboutQuestion !== 'function') return;
+            const ev = _state.lastResult?.evalMap?.[q.id] || { evaluated: false, isCorrect: false, uAns: null };
+            window.askAiAboutQuestion(q, ev.evaluated ? ev.uAns : null, { quizPath: _state.config?.quizPath || '', isCorrect: ev.isCorrect });
+        }
     };
 })();

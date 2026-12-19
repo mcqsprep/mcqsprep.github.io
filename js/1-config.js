@@ -2686,3 +2686,397 @@ window.McqsOnboarding = (function initMcqsOnboardingV1() {
         _submitGoalModal
     };
 })();
+
+// ==========================================
+// PHASE 6.2: 4-QUADRANT TIME FORENSICS & MISTAKE NOTEBOOK CORE ENGINE
+// Shared by Instant Learning Mode, Post-Quiz Reports, NTA CBT & /mistakes Notebook
+// ==========================================
+window.McqsForensics = (function initMcqsForensicsV1() {
+    function classifyQuestion(isEvaluated, isCorrect, timeSec) {
+        if (!isEvaluated) return 'skipped';
+        const sec = Math.max(0, Number(timeSec) || 0);
+        if (isCorrect) return sec > 90 ? 'overtime' : 'perfect';
+        if (sec < 20) return 'silly';
+        if (sec > 90) return 'trap';
+        return 'conceptual';
+    }
+
+    function _fmtMinSec(totalSec) {
+        const s = Math.max(0, Math.round(totalSec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return m > 0 ? `${m}m ${r}s` : `${r}s`;
+    }
+
+    function analyzeSession(questions, getEvalFn, timeSpentMsMap, opts = {}) {
+        const posMark = Number(opts.posMark) || 4;
+        const negMark = opts.negMark !== undefined ? Number(opts.negMark) : 1;
+        const buckets = { perfect: [], overtime: [], silly: [], trap: [], conceptual: [], skipped: [] };
+        const times = { perfect: 0, overtime: 0, silly: 0, trap: 0, conceptual: 0, skipped: 0 };
+
+        (questions || []).forEach((q, idx) => {
+            const ev = getEvalFn(q, idx) || { evaluated: false, isCorrect: false };
+            const sec = Math.round((Number(timeSpentMsMap?.[q.id]) || 0) / 1000);
+            const qKey = classifyQuestion(ev.evaluated, ev.isCorrect, sec);
+            buckets[qKey].push({ q, idx, sec });
+            times[qKey] += sec;
+        });
+
+        const counts = {
+            perfect: buckets.perfect.length,
+            overtime: buckets.overtime.length,
+            silly: buckets.silly.length,
+            trap: buckets.trap.length,
+            conceptual: buckets.conceptual.length,
+            skipped: buckets.skipped.length
+        };
+
+        const recoverableMarks = (counts.silly + counts.trap) * (posMark + negMark);
+        const speedLeakSec = times.trap + Math.max(0, times.overtime - counts.overtime * 90);
+        return { counts, buckets, times, recoverableMarks, speedLeakSec, posMark, negMark };
+    }
+
+    function renderPanelHtml(analysis, opts = {}) {
+        if (!analysis || !analysis.counts) return '';
+        const c = analysis.counts;
+        const t = analysis.times;
+        const onClickPrefix = opts.onFilterClick || ''; // e.g. "_renderQuizReview" or "window.McqsCbtSimulator._renderReview"
+
+        const cards = [
+            {
+                key: 'q_perfect', icon: '⚡', title: 'Perfect', sub: 'Correct & Fast (≤90s)',
+                count: c.perfect, meta: c.perfect ? `Avg ${Math.round(t.perfect / c.perfect)}s/Q` : 'High-speed mastery',
+                color: '#10b981', bg: 'var(--status-success-bg)', border: 'var(--status-success-border)'
+            },
+            {
+                key: 'q_overtime', icon: '🐢', title: 'Overtime Correct', sub: 'Correct, >90s (Speed Leak)',
+                count: c.overtime, meta: c.overtime ? `Total ${_fmtMinSec(t.overtime)}` : '0 speed leaks!',
+                color: '#38bdf8', bg: 'var(--status-info-bg)', border: 'var(--status-info-border)'
+            },
+            {
+                key: 'q_silly', icon: '🤦', title: 'Silly / Rushed', sub: 'Wrong in <20s (Impulse)',
+                count: c.silly, meta: c.silly ? `−${c.silly * (analysis.posMark + analysis.negMark)} swing` : 'Great patience!',
+                color: '#f59e0b', bg: 'var(--status-warning-bg)', border: 'var(--status-warning-border)'
+            },
+            {
+                key: 'q_trap', icon: '🕳️', title: 'Time Traps', sub: 'Wrong after >90s (Rank Killer)',
+                count: c.trap, meta: c.trap ? `${_fmtMinSec(t.trap)} wasted` : '0 time traps!',
+                color: '#ef4444', bg: 'var(--status-danger-bg)', border: 'var(--status-danger-border)'
+            }
+        ];
+
+        const cardsHtml = cards.map(item => {
+            const clickAttr = (onClickPrefix && item.count > 0) ? `onclick="${onClickPrefix}('${item.key}')"` : '';
+            const cursor = (onClickPrefix && item.count > 0) ? 'cursor:pointer;' : 'cursor:default;';
+            return `
+                <div ${clickAttr} style="background:${item.bg}; border:1.5px solid ${item.border}; border-left:4px solid ${item.color}; border-radius:12px; padding:11px 12px; text-align:left; ${cursor} transition:transform 0.14s ease;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                        <span style="font-size:12px; font-weight:900; color:${item.color};">${item.icon} ${item.title}</span>
+                        <span style="font-size:20px; font-weight:900; color:var(--text-primary);">${item.count}</span>
+                    </div>
+                    <div style="font-size:10.5px; color:var(--text-secondary); margin-top:2px;">${item.sub}</div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:10.5px; font-weight:800; color:${item.color};">
+                        <span>${item.meta}</span>
+                        ${(onClickPrefix && item.count > 0) ? '<span>Inspect &rarr;</span>' : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        let insightText = '🎯 Clean execution! Zero Silly Mistakes and zero Time Traps in this session.';
+        if (analysis.recoverableMarks > 0) {
+            insightText = `💡 <b>Score Recovery Blueprint:</b> Fixing your <b>${c.silly} Silly</b> + <b>${c.trap} Time Trap</b> mistake${(c.silly + c.trap) === 1 ? '' : 's'} recovers <b>+${analysis.recoverableMarks} Marks</b>${analysis.speedLeakSec > 10 ? ` and saves <b>${_fmtMinSec(analysis.speedLeakSec)}</b>` : ''}.`;
+        } else if (c.overtime > 0) {
+            insightText = `⏱️ <b>Speed Tip:</b> You got <b>${c.overtime}</b> question${c.overtime === 1 ? '' : 's'} right in >90s. Practice timed drills to save <b>${_fmtMinSec(analysis.speedLeakSec)}</b>.`;
+        } else if (c.conceptual > 0) {
+            insightText = `📚 <b>Concept Focus:</b> Your <b>${c.conceptual}</b> wrong answer${c.conceptual === 1 ? '' : 's'} took 20–90s (conceptual gaps). Tag them below into your Mistake Notebook!`;
+        }
+
+        return `
+            <div style="max-width:740px; margin:16px auto 20px auto; text-align:left; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:15px; padding:15px 16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div>
+                        <div style="font-size:11px; font-weight:900; color:var(--accent-primary); text-transform:uppercase; letter-spacing:0.4px;">🔬 4-Quadrant Behavioral Time Forensics</div>
+                        <div style="font-size:11.5px; color:var(--text-secondary);">Tap any card to review only those questions${c.conceptual > 0 ? ` • Plus ${c.conceptual} Standard Wrong (20–90s)` : ''}</div>
+                    </div>
+                    <button type="button" onclick="if(typeof window.openMistakeNotebook==='function') window.openMistakeNotebook();" style="background:var(--bg-card); border:1px solid var(--accent-border); color:var(--accent-primary); border-radius:9px; padding:6px 11px; font-size:11.5px; font-weight:800; cursor:pointer; font-family:inherit;">📓 Mistake Notebook</button>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(155px, 1fr)); gap:9px; margin-bottom:10px;">${cardsHtml}</div>
+                <div style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:10px; padding:9px 12px; font-size:12px; color:var(--text-primary); line-height:1.5;">${insightText}</div>
+            </div>
+        `;
+    }
+
+    return { classifyQuestion, analyzeSession, renderPanelHtml };
+})();
+
+window.McqsMistakeBook = (function initMcqsMistakeBookV1() {
+    const STORAGE_PREFIX = 'mcqsprep_mistake_notebook_v1_';
+    const CLOUD_DOC_ID = '__mistake_notebook_v1__';
+    const MAX_ITEMS = 400;
+    const _qRegistry = new Map();
+    let _cloudSaveTimer = null;
+
+    const REASONS = [
+        { id: 'conceptual', icon: '🧠', label: 'Conceptual Gap', color: '#a855f7', bg: 'rgba(168,85,247,0.16)', border: 'rgba(168,85,247,0.45)' },
+        { id: 'silly', icon: '🤦', label: 'Silly Mistake', color: '#f59e0b', bg: 'rgba(245,158,11,0.16)', border: 'rgba(245,158,11,0.45)' },
+        { id: 'formula', icon: '📐', label: 'Forgot Formula', color: '#38bdf8', bg: 'rgba(56,189,248,0.16)', border: 'rgba(56,189,248,0.45)' },
+        { id: 'calculation', icon: '🔢', label: 'Calculation Error', color: '#ef4444', bg: 'rgba(239,68,68,0.16)', border: 'rgba(239,68,68,0.45)' }
+    ];
+
+    function _uid() {
+        const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+        return u ? u.uid : null;
+    }
+
+    function _key() { return STORAGE_PREFIX + (_uid() || 'guest'); }
+
+    function _readMap() {
+        try {
+            const raw = localStorage.getItem(_key());
+            const parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch (e) { return {}; }
+    }
+
+    function _scheduleCloudSync(mapObj) {
+        const uid = _uid();
+        if (!uid || typeof db === 'undefined' || navigator.onLine === false) return;
+        clearTimeout(_cloudSaveTimer);
+        _cloudSaveTimer = setTimeout(() => {
+            db.collection('users').doc(uid).collection('progress').doc(CLOUD_DOC_ID).set({
+                items: mapObj,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: false }).catch(() => {});
+        }, 900);
+    }
+
+    function _writeMap(mapObj, syncCloud = true) {
+        const keys = Object.keys(mapObj);
+        if (keys.length > MAX_ITEMS) {
+            keys.sort((a, b) => (Number(mapObj[a]?.resolved) - Number(mapObj[b]?.resolved)) || ((mapObj[b]?.updatedAt || 0) - (mapObj[a]?.updatedAt || 0)));
+            keys.slice(MAX_ITEMS).forEach(k => delete mapObj[k]);
+        }
+        try { localStorage.setItem(_key(), JSON.stringify(mapObj)); } catch (e) {}
+        if (syncCloud) _scheduleCloudSync(mapObj);
+    }
+
+    function _stripPlain(html) {
+        return String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function _buildEntryBase(qObj, meta = {}, prev = {}) {
+        const q = qObj || {};
+        const isNum = q.questionType === 'numerical';
+        const correctDisp = isNum
+            ? String(q.numericalAnswer ?? '')
+            : (Array.isArray(q.correctAnswers) && q.correctAnswers.length ? q.correctAnswers.join(', ') : (q.correctAnswer || prev.correctDisplay || ''));
+
+        const qSnap = q.question ? {
+            question: String(q.question).slice(0, 1200),
+            options: q.options || null,
+            correctAnswers: Array.isArray(q.correctAnswers) ? q.correctAnswers : (q.correctAnswer ? [q.correctAnswer] : []),
+            questionType: q.questionType || 'mcq',
+            numericalAnswer: q.numericalAnswer ?? null,
+            numericalTolerance: q.numericalTolerance ?? 0,
+            explanation: String(q.explanation || '').slice(0, 1400),
+            pyqTag: q.pyqTag || '',
+            ncertRef: q.ncertRef || ''
+        } : (prev.qSnap || null);
+
+        return {
+            id: String(q.id || prev.id),
+            path: String(q.path || meta.path || prev.path || ''),
+            questionText: _stripPlain(q.rawQuestionText || q.question || prev.questionText || '').slice(0, 260),
+            explanation: String(q.explanation || prev.explanation || '').slice(0, 1400),
+            correctAnswers: Array.isArray(q.correctAnswers) ? q.correctAnswers : (prev.correctAnswers || []),
+            correctDisplay: correctDisp || prev.correctDisplay || '',
+            userAnswer: meta.userAnswer !== undefined ? String(meta.userAnswer || '') : (prev.userAnswer || ''),
+            quadrant: meta.quadrant || prev.quadrant || '',
+            timeSec: meta.timeSec !== undefined ? Number(meta.timeSec) : (prev.timeSec || 0),
+            pyqTag: q.pyqTag || prev.pyqTag || '',
+            ncertRef: q.ncertRef || prev.ncertRef || '',
+            reason: prev.reason || '',
+            note: prev.note || '',
+            resolved: Boolean(prev.resolved),
+            qSnap,
+            updatedAt: Date.now()
+        };
+    }
+
+    function registerQuestion(qObj, meta = {}) {
+        if (!qObj || !qObj.id) return;
+        _qRegistry.set(String(qObj.id), { qObj, meta });
+    }
+
+    function getEntry(qId) {
+        if (!qId) return null;
+        return _readMap()[String(qId)] || null;
+    }
+
+    function getAll() {
+        const m = _readMap();
+        return Object.values(m).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+
+    function getCount() {
+        return Object.values(_readMap()).filter(e => !e.resolved).length;
+    }
+
+    function tagMistake(qObj, reasonId, meta = {}) {
+        const qId = String(qObj?.id || '');
+        if (!qId) return null;
+        const map = _readMap();
+        const prev = map[qId] || {};
+        const nextReason = prev.reason === reasonId ? '' : reasonId;
+        const entry = _buildEntryBase(qObj, meta, prev);
+        entry.reason = nextReason;
+        entry.resolved = false;
+        if (!entry.reason && !entry.note) delete map[qId];
+        else map[qId] = entry;
+        _writeMap(map, true);
+        return map[qId] || null;
+    }
+
+    function saveNote(qId, noteText, qObj = null, meta = {}) {
+        const id = String(qId || '');
+        if (!id) return null;
+        const map = _readMap();
+        const prev = map[id] || {};
+        const reg = _qRegistry.get(id);
+        const entry = _buildEntryBase(qObj || reg?.qObj || { id }, { ...(reg?.meta || {}), ...meta }, prev);
+        entry.note = String(noteText || '').trim().slice(0, 320);
+        entry.resolved = false;
+        if (!entry.reason && !entry.note) delete map[id];
+        else map[id] = entry;
+        _writeMap(map, true);
+        return map[id] || null;
+    }
+
+    function toggleResolved(qId) {
+        const id = String(qId || '');
+        const map = _readMap();
+        if (!map[id]) return;
+        map[id].resolved = !map[id].resolved;
+        map[id].updatedAt = Date.now();
+        _writeMap(map, true);
+    }
+
+    function deleteEntry(qId) {
+        const id = String(qId || '');
+        const map = _readMap();
+        if (!map[id]) return;
+        delete map[id];
+        _writeMap(map, true);
+    }
+
+    async function syncFromCloud() {
+        const uid = _uid();
+        if (!uid || typeof db === 'undefined' || navigator.onLine === false) return;
+        try {
+            const snap = await db.collection('users').doc(uid).collection('progress').doc(CLOUD_DOC_ID).get();
+            if (!snap.exists || !snap.data()?.items) return;
+            const cloudItems = snap.data().items;
+            const localMap = _readMap();
+            let changed = false;
+            Object.keys(cloudItems).forEach(k => {
+                const c = cloudItems[k];
+                const l = localMap[k];
+                if (!l || (Number(c?.updatedAt) || 0) > (Number(l?.updatedAt) || 0)) {
+                    localMap[k] = c;
+                    changed = true;
+                }
+            });
+            if (changed) _writeMap(localMap, false);
+        } catch (e) {}
+    }
+
+    function getQuadrantBadgeHtml(qKey, timeSec = 0) {
+        const secLbl = timeSec ? ` (${Math.round(timeSec)}s)` : '';
+        const badges = {
+            perfect: `<span style="font-size:10.5px; font-weight:900; background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:2px 8px; border-radius:999px;">⚡ Perfect${secLbl}</span>`,
+            overtime: `<span style="font-size:10.5px; font-weight:900; background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:2px 8px; border-radius:999px;">🐢 Overtime${secLbl}</span>`,
+            silly: `<span style="font-size:10.5px; font-weight:900; background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:2px 8px; border-radius:999px;">🤦 Silly/Rushed${secLbl}</span>`,
+            trap: `<span style="font-size:10.5px; font-weight:900; background:var(--status-danger-bg); color:var(--status-danger); border:1px solid var(--status-danger-border); padding:2px 8px; border-radius:999px;">🕳️ Time Trap${secLbl}</span>`
+        };
+        return badges[qKey] || '';
+    }
+
+    function renderInlineTaggerHtml(qObj, meta = {}) {
+        if (!qObj || !qObj.id) return '';
+        registerQuestion(qObj, meta);
+        const qId = String(qObj.id);
+        const safeJsId = qId.replace(/'/g, "\\'");
+        const safeDomId = qId.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const existing = getEntry(qId);
+
+        const pillsHtml = REASONS.map(r => {
+            const active = existing && existing.reason === r.id;
+            return `<button type="button" data-mb-reason="${r.id}" onclick="window.McqsMistakeBook.uiToggleReason('${safeJsId}', '${r.id}', '${safeDomId}')" style="padding:5px 10px; border-radius:999px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit; border:1.5px solid ${active ? r.color : 'var(--border-strong)'}; background:${active ? r.bg : 'var(--bg-card)'}; color:${active ? r.color : 'var(--text-secondary)'}; transition:0.14s ease;">${r.icon} ${r.label}</button>`;
+        }).join('');
+
+        return `
+            <div id="mbInlineBox_${safeDomId}" style="margin-top:12px; background:var(--bg-elevated); border:1px dashed var(--border-strong); border-radius:12px; padding:10px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
+                    <span style="font-size:11px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.3px;">🏷️ Tag Mistake Reason → Mistake Notebook</span>
+                    <span id="mbInlineSaved_${safeDomId}" style="font-size:10.5px; font-weight:800; color:var(--status-success);">${existing ? '✓ Saved in Notebook' : ''}</span>
+                </div>
+                <div id="mbInlinePills_${safeDomId}" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">${pillsHtml}</div>
+                <div style="display:flex; gap:7px; flex-wrap:wrap;">
+                    <input type="text" id="mbInlineNote_${safeDomId}" value="${window.escapeHtml ? window.escapeHtml(existing?.note || '') : (existing?.note || '')}" placeholder="📝 Short takeaway note (e.g. Forgot negative sign / NCERT Pg 142)..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); window.McqsMistakeBook.uiSaveNote('${safeJsId}', '${safeDomId}'); }" onblur="if(this.value.trim()) window.McqsMistakeBook.uiSaveNote('${safeJsId}', '${safeDomId}', true);" style="flex:1; min-width:190px; padding:7px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--bg-card); color:var(--text-primary); font-size:12px; font-family:inherit; margin:0;">
+                    <button type="button" onclick="window.McqsMistakeBook.uiSaveNote('${safeJsId}', '${safeDomId}')" style="padding:7px 12px; border-radius:8px; border:1px solid var(--accent-border); background:var(--accent-soft); color:var(--accent-primary); font-size:11.5px; font-weight:900; cursor:pointer; font-family:inherit;">💾 Save Note</button>
+                </div>
+            </div>
+        `;
+    }
+
+    function uiToggleReason(qId, reasonId, domId) {
+        const reg = _qRegistry.get(String(qId));
+        const res = tagMistake(reg?.qObj || { id: qId }, reasonId, reg?.meta || {});
+        const pillsWrap = document.getElementById('mbInlinePills_' + domId);
+        if (pillsWrap) {
+            pillsWrap.querySelectorAll('button[data-mb-reason]').forEach(btn => {
+                const rid = btn.getAttribute('data-mb-reason');
+                const rMeta = REASONS.find(x => x.id === rid);
+                const active = Boolean(res && res.reason === rid);
+                btn.style.borderColor = active ? rMeta.color : 'var(--border-strong)';
+                btn.style.background = active ? rMeta.bg : 'var(--bg-card)';
+                btn.style.color = active ? rMeta.color : 'var(--text-secondary)';
+            });
+        }
+        const savedEl = document.getElementById('mbInlineSaved_' + domId);
+        if (savedEl) savedEl.innerText = res ? '✓ Saved in Notebook' : '';
+        if (res && typeof showNotification === 'function') {
+            const rm = REASONS.find(x => x.id === res.reason);
+            if (rm) showNotification(`📓 Tagged as ${rm.icon} ${rm.label} in Mistake Notebook!`);
+        }
+    }
+
+    function uiSaveNote(qId, domId, silent = false) {
+        const inp = document.getElementById('mbInlineNote_' + domId);
+        if (!inp) return;
+        const res = saveNote(qId, inp.value);
+        const savedEl = document.getElementById('mbInlineSaved_' + domId);
+        if (savedEl) savedEl.innerText = res ? '✓ Saved in Notebook' : '';
+        if (!silent && typeof showNotification === 'function') {
+            showNotification(res ? '💾 Takeaway note saved to Mistake Notebook!' : 'Note cleared.');
+        }
+    }
+
+    return {
+        REASONS,
+        registerQuestion,
+        getEntry,
+        getAll,
+        getCount,
+        tagMistake,
+        saveNote,
+        toggleResolved,
+        deleteEntry,
+        syncFromCloud,
+        getQuadrantBadgeHtml,
+        renderInlineTaggerHtml,
+        uiToggleReason,
+        uiSaveNote
+    };
+})();

@@ -4502,7 +4502,7 @@ function handleLiveSearch() {
 
         // Measure actual visible right widgets
         let rightEdge = vw - 24;
-        document.querySelectorAll('#searchWrapper, #installAppBtn, #loginNavBtn, #userBadge').forEach(el => {
+       document.querySelectorAll('#searchWrapper, #mcqsNotifBellWrap, #installAppBtn, #loginNavBtn, #userBadge').forEach(el => {
             const r = el.getBoundingClientRect();
             if (r.width > 0 && r.left > vw * 0.50) {
                 rightEdge = Math.min(rightEdge, r.left);
@@ -6048,6 +6048,9 @@ function handleLiveSearch() {
                     <button type="button" id="btnLaunchSmartClinic" onclick="launchSmartMistakeClinicSession()" style="flex:2; min-width:180px; background:linear-gradient(135deg, #38bdf8, #0284c7); color:#fff; border:none; padding:11px 16px; border-radius:10px; font-size:13px; font-weight:900; cursor:pointer; box-shadow:0 6px 20px rgba(56,189,248,0.3);">
                         ⚡ Launch Selected Clinic Session &rarr;
                     </button>
+                    <button type="button" onclick="window.openMistakeNotebook()" style="flex:1; min-width:130px; background:rgba(239,68,68,0.14); color:#fca5a5; border:1px solid rgba(239,68,68,0.4); padding:11px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
+                        📓 Mistake Book (${window.McqsMistakeBook ? window.McqsMistakeBook.getCount() : 0})
+                    </button>
                     <button type="button" onclick="window.location.hash='#/diary'" style="flex:1; min-width:110px; background:rgba(255,255,255,0.06); color:#cbd5e1; border:1px solid rgba(255,255,255,0.14); padding:11px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
                         📔 Doubt Diary
                     </button>
@@ -7439,6 +7442,7 @@ function handleLiveSearch() {
     function modernizeQuizFooterCommandBar() {
         const dyn = document.getElementById('dynamic-content');
         if (!dyn) return;
+        if (dyn.querySelector('.mcqs-quiz-command-deck-native')) return;
 
         const allBtns = Array.from(dyn.querySelectorAll('button'));
         const prevBtn = allBtns.find(b => /prevQuestion/i.test(b.getAttribute('onclick') || '') || /←\s*PREV/i.test(b.innerText || ''));
@@ -7979,8 +7983,8 @@ function handleLiveSearch() {
             }
             @media (min-width: 861px) {
                 #mcqsWebCenterNavPills {
-                    z-index: 3500 !important;
-                }
+                 z-index: 4500 !important;
+             }
             }
 
             /* ==========================================
@@ -12948,6 +12952,7 @@ renderSaAppCustomMockCard();
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openOfflineHub('offline')"><span>📥 Offline &amp; Push Alerts</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openMistakeNotebook()"><span>📓 Mistake Notebook</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/bookmarks'"><span>🔖 Saved Bookmarks</span><span style="color:#94a3b8;">›</span></div>
 
                 <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:12px 12px 6px 12px; border-top:1px solid #f1f5f9; margin-top:8px;">Exam Categories</div>

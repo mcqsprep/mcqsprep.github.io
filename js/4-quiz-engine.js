@@ -677,9 +677,27 @@ function _computeExamWeightedQuotas(examDisplayName, detectedSubjects, totalQuot
     return allocateByWeights(equalGroups, totalQuota);
 }
 
+window.launchCustomQuestionSet = function(titlePath, questionsList, practiceMode = 'instant') {
+    if (!Array.isArray(questionsList) || questionsList.length === 0) return;
+    window.__mcqsPreloadedQuizSession = {
+        titlePath: String(titlePath || 'Targeted Practice'),
+        questionsList: [...questionsList],
+        practiceMode: practiceMode === 'timed' ? 'timed' : 'instant'
+    };
+    if (window.McqsRouter) window.McqsRouter.navigate('/quiz');
+    else window.location.hash = '#/quiz';
+};
+
 async function _initiateQuizEngine(optionalPathString) {
     document.body.classList.add('hide-ai-btn');
     document.body.classList.add('hide-bottom-bar');
+
+    if (window.__mcqsPreloadedQuizSession) {
+        const pre = window.__mcqsPreloadedQuizSession;
+        window.__mcqsPreloadedQuizSession = null;
+        _qeLaunchSession(pre.titlePath, pre.questionsList, null, pre.practiceMode);
+        return;
+    }
 
     const mc = document.getElementById('dynamic-content');
     let targetPath = (typeof optionalPathString === 'string' && optionalPathString.trim())
@@ -1648,10 +1666,12 @@ function renderQuizInterface() {
         }).join('');
     }
 
-    // Instant Learning Feedback & Auto-Expanded Explanation Drawer
+    // Instant Learning Feedback, Explanation & 1-Tap Mistake Reason Tagger
     let instantDrawerHtml = '';
     if (isRevealed) {
         const spentSec = Math.max(1, Math.round((Number(timeSpent[q.id]) || 0) / 1000));
+        const qBucket = window.McqsForensics ? window.McqsForensics.classifyQuestion(true, isRightNow, spentSec) : '';
+        const qBucketBadge = window.McqsMistakeBook ? window.McqsMistakeBook.getQuadrantBadgeHtml(qBucket, spentSec) : '';
         const correctLabel = isNumerical
             ? `${window.escapeHtml ? window.escapeHtml(String(q.numericalAnswer ?? '')) : String(q.numericalAnswer ?? '')}${Number(q.numericalTolerance) > 0 ? ` (±${q.numericalTolerance})` : ''}`
             : `Option ${(Array.isArray(q.correctAnswers) && q.correctAnswers.length ? q.correctAnswers : [q.correctAnswer || 'A']).join(', ')}`;
@@ -1659,15 +1679,22 @@ function renderQuizInterface() {
             ? window.sanitizeHtml(q.explanation || 'No detailed explanation provided yet. Tap Ask AI for an instant NCERT-aligned walkthrough!')
             : (q.explanation || 'No detailed explanation provided yet.');
 
+        const inlineTagger = (!isRightNow && window.McqsMistakeBook)
+            ? window.McqsMistakeBook.renderInlineTaggerHtml(q, { path: q.path || currentQuizPath, userAnswer: uAns, quadrant: qBucket, timeSec: spentSec })
+            : '';
+
         instantDrawerHtml = `
             <div class="qe-instant-verdict ${isRightNow ? 'is-correct' : 'is-wrong'}">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
                     <div>
-                        <div style="font-size:15px; font-weight:900; color:${isRightNow ? 'var(--status-success)' : 'var(--status-danger)'};">
-                            ${isRightNow ? '✅ Spot On! (+4 Marks)' : `❌ Incorrect (-1 Mark) • Correct: ${correctLabel}`}
+                        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                            <span style="font-size:15px; font-weight:900; color:${isRightNow ? 'var(--status-success)' : 'var(--status-danger)'};">
+                                ${isRightNow ? '✅ Correct (+4 Marks)' : `❌ Incorrect (-1) • Correct: ${correctLabel}`}
+                            </span>
+                            ${qBucketBadge}
                         </div>
-                        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
-                            ⏱ Time on this question: <b>${spentSec}s</b>${!isRightNow ? ' • Added automatically to your SRS Mistake Queue 🧠' : ''}
+                        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">
+                            ⏱ Time: <b>${spentSec}s</b>${!isRightNow ? ' • Added to SRS Revision Queue 🧠' : ''}
                         </div>
                     </div>
                     <button type="button" class="${isRightNow ? 'qe-ask-ai-subtle-btn' : 'qe-ask-ai-wrong-btn'}" onclick="window.askAiAboutQuizQuestionByIndex(${currentIndex})">
@@ -1678,6 +1705,7 @@ function renderQuizInterface() {
                     <strong style="color:var(--accent-primary); display:block; margin-bottom:6px;">📖 Official Explanation:</strong>
                     <div>${expHtml}</div>
                 </div>
+                ${inlineTagger}
             </div>
         `;
     }
@@ -1687,27 +1715,24 @@ function renderQuizInterface() {
     const isLast = currentIndex === total - 1;
     const elapsedSec = Math.floor((timeSpent[q.id] || 0) / 1000);
     const initTimerStr = `⏱ ${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
+    const shortTopicTitle = String(currentQuizPath || '').split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).slice(-2).join(' › ');
 
     const modeBadgeHtml = isInstant
-        ? `<span style="font-size:11px; font-weight:900; color:#38bdf8; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); padding:3px 9px; border-radius:999px;">⚡ Instant Mode • ✅${instantCorrectCount} ❌${instantWrongCount}</span>`
+        ? `<span style="font-size:11px; font-weight:900; color:#38bdf8; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); padding:3px 9px; border-radius:999px;">⚡ Instant • ✅${instantCorrectCount} ❌${instantWrongCount}</span>`
         : `<span style="font-size:11.5px; font-weight:800; color:var(--status-success, #10b981); background:var(--status-success-bg, rgba(16,185,129,0.14)); border:1px solid var(--status-success-border, rgba(16,185,129,0.4)); padding:3px 9px; border-radius:999px;" id="quizAttemptedPill">${attemptedCount}/${total} Answered</span>`;
 
     mc.innerHTML = `
-        <div class="card page-transition" style="max-width:860px; margin:0 auto;">
-            <div class="quiz-header" style="flex-wrap:wrap; gap:10px;">
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <span style="font-weight:900; font-size:14.5px; color:var(--text-primary);">Q${currentIndex + 1} <span style="opacity:0.65;">/ ${total}</span></span>
+        <div class="card page-transition" style="max-width:880px; margin:0 auto;">
+            <div class="quiz-header" style="flex-wrap:wrap; gap:8px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
+                    <span style="font-weight:900; font-size:15px; color:var(--text-primary);">Q${currentIndex + 1} <span style="opacity:0.6;">/ ${total}</span></span>
                     ${modeBadgeHtml}
+                    ${shortTopicTitle ? `<span class="hide-on-mobile" style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">• ${window.escapeHtml ? window.escapeHtml(shortTopicTitle) : shortTopicTitle}</span>` : ''}
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <div class="quiz-timer" id="qTimerDisplay">${initTimerStr}</div>
-                    <button type="button" onclick="if(typeof bookmarkQuestion==='function') bookmarkQuestion('${safeQId}')" title="Bookmark Question" style="background:transparent; border:1px solid var(--border-strong, rgba(255,255,255,0.14)); color:${isBookmarked ? '#fdb813' : 'var(--text-secondary)'}; border-radius:8px; width:34px; height:34px; cursor:pointer; font-size:16px;">🔖</button>
-                    <button type="button" onclick="flagQuestionDoubt('${safeQId}')" title="Flag Doubt" style="background:transparent; border:1px solid var(--border-strong, rgba(255,255,255,0.14)); color:var(--status-warning, #f59e0b); border-radius:8px; width:34px; height:34px; cursor:pointer; font-size:15px;">🚩</button>
-                    <button type="button" onclick="if(typeof openReportModal==='function') openReportModal('${safeQId}')" title="Report Mistake" style="background:transparent; border:1px solid var(--border-strong, rgba(255,255,255,0.14)); color:var(--status-danger, #ef4444); border-radius:8px; width:34px; height:34px; cursor:pointer; font-size:15px;">🚨</button>
-                </div>
+                <div class="quiz-timer" id="qTimerDisplay">${initTimerStr}</div>
             </div>
 
-            <div class="question-palette" style="max-height:112px; overflow-y:auto;">${paletteHtml}</div>
+            <div class="question-palette">${paletteHtml}</div>
 
             ${trustBadges}
 
@@ -1717,14 +1742,28 @@ function renderQuizInterface() {
             <div id="quizOptionsWrap">${answerAreaHtml}</div>
             ${instantDrawerHtml}
 
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:20px; padding-top:16px; border-top:1px solid var(--border-subtle, rgba(255,255,255,0.08));">
-                <button type="button" class="btn-exam" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''} style="min-width:100px;">❮ Prev</button>
-                <button type="button" id="btnAnytimeSubmit" class="btn-exam btn-anytime-submit" onclick="window.triggerAnytimeQuizSubmit()" style="flex:1; min-width:155px; max-width:260px;">
-                    ${isInstant ? `🏁 Finish &amp; Report (${attemptedCount}/${total})` : `✅ Submit (${attemptedCount}/${total})`}
-                </button>
-                ${isLast
-                    ? `<button type="button" class="btn-exam btn-yellow-glow" onclick="submitQuiz(false)" style="min-width:118px; background:var(--primary-yellow); color:#000; border:none;">Finish ✓</button>`
-                    : `<button type="button" class="btn-exam btn-yellow-glow" onclick="nextQuestion()" style="min-width:104px; background:var(--primary-yellow); color:#000; border:none;">Next ❯</button>`}
+            <div class="mcqs-quiz-command-deck mcqs-quiz-command-deck-native">
+                <div class="mcqs-quiz-utility-row">
+                    <button type="button" class="mcqs-quiz-util-btn util-save ${isBookmarked ? 'bookmarked' : ''}" onclick="if(typeof bookmarkQuestion==='function') bookmarkQuestion('${safeQId}')" title="Bookmark Question">
+                        <span>🔖</span> <span>${isBookmarked ? 'Saved' : 'Save'}</span>
+                    </button>
+                    <button type="button" class="mcqs-quiz-util-btn util-doubt" onclick="flagQuestionDoubt('${safeQId}')" title="Flag Doubt for Admin">
+                        <span>🚩</span> <span>Doubt</span>
+                    </button>
+                    <button type="button" class="mcqs-quiz-util-btn util-report" onclick="if(typeof openReportModal==='function') openReportModal('${safeQId}')" title="Report Mistake">
+                        <span>🚨</span> <span>Report</span>
+                    </button>
+                </div>
+
+                <div class="mcqs-quiz-primary-nav-row">
+                    <button type="button" class="mcqs-quiz-nav-btn nav-prev" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''}>❮ Prev</button>
+                    <button type="button" id="btnAnytimeSubmit" class="mcqs-quiz-nav-btn nav-submit" onclick="window.triggerAnytimeQuizSubmit()">
+                        ${isInstant ? `🏁 Finish (${attemptedCount}/${total})` : `✅ Submit (${attemptedCount}/${total})`}
+                    </button>
+                    ${isLast
+                        ? `<button type="button" class="mcqs-quiz-nav-btn nav-next" onclick="submitQuiz(false)">Finish ✓</button>`
+                        : `<button type="button" class="mcqs-quiz-nav-btn nav-next" onclick="nextQuestion()">Next ❯</button>`}
+                </div>
             </div>
         </div>
     `;
@@ -2158,6 +2197,21 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
                 : `<br>Perfect clearance! Tomorrow's 12:01 AM set will be 100% fresh questions.`}
         </div>` : '';
 
+    let forensicsHtml = '';
+    if (window.McqsForensics && Array.isArray(currentQuestions) && currentQuestions.length > 0) {
+        const fAnalysis = window.McqsForensics.analyzeSession(
+            currentQuestions,
+            (q) => {
+                const ans = userAnswers ? userAnswers[q.id] : undefined;
+                const hasAns = ans !== undefined && ans !== null && String(ans).trim() !== '';
+                return { evaluated: hasAns, isCorrect: hasAns && _qeIsAnsweredCorrectly(q, ans) };
+            },
+            timeSpent || {},
+            { posMark: 4, negMark: 1 }
+        );
+        forensicsHtml = window.McqsForensics.renderPanelHtml(fAnalysis, { onFilterClick: '_renderQuizReview' });
+    }
+
     mc.innerHTML = `
     <div class="card page-transition" style="text-align:center; padding: 36px 18px;">
         <h2 class="section-title" style="justify-content:center; font-size: 24px;">${isDailyResult ? 'Daily Quiz Completed!' : 'Quiz Completed!'}</h2>
@@ -2182,6 +2236,7 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
         </div>
 
         ${subjectChipsHtml}
+        ${forensicsHtml}
         ${dailyNextBanner}
 
         <div style="display:flex; gap:15px; justify-content:center; flex-wrap:wrap;">
@@ -2194,33 +2249,70 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
 
 function _renderQuizReview(filterMode) {
     const mc = document.getElementById('dynamic-content');
+    const qBuckets = { q_perfect: 0, q_overtime: 0, q_silly: 0, q_trap: 0 };
+    const qMetaById = {};
 
-    let tabsHtml = `
-    <div class="review-tabs">
-        <button class="review-tab-btn ${filterMode === 'all' ? 'active' : ''}" style="${filterMode === 'all' ? 'background:rgba(255,255,255,0.1); color:white; border-color:white;' : ''}" onclick="_renderQuizReview('all')">All (${currentQuestions.length})</button>
-        <button class="review-tab-btn ${filterMode === 'wrong' ? 'active wrong' : ''}" onclick="_renderQuizReview('wrong')">Wrong Only</button>
-        <button class="review-tab-btn ${filterMode === 'skipped' ? 'active skipped' : ''}" onclick="_renderQuizReview('skipped')">Skipped</button>
+    currentQuestions.forEach(q => {
+        const uAns = userAnswers[q.id];
+        const hasAns = uAns !== undefined && uAns !== null && String(uAns).trim() !== '';
+        const isCorrect = hasAns && _qeIsAnsweredCorrectly(q, uAns);
+        const sec = Math.round((Number(timeSpent?.[q.id]) || 0) / 1000);
+        const bucket = window.McqsForensics ? window.McqsForensics.classifyQuestion(hasAns, isCorrect, sec) : (isCorrect ? 'perfect' : 'conceptual');
+        qMetaById[q.id] = { hasAns, isCorrect, sec, bucket };
+        if (qBuckets['q_' + bucket] !== undefined) qBuckets['q_' + bucket]++;
+    });
+
+    const tabBtn = (id, label, extraCls = '') =>
+        `<button class="review-tab-btn ${filterMode === id ? `active ${extraCls}` : ''}" style="${filterMode === id && !extraCls ? 'background:var(--accent-soft); color:var(--accent-primary); border-color:var(--accent-primary);' : ''}" onclick="_renderQuizReview('${id}')">${label}</button>`;
+
+    const tabsHtml = `
+    <div class="review-tabs" style="gap:7px;">
+        ${tabBtn('all', `All (${currentQuestions.length})`)}
+        ${tabBtn('wrong', 'Wrong Only', 'wrong')}
+        ${tabBtn('skipped', 'Skipped', 'skipped')}
+        ${qBuckets.q_silly > 0 ? tabBtn('q_silly', `🤦 Silly (${qBuckets.q_silly})`, 'skipped') : ''}
+        ${qBuckets.q_trap > 0 ? tabBtn('q_trap', `🕳️ Traps (${qBuckets.q_trap})`, 'wrong') : ''}
+        ${qBuckets.q_overtime > 0 ? tabBtn('q_overtime', `🐢 Overtime (${qBuckets.q_overtime})`) : ''}
+        ${qBuckets.q_perfect > 0 ? tabBtn('q_perfect', `⚡ Perfect (${qBuckets.q_perfect})`, 'correct') : ''}
     </div>`;
 
-    let html = `<div class="card page-transition"><h2 class="section-title">Detailed Solutions</h2>${tabsHtml}<div id="review-list">`;
+    let html = `<div class="card page-transition">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            <h2 class="section-title" style="margin:0;">📚 Detailed Solutions &amp; Error Tagging</h2>
+            <button type="button" class="btn-exam" style="padding:7px 13px; font-size:12px;" onclick="if(typeof window.openMistakeNotebook==='function') window.openMistakeNotebook();">📓 Open Mistake Notebook</button>
+        </div>
+        ${tabsHtml}<div id="review-list">`;
 
     let count = 0;
     currentQuestions.forEach((q, index) => {
-        let uAns = userAnswers[q.id];
-        let isCorrect = _qeIsAnsweredCorrectly(q, uAns);
+        const uAns = userAnswers[q.id];
+        const m = qMetaById[q.id] || { hasAns: false, isCorrect: false, sec: 0, bucket: 'skipped' };
+        const isCorrect = m.isCorrect;
 
-        if (filterMode === 'wrong' && (isCorrect || !uAns)) return;
-        if (filterMode === 'skipped' && uAns) return;
+        if (filterMode === 'wrong' && (isCorrect || !m.hasAns)) return;
+        if (filterMode === 'skipped' && m.hasAns) return;
+        if (filterMode.startsWith('q_') && ('q_' + m.bucket) !== filterMode) return;
         count++;
 
-        let badge = isCorrect ? `<span class="q-review-badge is-correct">✅ Correct</span>` :
-                    (!uAns ? `<span class="q-review-badge is-skipped">⏭ Skipped</span>` :
-                             `<span class="q-review-badge is-wrong">❌ Wrong</span>`);
+        const badge = isCorrect ? `<span class="q-review-badge is-correct">✅ Correct</span>` :
+                    (!m.hasAns ? `<span class="q-review-badge is-skipped">⏭ Skipped</span>` :
+                                 `<span class="q-review-badge is-wrong">❌ Wrong</span>`);
+        const quadBadge = (m.hasAns && window.McqsMistakeBook)
+            ? window.McqsMistakeBook.getQuadrantBadgeHtml(m.bucket, m.sec)
+            : '';
+
+        const showTagger = (!isCorrect || (window.McqsMistakeBook && window.McqsMistakeBook.getEntry(q.id)));
+        const taggerHtml = (showTagger && window.McqsMistakeBook)
+            ? window.McqsMistakeBook.renderInlineTaggerHtml(q, { path: q.path || currentQuizPath, userAnswer: uAns || '', quadrant: m.bucket, timeSec: m.sec })
+            : '';
 
         html += `
         <div class="review-item">
-            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
-                <span style="color:var(--text-secondary); font-size:12px; font-weight:bold;">Q${index + 1}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                    <span style="color:var(--text-secondary); font-size:12px; font-weight:bold;">Q${index + 1} • ⏱ ${m.sec}s</span>
+                    ${quadBadge}
+                </div>
                 ${badge}
             </div>
             ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
@@ -2228,50 +2320,51 @@ function _renderQuizReview(filterMode) {
             ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:150px; border-radius:6px; margin-bottom:15px; display:block; border: 1px solid var(--border-subtle); cursor:zoom-in;" onclick="openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
             
             ${q.questionType === 'numerical' ? `
-             <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-                 <div style="flex:1; min-width:140px; padding:10px 13px; border-radius:10px; background:var(--bg-elevated); border:1px solid ${isCorrect ? 'var(--status-success-border)' : (uAns ? 'var(--status-danger-border)' : 'var(--border-subtle)')}; font-size:13px;">
-                     <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">YOUR ANSWER</div>
-                     <div style="font-size:16px; font-weight:900; color:${isCorrect ? 'var(--status-success)' : (uAns ? 'var(--status-danger)' : 'var(--text-secondary)')};">${uAns ? window.escapeHtml(String(uAns)) : 'Skipped'}</div>
-                 </div>
-                 <div style="flex:1; min-width:140px; padding:10px 13px; border-radius:10px; background:var(--status-success-bg); border:1px solid var(--status-success-border); font-size:13px;">
-                     <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">CORRECT ANSWER</div>
-                     <div style="font-size:16px; font-weight:900; color:var(--status-success);">${window.escapeHtml(String(q.numericalAnswer ?? ''))}${Number(q.numericalTolerance) > 0 ? ` (±${q.numericalTolerance})` : ''}</div>
-                 </div>
-             </div>
-         ` : `
-             <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:15px;">
-                 ${['A', 'B', 'C', 'D'].map(opt => {
-                     let text = q.options ? q.options[opt] : '';
-                     if (!text) return '';
-                     let isTrueCorrect = Array.isArray(q.correctAnswers) ? q.correctAnswers.includes(opt) : (q.correctAnswer === opt);
-                     let isUserSelect = (uAns === opt);
-                     let optCls = isTrueCorrect ? 'q-review-opt is-correct' : (isUserSelect ? 'q-review-opt is-wrong' : 'q-review-opt');
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+                    <div style="flex:1; min-width:140px; padding:10px 13px; border-radius:10px; background:var(--bg-elevated); border:1px solid ${isCorrect ? 'var(--status-success-border)' : (m.hasAns ? 'var(--status-danger-border)' : 'var(--border-subtle)')}; font-size:13px;">
+                        <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">YOUR ANSWER</div>
+                        <div style="font-size:16px; font-weight:900; color:${isCorrect ? 'var(--status-success)' : (m.hasAns ? 'var(--status-danger)' : 'var(--text-secondary)')};">${m.hasAns ? window.escapeHtml(String(uAns)) : 'Skipped'}</div>
+                    </div>
+                    <div style="flex:1; min-width:140px; padding:10px 13px; border-radius:10px; background:var(--status-success-bg); border:1px solid var(--status-success-border); font-size:13px;">
+                        <div style="font-size:10.5px; color:var(--text-secondary); font-weight:800;">CORRECT ANSWER</div>
+                        <div style="font-size:16px; font-weight:900; color:var(--status-success);">${window.escapeHtml(String(q.numericalAnswer ?? ''))}${Number(q.numericalTolerance) > 0 ? ` (±${q.numericalTolerance})` : ''}</div>
+                    </div>
+                </div>
+            ` : `
+                <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:15px;">
+                    ${['A', 'B', 'C', 'D'].map(opt => {
+                        let text = q.options ? q.options[opt] : '';
+                        if (!text) return '';
+                        let isTrueCorrect = Array.isArray(q.correctAnswers) ? q.correctAnswers.includes(opt) : (q.correctAnswer === opt);
+                        let isUserSelect = (uAns === opt);
+                        let optCls = isTrueCorrect ? 'q-review-opt is-correct' : (isUserSelect ? 'q-review-opt is-wrong' : 'q-review-opt');
 
-                     return `<div class="${optCls}" id="revOpt_${q.id}_${opt}">
-                         <span style="font-weight:bold; font-size:12px; opacity:0.85;">${opt}</span><span>${window.sanitizeHtml(text)}</span>
-                     </div>`;
-                 }).join('')}
-             </div>
-         `}
-
-         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                 <button type="button" onclick="toggleViewAnswer('sol_${q.id}')" class="btn-exam" style="padding:8px 14px; font-size:12px;">👁 View Explanation</button>
-                 <button type="button" onclick="window.askAiAboutQuizQuestionByIndex(${index})" class="${(uAns && !isCorrect) ? 'qe-ask-ai-wrong-btn' : 'qe-ask-ai-subtle-btn'}">
-                     ${(uAns && !isCorrect) ? '✨ Ask AI Why I Got This Wrong' : (!uAns ? '✨ Ask AI How to Solve' : '✨ Ask AI Tutor')}
-                 </button>
-             </div>
-             <div style="display:flex; gap:10px;">
-                 <button type="button" onclick="bookmarkQuestion('${q.id}')" style="background:transparent; color:var(--text-secondary); border:none; cursor:pointer; font-size:18px;" title="Bookmark">🔖</button>
-                 <button type="button" onclick="flagQuestionDoubt('${q.id}')" style="background:transparent; color:var(--status-warning); border:none; cursor:pointer; font-size:18px;" title="Flag Doubt">🚩</button>
-                 <button type="button" onclick="openReportModal('${q.id}')" style="background:transparent; color:var(--status-danger); border:none; cursor:pointer; font-size:18px;" title="Report Mistake">🚨</button>
-             </div>
-         </div>
+                        return `<div class="${optCls}" id="revOpt_${q.id}_${opt}">
+                            <span style="font-weight:bold; font-size:12px; opacity:0.85;">${opt}</span><span>${window.sanitizeHtml(text)}</span>
+                        </div>`;
+                    }).join('')}
+                </div>
+            `}
+            
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" onclick="toggleViewAnswer('sol_${q.id}')" class="btn-exam" style="padding:8px 14px; font-size:12px;">👁 View Explanation</button>
+                    <button type="button" onclick="window.askAiAboutQuizQuestionByIndex(${index})" class="${(m.hasAns && !isCorrect) ? 'qe-ask-ai-wrong-btn' : 'qe-ask-ai-subtle-btn'}">
+                        ${(m.hasAns && !isCorrect) ? '✨ Ask AI Why I Got This Wrong' : (!m.hasAns ? '✨ Ask AI How to Solve' : '✨ Ask AI Tutor')}
+                    </button>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" onclick="bookmarkQuestion('${q.id}')" style="background:transparent; color:var(--text-secondary); border:none; cursor:pointer; font-size:18px;" title="Bookmark">🔖</button>
+                    <button type="button" onclick="flagQuestionDoubt('${q.id}')" style="background:transparent; color:var(--status-warning); border:none; cursor:pointer; font-size:18px;" title="Flag Doubt">🚩</button>
+                    <button type="button" onclick="openReportModal('${q.id}')" style="background:transparent; color:var(--status-danger); border:none; cursor:pointer; font-size:18px;" title="Report Mistake">🚨</button>
+                </div>
+            </div>
             
             <div id="sol_${q.id}" class="quiz-explanation">
                 <strong style="color:var(--status-warning); display:block; margin-bottom:8px;">Explanation:</strong>
                 <span id="revExp_${q.id}">${window.sanitizeHtml(q.explanation || "No detailed explanation provided by the author.")}</span>
             </div>
+            ${taggerHtml}
         </div>`;
     });
 

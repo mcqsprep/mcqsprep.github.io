@@ -9,6 +9,7 @@ Disallow: /offline
 Disallow: /reminders
 Disallow: /bookmarks
 Disallow: /diary
+Disallow: /mistakes
 Disallow: /progress
 Disallow: /daily-quiz-challenge
 

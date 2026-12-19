@@ -431,6 +431,7 @@ auth.onAuthStateChanged(async (user) => {
         
         checkUserNotifications();
         if (typeof loadUserBookmarks === 'function') await loadUserBookmarks();
+        if (window.McqsMistakeBook && typeof window.McqsMistakeBook.syncFromCloud === 'function') window.McqsMistakeBook.syncFromCloud();
         if (typeof window.verifyAndSyncAccurateDailyStreak === 'function') {
             window.verifyAndSyncAccurateDailyStreak();
         }
@@ -756,7 +757,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard',
-        'progress', 'bookmarks', 'diary', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'progress', 'bookmarks', 'diary', 'mistakes', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
@@ -914,6 +915,7 @@ window.McqsRouter = (function() {
         if (head === 'progress') return parts[1] ? buildProgressUrl(resolveExamCategorySlug(parts[1])) : '/progress';
         if (head === 'bookmarks') return '/bookmarks';
         if (head === 'diary') return '/diary';
+        if (head === 'mistakes') return '/mistakes';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
@@ -980,6 +982,7 @@ window.McqsRouter = (function() {
         }
         if (head === 'bookmarks') return { type: 'bookmarks', key: 'bookmarks', segments: segs };
         if (head === 'diary') return { type: 'diary', key: 'diary', segments: segs };
+        if (head === 'mistakes') return { type: 'mistakes', key: 'mistakes', segments: segs };
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
@@ -1131,6 +1134,11 @@ window.McqsRouter = (function() {
         } else if (route.type === 'diary') {
             title = 'Personal Doubt Diary | MCQsPrep';
             canonicalPath = '/diary';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'mistakes') {
+            title = 'Mistake & Revision Notebook | MCQsPrep';
+            canonicalPath = '/mistakes';
             robots = 'noindex, nofollow';
             crumbs = [];
         } else if (route.type === 'quiz') {
@@ -1705,6 +1713,52 @@ async function openTrustRoute(page) {
         }
     }
 }
+
+// ==========================================
+// PHASE 6.2: ON-DEMAND LAZY LOADER FOR MISTAKE & REVISION NOTEBOOK (/mistakes)
+// ==========================================
+window.__mcqsMistakeNotebookLoadPromise = null;
+
+window.loadMistakeNotebookModule = function() {
+    if (window.McqsMistakeNotebookPage && typeof window.McqsMistakeNotebookPage.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsMistakeNotebookLoadPromise) return window.__mcqsMistakeNotebookLoadPromise;
+    window.__mcqsMistakeNotebookLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/11-mistake-notebook.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsMistakeNotebookLoadPromise = null;
+            reject(new Error('Failed to load Mistake Notebook module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsMistakeNotebookLoadPromise;
+};
+
+window.openMistakeNotebook = function() {
+    if (window.McqsRouter) window.McqsRouter.navigate('/mistakes');
+    else window.location.hash = '#/mistakes';
+};
+
+async function openMistakeNotebookRoute() {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsMistakeNotebookPage && typeof window.McqsMistakeNotebookPage.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">📓 Loading Mistake &amp; Revision Notebook...</p>
+        </div>`;
+    }
+    try {
+        await window.loadMistakeNotebookModule();
+        if (window.McqsRouter.getRoute().type !== 'mistakes') return;
+        window.McqsMistakeNotebookPage.mountRoute();
+    } catch (err) {
+        if (mc) mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Mistake Notebook</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1788,6 +1842,8 @@ function handleRouting() {
             if (typeof _initiateBookmarkQuiz === 'function') _initiateBookmarkQuiz();
         } else if (route.type === 'diary') {
             if (typeof _renderDoubtDiary === 'function') _renderDoubtDiary();
+        } else if (route.type === 'mistakes') {
+            openMistakeNotebookRoute();
         } else if (route.type === 'admin') {
             openAdminRoute('login');
         } else if (route.type === 'admin-panel') {
