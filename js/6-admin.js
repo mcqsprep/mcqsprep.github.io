@@ -463,6 +463,7 @@ async function _renderAdminPanel() {
                 <div class="admin-pill ${adminCurrentTab === 'subtopic-search' ? 'active' : ''}" onclick="switchAdminTab('subtopic-search')">🔍 Subtopic Search Bars</div>
                 <div class="admin-pill ${adminCurrentTab === 'sidebar-links' ? 'active' : ''}" onclick="switchAdminTab('sidebar-links')">🔗 Quick Links & Essential</div>
                 <div class="admin-pill ${adminCurrentTab === 'custom-practice' ? 'active' : ''}" onclick="switchAdminTab('custom-practice')">🎯 Custom Practice</div>
+                <div class="admin-pill ${adminCurrentTab === 'syllabus-priority' ? 'active' : ''}" onclick="switchAdminTab('syllabus-priority')">🗺️ Syllabus Priority</div>
                 <div class="admin-pill ${adminCurrentTab === 'flashcards' ? 'active' : ''}" onclick="switchAdminTab('flashcards')">🃏 Flashcards</div>
                 <div class="admin-pill ${adminCurrentTab === 'health' ? 'active' : ''}" onclick="switchAdminTab('health')">🛡️ Health &amp; Backups</div>
                 <div class="admin-pill ${adminCurrentTab === 'broadcasts' ? 'active' : ''}" onclick="switchAdminTab('broadcasts')">📢 Broadcasts</div>
@@ -1324,6 +1325,31 @@ async function _renderAdminPanel() {
                 </div>
             </div>
 
+            <!-- 10D. ADMIN SYLLABUS PRIORITY A/B/C WEIGHTAGE MATRIX (PHASE 7.1) -->
+            <div id="admin-syllabus-priority-view" style="display:${adminCurrentTab === 'syllabus-priority' ? 'block' : 'none'};">
+                <div class="admin-panel-card" style="border-color:rgba(16,185,129,0.45); background:linear-gradient(145deg, rgba(16,185,129,0.06), rgba(23,23,30,0.98));">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(16,185,129,0.22); padding-bottom:14px; margin-bottom:16px;">
+                        <div>
+                            <h3 style="margin:0; font-size:18px; color:#10b981;">🗺️ Syllabus Priority A / B / C Weightage Matrix</h3>
+                            <span style="font-size:12px; color:var(--text-muted);">Tag chapters as <b>🔥 Priority A (High Yield)</b>, <b>⚡ Priority B (Medium)</b>, or <b>📌 Priority C (Low)</b> with optional weightage notes (e.g. <code>3–4 Qs/yr</code>). Syncs live to <code>/syllabus</code> and chapter folders!</span>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="btn-exam" onclick="autoTagHighWeightagePresetForExam()" style="background:rgba(253,184,19,0.16); color:#fdb813; border:1px solid rgba(253,184,19,0.45); padding:8px 14px; font-size:12px; font-weight:800;">⚡ Auto-Tag NTA High-Weightage Preset</button>
+                            <button type="button" id="btnSaveAdminSylPriorities" class="btn-exam btn-green-glow" onclick="saveAdminSyllabusPrioritiesToCloud()" style="padding:8px 18px; font-size:13px;">💾 Save Priority Matrix</button>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px;">
+                        <select id="admSylExamSelect" class="input-field" style="width:auto; min-width:190px; margin:0;" onchange="adminSylPrioExam=this.value; adminSylPrioSubj='ALL'; renderAdminSyllabusPriorityList();"></select>
+                        <select id="admSylSubjSelect" class="input-field" style="width:auto; min-width:190px; margin:0;" onchange="adminSylPrioSubj=this.value; renderAdminSyllabusPriorityList();"></select>
+                        <input type="text" id="admSylSearchInput" class="input-field" placeholder="🔍 Filter chapter name..." oninput="renderAdminSyllabusPriorityList()" style="flex:1; min-width:180px; margin:0;">
+                    </div>
+
+                    <div id="admSylPrioSummaryBar" style="font-size:12px; color:#cbd5e1; background:#090d17; border:1px solid #1e293b; border-radius:10px; padding:10px 14px; margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;"></div>
+                    <div id="admin-syl-priority-list"></div>
+                </div>
+            </div>
+
             <!-- 11. SETTINGS TAB -->
             <div id="admin-settings-view" style="display:${adminCurrentTab === 'settings' ? 'block' : 'none'};">
                 <div class="admin-panel-card" style="border-color: rgba(16, 185, 129, 0.45); background: linear-gradient(145deg, rgba(16,185,129,0.06), rgba(23,23,30,0.98));">
@@ -1399,6 +1425,7 @@ async function _renderAdminPanel() {
     else if (adminCurrentTab === 'subtopic-search') { initAdminSubtopicSearchTab(); }
     else if (adminCurrentTab === 'sidebar-links') { initAdminSidebarLinksTab(); }
     else if (adminCurrentTab === 'custom-practice') { initAdminCustomPracticeTab(); }
+    else if (adminCurrentTab === 'syllabus-priority') { initAdminSyllabusPriorityTab(); }
     else if (adminCurrentTab === 'flashcards') { initAdminFlashcardsTab(); }
     else if (adminCurrentTab === 'health') { initAdminHealthTab(); }
     else if (adminCurrentTab === 'broadcasts') { initAdminBroadcastsTab(); }
@@ -7458,6 +7485,8 @@ function _seoBuildRobotsTxt(origin) {
         'Disallow: /reminders',
         'Disallow: /bookmarks',
         'Disallow: /diary',
+        'Disallow: /mistakes',
+        'Disallow: /syllabus',
         'Disallow: /progress',
         'Disallow: /daily-quiz-challenge',
         '',
@@ -7657,4 +7686,172 @@ async function runAdminSeoStudioExport(fileType = 'sitemap', action = 'download'
         setStatus(`❌ <span style="color:#ef4444;">Sitemap Error: ${window.escapeHtml(err.message)}</span>`);
         showNotification('❌ Sitemap generation failed: ' + err.message);
     }
+}
+
+// ==========================================
+// PHASE 7.1: ADMIN SYLLABUS PRIORITY A/B/C WEIGHTAGE MANAGER
+// ==========================================
+let adminSylPrioExam = '';
+let adminSylPrioSubj = 'ALL';
+let adminSylPrioDraft = {};
+let adminSylPrioDirty = false;
+
+async function initAdminSyllabusPriorityTab() {
+    if (window.McqsSyllabusPriority && typeof window.McqsSyllabusPriority.fetchFromCloud === 'function') {
+        await window.McqsSyllabusPriority.fetchFromCloud(true);
+    }
+    adminSylPrioDraft = JSON.parse(JSON.stringify((window.McqsSyllabusPriority && window.McqsSyllabusPriority.getMap()) || {}));
+    adminSylPrioDirty = false;
+
+    const exams = getMergedChildKeysAtPath([]);
+    if (!adminSylPrioExam || !exams.includes(adminSylPrioExam)) {
+        adminSylPrioExam = exams[0] || '';
+        adminSylPrioSubj = 'ALL';
+    }
+    const exSel = document.getElementById('admSylExamSelect');
+    if (exSel) {
+        exSel.innerHTML = exams.map(k => `<option value="${k.replace(/"/g, '&quot;')}" ${k === adminSylPrioExam ? 'selected' : ''}>${k.replace(/^\d+\.\s*/, '')}</option>`).join('');
+    }
+    renderAdminSyllabusPriorityList();
+}
+
+function setAdminChapterPriorityTier(encodedPath, tier) {
+    const fullPath = decodeURIComponent(encodedPath);
+    if (!tier) {
+        delete adminSylPrioDraft[fullPath];
+    } else {
+        const prev = adminSylPrioDraft[fullPath] || {};
+        adminSylPrioDraft[fullPath] = { tier, note: prev.note || '' };
+    }
+    adminSylPrioDirty = true;
+    renderAdminSyllabusPriorityList();
+}
+
+function setAdminChapterPriorityNote(encodedPath, noteVal) {
+    const fullPath = decodeURIComponent(encodedPath);
+    const cleaned = String(noteVal || '').trim().slice(0, 32);
+    if (!adminSylPrioDraft[fullPath]) {
+        if (!cleaned) return;
+        adminSylPrioDraft[fullPath] = { tier: 'B', note: cleaned };
+    } else {
+        adminSylPrioDraft[fullPath].note = cleaned;
+    }
+    adminSylPrioDirty = true;
+}
+
+function autoTagHighWeightagePresetForExam() {
+    if (!adminSylPrioExam || typeof buildCwCatalogForExam !== 'function') return;
+    const catalog = buildCwCatalogForExam(adminSylPrioExam, true);
+
+    const PRIO_A_RE = /genetics|inheritance|molecular basis|biotechnology|human reproduction|cell cycle|cell the unit|photosynthesis|plant growth|body fluids|neural control|chemical coordination|breathing|electrostatics|electric charges|current electricity|moving charges|ray optics|semiconductor|modern physics|atoms|nuclei|chemical bonding|coordination compounds|equilibrium|thermodynamics|electrochemistry|aldehydes|ketones|goc|organic chemistry some basic|hydrocarbons|matrices|determinants|vectors|three dimensional|3d geometry|integrals|differential equations|sequences and series|modern india|polity|constitution/i;
+    const PRIO_B_RE = /plant kingdom|animal kingdom|morphology|anatomy|biological classification|evolution|human health|ecosystem|biodiversity|locomotion|excretory|laws of motion|rotational|gravitation|work energy|oscillations|waves|wave optics|electromagnetic|alternating current|solutions|chemical kinetics|d and f block|p block|haloalkanes|alcohols|amines|biomolecules|atomic structure|mole concept|probability|conic|straight lines|limits|continuity|derivatives|binomial|permutations|ancient india|medieval india|geography|economics/i;
+
+    let taggedCount = 0;
+    catalog.forEach(s => {
+        const chaps = (Array.isArray(s.chapters) && s.chapters.length) ? s.chapters : [{ label: s.label, fullPath: s.fullPath }];
+        chaps.forEach(ch => {
+            const lbl = String(ch.label || '');
+            if (PRIO_A_RE.test(lbl)) {
+                adminSylPrioDraft[ch.fullPath] = { tier: 'A', note: adminSylPrioDraft[ch.fullPath]?.note || 'High Yield' };
+                taggedCount++;
+            } else if (PRIO_B_RE.test(lbl)) {
+                adminSylPrioDraft[ch.fullPath] = { tier: 'B', note: adminSylPrioDraft[ch.fullPath]?.note || 'Med Yield' };
+                taggedCount++;
+            } else if (!adminSylPrioDraft[ch.fullPath]) {
+                adminSylPrioDraft[ch.fullPath] = { tier: 'C', note: '' };
+                taggedCount++;
+            }
+        });
+    });
+
+    adminSylPrioDirty = true;
+    renderAdminSyllabusPriorityList();
+    showNotification(`⚡ Auto-tagged ${taggedCount} chapters! Review & click 💾 Save Priority Matrix.`);
+}
+
+async function saveAdminSyllabusPrioritiesToCloud() {
+    const btn = document.getElementById('btnSaveAdminSylPriorities');
+    if (btn) { btn.disabled = true; btn.innerText = '💾 Saving...'; }
+    try {
+        await db.collection('settings').doc('syllabus_priority_config').set({
+            priorities: adminSylPrioDraft,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        if (window.McqsSyllabusPriority) window.McqsSyllabusPriority.setMap(adminSylPrioDraft);
+        adminSylPrioDirty = false;
+        showNotification('✅ Syllabus Priority A/B/C Matrix saved live!');
+        renderAdminSyllabusPriorityList();
+    } catch (e) {
+        showNotification('❌ Save Error: ' + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '💾 Save Priority Matrix'; }
+    }
+}
+
+function renderAdminSyllabusPriorityList() {
+    const mount = document.getElementById('admin-syl-priority-list');
+    const subjSel = document.getElementById('admSylSubjSelect');
+    const sumBar = document.getElementById('admSylPrioSummaryBar');
+    if (!mount || !adminSylPrioExam) return;
+
+    const catalog = typeof buildCwCatalogForExam === 'function' ? buildCwCatalogForExam(adminSylPrioExam, true) : [];
+    if (subjSel) {
+        const subjOpts = [`<option value="ALL" ${adminSylPrioSubj === 'ALL' ? 'selected' : ''}>All Subjects (${catalog.length})</option>`]
+            .concat(catalog.map(s => `<option value="${s.fullPath.replace(/"/g, '&quot;')}" ${adminSylPrioSubj === s.fullPath ? 'selected' : ''}>${window.escapeHtml(s.label)}</option>`));
+        subjSel.innerHTML = subjOpts.join('');
+    }
+
+    const q = String(document.getElementById('admSylSearchInput')?.value || '').trim().toLowerCase();
+    const rows = [];
+    let cA = 0, cB = 0, cC = 0, totalCh = 0;
+
+    catalog.forEach(s => {
+        const chaps = (Array.isArray(s.chapters) && s.chapters.length) ? s.chapters : [{ label: `All ${s.label}`, fullPath: s.fullPath }];
+        chaps.forEach(ch => {
+            totalCh++;
+            const cur = adminSylPrioDraft[ch.fullPath];
+            if (cur?.tier === 'A') cA++;
+            else if (cur?.tier === 'B') cB++;
+            else if (cur?.tier === 'C') cC++;
+
+            if (adminSylPrioSubj !== 'ALL' && s.fullPath !== adminSylPrioSubj) return;
+            if (q && !`${ch.label} ${s.label}`.toLowerCase().includes(q)) return;
+            rows.push({ subjLabel: s.label, label: ch.label, fullPath: ch.fullPath, cur });
+        });
+    });
+
+    if (sumBar) {
+        sumBar.innerHTML = `
+            <div><b>${totalCh}</b> Chapters in ${window.escapeHtml(adminSylPrioExam)} &nbsp;•&nbsp; <span style="color:#f87171;">🔥 A: ${cA}</span> &nbsp;•&nbsp; <span style="color:#fbbf24;">⚡ B: ${cB}</span> &nbsp;•&nbsp; <span style="color:#38bdf8;">📌 C: ${cC}</span></div>
+            <div style="color:${adminSylPrioDirty ? '#fdb813' : '#10b981'}; font-weight:800;">${adminSylPrioDirty ? '● Unsaved Changes — Click Save Above' : '✓ Synced Live'}</div>
+        `;
+    }
+
+    if (!rows.length) {
+        mount.innerHTML = `<div style="text-align:center; padding:26px; color:#888; border:1px dashed #334155; border-radius:10px;">No chapters found for this filter.</div>`;
+        return;
+    }
+
+    mount.innerHTML = rows.map(r => {
+        const encP = encodeURIComponent(r.fullPath);
+        const tier = r.cur?.tier || '';
+        const note = r.cur?.note || '';
+        const btnStyle = (t, col, bg) => `padding:5px 11px; border-radius:8px; font-size:11.5px; font-weight:900; cursor:pointer; border:1.5px solid ${tier === t ? col : '#334155'}; background:${tier === t ? bg : '#0f172a'}; color:${tier === t ? col : '#94a3b8'};`;
+
+        return `
+            <div style="background:#141824; border:1px solid #263147; border-radius:10px; padding:10px 13px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div style="min-width:200px; flex:1;">
+                    <div style="font-size:10.5px; color:#94a3b8; font-weight:700;">${window.escapeHtml(r.subjLabel)}</div>
+                    <div style="font-size:13.5px; font-weight:800; color:#fff;">${window.escapeHtml(r.label)}</div>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <button type="button" style="${btnStyle('A', '#ef4444', 'rgba(239,68,68,0.18)')}" onclick="setAdminChapterPriorityTier('${encP}', 'A')">🔥 A</button>
+                    <button type="button" style="${btnStyle('B', '#f59e0b', 'rgba(245,158,11,0.18)')}" onclick="setAdminChapterPriorityTier('${encP}', 'B')">⚡ B</button>
+                    <button type="button" style="${btnStyle('C', '#38bdf8', 'rgba(56,189,248,0.18)')}" onclick="setAdminChapterPriorityTier('${encP}', 'C')">📌 C</button>
+                    <button type="button" style="${btnStyle('', '#cbd5e1', 'rgba(148,163,184,0.15)')}" onclick="setAdminChapterPriorityTier('${encP}', '')" title="Clear Priority">—</button>
+                    <input type="text" value="${window.escapeHtml(note)}" placeholder="e.g. 3–4 Qs/yr" maxlength="32" oninput="setAdminChapterPriorityNote('${encP}', this.value)" style="width:125px; padding:5px 9px; border-radius:8px; border:1px solid #334155; background:#090d17; color:#fff; font-size:11.5px; margin:0;">
+                </div>
+            </div>
+        `;
+    }).join('');
 }

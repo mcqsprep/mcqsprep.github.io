@@ -10,6 +10,7 @@ Disallow: /reminders
 Disallow: /bookmarks
 Disallow: /diary
 Disallow: /mistakes
+Disallow: /syllabus
 Disallow: /progress
 Disallow: /daily-quiz-challenge
 

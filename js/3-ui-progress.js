@@ -6464,7 +6464,7 @@ function handleLiveSearch() {
                             <div style="display:flex; align-items:center; gap:11px; min-width:0;">
                                 ${iconData.i === 'NONE' ? '' : `<div style="width:42px; height:42px; border-radius:12px; background:${iconData.bg}; border:1px solid ${iconData.border}; color:${iconData.c}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0;">${iconData.i}</div>`}
                                 <div style="min-width:0;">
-                                    <div style="font-size:16px; font-weight:900; color:var(--text-primary); line-height:1.25;">${displayKey}</div>
+                                    <div style="font-size:16px; font-weight:900; color:var(--text-primary); line-height:1.25; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${displayKey}</span>${window.McqsSyllabusPriority ? window.McqsSyllabusPriority.renderBadgeHtml(fullChildPath, true) : ''}</div>
                                     <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${info.desc}</div>
                                 </div>
                             </div>
@@ -6904,6 +6904,7 @@ function handleLiveSearch() {
                 </div>
             </div>
             <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
+            <button type="button" class="web-nav-pill-btn" onclick="window.openSyllabusTracker()">🗺️ Syllabus</button>
             <button type="button" class="web-nav-pill-btn" onclick="window.openRevisionHub('srs')">🧠 Revision</button>
             <button type="button" class="web-nav-pill-btn" onclick="window.location.hash='#/progress'">📊 Analytics</button>
             <button type="button" class="web-nav-pill-btn" onclick="showLeaderboardOptions()">🏆 Ranks</button>
@@ -10400,6 +10401,14 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                             </button>
                         </div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+                            <button type="button" onclick="window.openSyllabusTracker()" style="background:rgba(16,185,129,0.16); color:#34d399; border:1px solid rgba(16,185,129,0.45); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                🗺️ Syllabus Matrix
+                            </button>
+                            <button type="button" onclick="window.openMistakeNotebook()" style="background:rgba(239,68,68,0.14); color:#fca5a5; border:1px solid rgba(239,68,68,0.42); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                📓 Mistake Book (${window.McqsMistakeBook ? window.McqsMistakeBook.getCount() : 0})
+                            </button>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
                             <button type="button" onclick="window.openOfflineHub('offline')" style="background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.42); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
                                 📥 Offline (${typeof window.getOfflineChaptersManifest === 'function' ? Object.keys(window.getOfflineChaptersManifest()).length : 0})
                             </button>
@@ -12948,6 +12957,7 @@ renderSaAppCustomMockCard();
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRevisionHub('flashcards')"><span>🃏 3D NCERT Flashcards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openOfflineHub('offline')"><span>📥 Offline &amp; Push Alerts</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openSyllabusTracker()"><span>🗺️ Syllabus Mastery</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openMistakeNotebook()"><span>📓 Mistake Notebook</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/bookmarks'"><span>🔖 Saved Bookmarks</span><span style="color:#94a3b8;">›</span></div>

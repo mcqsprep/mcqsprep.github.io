@@ -4006,3 +4006,115 @@ window.McqsBookmarkFolders = (function initMcqsBookmarkFolders() {
         }
     };
 })();
+
+// ==========================================
+// PHASE 7.1: SYLLABUS PRIORITY (A/B/C) & REAL CHAPTER MASTERY ENGINE
+// 1-Doc Cached Firestore Config (settings/syllabus_priority_config) — 0 Extra Rules Needed
+// ==========================================
+window.McqsSyllabusPriority = (function initMcqsSyllabusPriorityV1() {
+    const CACHE_KEY = 'mcqs_syllabus_priority_v1';
+    const CACHE_TTL_MS = 15 * 60 * 1000;
+    let _map = {}; // { [fullPath]: { tier: 'A'|'B'|'C', note: '2-3 Qs/yr' } }
+    let _fetchedAt = 0;
+
+    const TIER_META = {
+        A: { label: 'Priority A', short: '🔥 P-A', title: 'High-Weightage Core Chapter', color: '#ef4444', bg: 'rgba(239,68,68,0.15)', border: 'rgba(239,68,68,0.45)' },
+        B: { label: 'Priority B', short: '⚡ P-B', title: 'Medium-Weightage Score Booster', color: '#f59e0b', bg: 'rgba(245,158,11,0.16)', border: 'rgba(245,158,11,0.45)' },
+        C: { label: 'Priority C', short: '📌 P-C', title: 'Low-Weightage / Selective Chapter', color: '#38bdf8', bg: 'rgba(56,189,248,0.14)', border: 'rgba(56,189,248,0.42)' }
+    };
+
+    try {
+        const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+        if (cached && cached.map && typeof cached.map === 'object') {
+            _map = cached.map;
+            _fetchedAt = Number(cached.fetchedAt) || 0;
+        }
+    } catch (e) {}
+
+    function setMap(newMap) {
+        _map = (newMap && typeof newMap === 'object') ? { ...newMap } : {};
+        _fetchedAt = Date.now();
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ map: _map, fetchedAt: _fetchedAt })); } catch (e) {}
+    }
+
+    function getMap() { return _map; }
+
+    async function fetchFromCloud(force = false) {
+        if (!force && _fetchedAt && (Date.now() - _fetchedAt) < CACHE_TTL_MS) return _map;
+        if (typeof db === 'undefined' || navigator.onLine === false) return _map;
+        try {
+            const snap = await db.collection('settings').doc('syllabus_priority_config').get();
+            if (snap.exists && snap.data()?.priorities && typeof snap.data().priorities === 'object') {
+                setMap(snap.data().priorities);
+            } else {
+                _fetchedAt = Date.now();
+            }
+        } catch (e) {}
+        return _map;
+    }
+
+    function getPriority(fullPath) {
+        if (!fullPath) return null;
+        const entry = _map[String(fullPath).trim()];
+        if (!entry || !TIER_META[entry.tier]) return null;
+        return entry;
+    }
+
+    function renderBadgeHtml(fullPath, compact = false) {
+        const p = getPriority(fullPath);
+        if (!p) return '';
+        const meta = TIER_META[p.tier];
+        const text = compact ? meta.short : `${p.tier === 'A' ? '🔥' : (p.tier === 'B' ? '⚡' : '📌')} ${meta.label}`;
+        const tip = window.escapeHtml ? window.escapeHtml(`${meta.title}${p.note ? ' — ' + p.note : ''}`) : meta.title;
+        return `<span title="${tip}" style="display:inline-flex; align-items:center; gap:3px; background:${meta.bg}; color:${meta.color}; border:1px solid ${meta.border}; padding:${compact ? '2px 7px' : '2px 9px'}; border-radius:999px; font-size:${compact ? '10px' : '10.5px'}; font-weight:900; white-space:nowrap; vertical-align:middle;">${text}</span>`;
+    }
+
+    function computeChapterMastery(fullPath) {
+        const target = String(fullPath || '').trim();
+        if (!target) return { solved: 0, correct: 0, wrong: 0, skipped: 0, accuracy: 0, status: 'not_started' };
+
+        const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+        const uid = u ? u.uid : 'guest';
+        let localMap = {};
+        try { localMap = JSON.parse(localStorage.getItem(`mcqsprep_topic_progress_v2_${uid}`) || '{}') || {}; } catch (e) {}
+
+        const corrSet = new Set();
+        const wrongSet = new Set();
+        const skipSet = new Set();
+
+        Object.keys(localMap).forEach(pKey => {
+            if (pKey === target || pKey.startsWith(target + ' > ')) {
+                const rec = localMap[pKey] || {};
+                (rec.correctIds || []).forEach(id => corrSet.add(id));
+                (rec.wrongIds || []).forEach(id => { if (!corrSet.has(id)) wrongSet.add(id); });
+                (rec.skippedIds || []).forEach(id => { if (!corrSet.has(id) && !wrongSet.has(id)) skipSet.add(id); });
+            }
+        });
+
+        const correct = corrSet.size;
+        const wrong = wrongSet.size;
+        const solved = correct + wrong;
+        const accuracy = solved > 0 ? Math.round((correct / solved) * 100) : 0;
+
+        let status = 'not_started';
+        if (solved > 0) {
+            if (accuracy >= 85) status = 'mastered';
+            else if (accuracy >= 60) status = 'improving';
+            else status = 'weak';
+        }
+        return { solved, correct, wrong, skipped: skipSet.size, accuracy, status };
+    }
+
+    function renderMasteryPillHtml(stats) {
+        const s = stats || { status: 'not_started', accuracy: 0 };
+        const map = {
+            mastered: `<span style="font-size:10.5px; font-weight:900; background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:2px 8px; border-radius:999px; white-space:nowrap;">✅ Mastered</span>`,
+            improving: `<span style="font-size:10.5px; font-weight:900; background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:2px 8px; border-radius:999px; white-space:nowrap;">📈 Improving</span>`,
+            weak: `<span style="font-size:10.5px; font-weight:900; background:var(--status-danger-bg); color:var(--status-danger); border:1px solid var(--status-danger-border); padding:2px 8px; border-radius:999px; white-space:nowrap;">🚨 Weak</span>`,
+            not_started: `<span style="font-size:10.5px; font-weight:800; background:var(--bg-card); color:var(--text-secondary); border:1px solid var(--border-strong); padding:2px 8px; border-radius:999px; white-space:nowrap;">⚪ Not Started</span>`
+        };
+        return map[s.status] || map.not_started;
+    }
+
+    return { TIER_META, setMap, getMap, fetchFromCloud, getPriority, renderBadgeHtml, computeChapterMastery, renderMasteryPillHtml };
+})();

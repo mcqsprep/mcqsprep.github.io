@@ -69,6 +69,12 @@ async function loadCustomTopics() {
             }
         } catch (e) {}
 
+        try {
+            if (window.McqsSyllabusPriority && typeof window.McqsSyllabusPriority.fetchFromCloud === 'function') {
+                await window.McqsSyllabusPriority.fetchFromCloud(false);
+            }
+        } catch (e) {}
+
         // Keep an untouched snapshot of built-in appData so live reloads after Admin edits stay 100% synced
         if (!window.__mcqsBaseAppDataSnapshot && typeof appData === 'object') {
             window.__mcqsBaseAppDataSnapshot = JSON.parse(JSON.stringify(appData));
@@ -757,7 +763,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard',
-        'progress', 'bookmarks', 'diary', 'mistakes', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
@@ -916,6 +922,7 @@ window.McqsRouter = (function() {
         if (head === 'bookmarks') return '/bookmarks';
         if (head === 'diary') return '/diary';
         if (head === 'mistakes') return '/mistakes';
+        if (head === 'syllabus') return '/syllabus';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
@@ -983,6 +990,7 @@ window.McqsRouter = (function() {
         if (head === 'bookmarks') return { type: 'bookmarks', key: 'bookmarks', segments: segs };
         if (head === 'diary') return { type: 'diary', key: 'diary', segments: segs };
         if (head === 'mistakes') return { type: 'mistakes', key: 'mistakes', segments: segs };
+        if (head === 'syllabus') return { type: 'syllabus', key: 'syllabus', segments: segs };
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
@@ -1139,6 +1147,11 @@ window.McqsRouter = (function() {
         } else if (route.type === 'mistakes') {
             title = 'Mistake & Revision Notebook | MCQsPrep';
             canonicalPath = '/mistakes';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'syllabus') {
+            title = 'Interactive Syllabus Mastery & High-Weightage Matrix | MCQsPrep';
+            canonicalPath = '/syllabus';
             robots = 'noindex, nofollow';
             crumbs = [];
         } else if (route.type === 'quiz') {
@@ -1759,6 +1772,55 @@ async function openMistakeNotebookRoute() {
     }
 }
 
+// ==========================================
+// PHASE 7.1: ON-DEMAND LAZY LOADER FOR SYLLABUS MASTERY MATRIX (/syllabus)
+// ==========================================
+window.__mcqsSyllabusLoadPromise = null;
+window.__mcqsPendingSyllabusExam = '';
+
+window.loadSyllabusModule = function() {
+    if (window.McqsSyllabusMasteryPage && typeof window.McqsSyllabusMasteryPage.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsSyllabusLoadPromise) return window.__mcqsSyllabusLoadPromise;
+    window.__mcqsSyllabusLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/12-syllabus-mastery.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsSyllabusLoadPromise = null;
+            reject(new Error('Failed to load Syllabus Mastery module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsSyllabusLoadPromise;
+};
+
+window.openSyllabusTracker = function(examKey = '') {
+    window.__mcqsPendingSyllabusExam = examKey || '';
+    if (window.McqsRouter) window.McqsRouter.navigate('/syllabus');
+    else window.location.hash = '#/syllabus';
+};
+
+async function openSyllabusRoute() {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsSyllabusMasteryPage && typeof window.McqsSyllabusMasteryPage.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">🗺️ Loading Syllabus Mastery Matrix...</p>
+        </div>`;
+    }
+    try {
+        await window.loadSyllabusModule();
+        if (window.McqsRouter.getRoute().type !== 'syllabus') return;
+        const ex = window.__mcqsPendingSyllabusExam || '';
+        window.__mcqsPendingSyllabusExam = '';
+        window.McqsSyllabusMasteryPage.mountRoute(ex);
+    } catch (err) {
+        if (mc) mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Syllabus Tracker</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1844,6 +1906,8 @@ function handleRouting() {
             if (typeof _renderDoubtDiary === 'function') _renderDoubtDiary();
         } else if (route.type === 'mistakes') {
             openMistakeNotebookRoute();
+        } else if (route.type === 'syllabus') {
+            openSyllabusRoute();
         } else if (route.type === 'admin') {
             openAdminRoute('login');
         } else if (route.type === 'admin-panel') {
