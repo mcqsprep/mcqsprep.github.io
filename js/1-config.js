@@ -4053,9 +4053,23 @@ window.McqsSyllabusPriority = (function initMcqsSyllabusPriorityV1() {
         return _map;
     }
 
+    function _normPath(p) {
+        return String(p || '')
+            .split(' > ')
+            .map(s => s.replace(/^\d+\.\s*/, '').trim().toLowerCase())
+            .filter(Boolean)
+            .join(' > ');
+    }
+
     function getPriority(fullPath) {
         if (!fullPath) return null;
-        const entry = _map[String(fullPath).trim()];
+        const key = String(fullPath).trim();
+        let entry = _map[key];
+        if (!entry) {
+            const targetNorm = _normPath(key);
+            const hitKey = Object.keys(_map).find(k => _normPath(k) === targetNorm);
+            if (hitKey) entry = _map[hitKey];
+        }
         if (!entry || !TIER_META[entry.tier]) return null;
         return entry;
     }

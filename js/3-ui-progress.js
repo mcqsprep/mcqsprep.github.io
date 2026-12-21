@@ -4506,35 +4506,45 @@ function handleLiveSearch() {
 
         const availableGap = rightEdge - leftEdge;
         const naturalWidth = pillBar.offsetWidth || 500;
+        const isSearchOpen = document.body.classList.contains('mcqs-search-open') || Boolean(document.getElementById('searchWrapper')?.classList.contains('active'));
 
-        if (availableGap < 240 && document.body.classList.contains('mcqs-search-open')) {
-            pillBar.style.opacity = '0';
-            pillBar.style.pointerEvents = 'none';
+        // Smart Collision Guard: If Search is open and space is tighter than the pill bar, smoothly hide it until Search closes
+        if (isSearchOpen && availableGap < (naturalWidth + 16)) {
+            pillBar.style.setProperty('opacity', '0', 'important');
+            pillBar.style.setProperty('visibility', 'hidden', 'important');
+            pillBar.style.setProperty('pointer-events', 'none', 'important');
             return;
         }
 
-        pillBar.style.opacity = '1';
-        pillBar.style.pointerEvents = 'auto';
+        const scaleFactor = naturalWidth > availableGap
+            ? Math.max(0.68, (availableGap - 14) / naturalWidth)
+            : 1;
+        const scaledWidth = naturalWidth * scaleFactor;
 
-        if (availableGap > 180) {
-            const scaleFactor = naturalWidth > availableGap
-                ? Math.max(0.80, (availableGap - 8) / naturalWidth)
-                : 1;
-            const scaledHalfW = (naturalWidth * scaleFactor) / 2;
-            const idealMid = Math.round(vw / 2);
-            const minMid = Math.round(leftEdge + scaledHalfW);
-            const maxMid = Math.round(rightEdge - scaledHalfW);
-            const safeMid = minMid <= maxMid
-                ? Math.max(minMid, Math.min(maxMid, idealMid))
-                : Math.round((leftEdge + rightEdge) / 2);
-
-            pillBar.style.left = safeMid + 'px';
-            pillBar.style.transform = `translateX(-50%) scale(${scaleFactor.toFixed(3)})`;
-        } else {
-            pillBar.style.left = '50%';
-            pillBar.style.transform = 'translateX(-50%) scale(1)';
+        // If viewport is still too narrow to fit cleanly without touching left/right widgets, hide cleanly instead of overlapping
+        if (availableGap < 260 || scaledWidth > (availableGap - 4)) {
+            pillBar.style.setProperty('opacity', '0', 'important');
+            pillBar.style.setProperty('visibility', 'hidden', 'important');
+            pillBar.style.setProperty('pointer-events', 'none', 'important');
+            return;
         }
+
+        pillBar.style.setProperty('opacity', '1', 'important');
+        pillBar.style.setProperty('visibility', 'visible', 'important');
+        pillBar.style.setProperty('pointer-events', 'auto', 'important');
+
+        const scaledHalfW = scaledWidth / 2;
+        const idealMid = Math.round(vw / 2);
+        const minMid = Math.round(leftEdge + scaledHalfW);
+        const maxMid = Math.round(rightEdge - scaledHalfW);
+        const safeMid = minMid <= maxMid
+            ? Math.max(minMid, Math.min(maxMid, idealMid))
+            : Math.round((leftEdge + rightEdge) / 2);
+
+        pillBar.style.left = safeMid + 'px';
+        pillBar.style.transform = `translateX(-50%) scale(${scaleFactor.toFixed(3)})`;
     }
+    window.__mcqsAlignCenterPillBar = alignFloatingCenterPillBar;
 
     let _pillAlignRaf = null;
     function schedulePillBarAlign() {
@@ -6904,8 +6914,18 @@ function handleLiveSearch() {
                 </div>
             </div>
             <button type="button" class="web-nav-pill-btn" style="color:#fdb813; font-weight:800;" onclick="window.openCbtArena('tests')">🖥️ NTA CBT</button>
-            <button type="button" class="web-nav-pill-btn" onclick="window.openSyllabusTracker()">🗺️ Syllabus</button>
-            <button type="button" class="web-nav-pill-btn" onclick="window.openRevisionHub('srs')">🧠 Revision</button>
+            <div class="web-courses-dropdown-wrap" id="webStudyHubDropWrap">
+                <button type="button" class="web-nav-pill-btn" onclick="document.getElementById('webStudyHubDropWrap').classList.toggle('open')">
+                    🧭 Study Hub <span style="font-size:10px;">▾</span>
+                </button>
+                <div class="web-courses-dropdown-menu" style="min-width:230px;">
+                    <div style="font-size:10.5px; font-weight:800; color:#94a3b8; text-transform:uppercase; padding:4px 10px 6px 10px; border-bottom:1px solid rgba(255,255,255,0.07); margin-bottom:4px;">Smart Study Tools</div>
+                    <div class="web-course-drop-item" onclick="window.openSyllabusTracker()"><span>🗺️ Syllabus Mastery</span><span style="font-size:11px; color:#10b981;">P-A/B/C</span></div>
+                    <div class="web-course-drop-item" onclick="window.openRevisionHub('srs')"><span>🧠 SRS Revision Queue</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
+                    <div class="web-course-drop-item" onclick="window.openRevisionHub('flashcards')"><span>🃏 3D Flashcards</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
+                    <div class="web-course-drop-item" onclick="window.openMistakeNotebook()"><span>📓 Mistake Notebook</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
+                </div>
+            </div>
             <button type="button" class="web-nav-pill-btn" onclick="window.location.hash='#/progress'">📊 Analytics</button>
             <button type="button" class="web-nav-pill-btn" onclick="showLeaderboardOptions()">🏆 Ranks</button>
             <button type="button" class="web-nav-pill-btn web-nav-pill-cta" onclick="scrollToWebsiteSection('mcqs-home-categories-anchor')">Start Practicing</button>
@@ -7148,9 +7168,9 @@ function handleLiveSearch() {
 
     window.addEventListener('click', function(e) {
         const drop = document.getElementById('webCoursesDropWrap');
-        if (drop && !drop.contains(e.target)) {
-            drop.classList.remove('open');
-        }
+        if (drop && !drop.contains(e.target)) drop.classList.remove('open');
+        const hubDrop = document.getElementById('webStudyHubDropWrap');
+        if (hubDrop && !hubDrop.contains(e.target)) hubDrop.classList.remove('open');
     });
 
     window.addEventListener('load', () => {
@@ -7224,6 +7244,8 @@ function handleLiveSearch() {
                 pillBar.style.setProperty('visibility', 'hidden', 'important');
                 pillBar.style.setProperty('opacity', '0', 'important');
                 pillBar.style.setProperty('pointer-events', 'none', 'important');
+            } else if (typeof window.__mcqsAlignCenterPillBar === 'function') {
+                window.__mcqsAlignCenterPillBar();
             } else {
                 pillBar.style.setProperty('display', 'inline-flex', 'important');
                 pillBar.style.setProperty('visibility', 'visible', 'important');
