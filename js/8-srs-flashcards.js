@@ -714,8 +714,11 @@
                     : `❌ <b>Reset to Box 1 (Next review in 1 day)</b> so this concept sticks. Review the explanation below:`}
             </div>
             <div class="quiz-explanation" style="display:block; margin-top:0; margin-bottom:14px;">
-                <strong style="color:var(--status-warning); display:block; margin-bottom:5px;">Explanation:</strong>
-                ${_san(q.explanation || 'No explanation provided.')}
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                    <strong style="color:var(--status-warning);">Explanation:</strong>
+                    <button type="button" onclick="if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('srsExpBody', this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:999px; padding:3px 10px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">🔊 Listen</button>
+                </div>
+                <div id="srsExpBody">${_san(q.explanation || 'No explanation provided.')}</div>
             </div>
         ` : '';
 
@@ -997,12 +1000,15 @@
                     <div id="srsActiveFlipCard" class="srs-fc-card ${_state.fcFlipped ? 'is-flipped' : ''}" onclick="window.McqsSrsHub._flipFlashcard()">
                         <div class="srs-fc-face face-front">
                             <div>
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
                                     <span style="font-size:10.5px; font-weight:900; color:var(--accent-primary); text-transform:uppercase;">QUESTION / FORMULA PROMPT</span>
-                                    <span style="font-size:11px; color:var(--text-secondary);">Tap to flip ↻</span>
+                                    <div style="display:flex; align-items:center; gap:6px;">
+                                        <button type="button" onclick="event.stopPropagation(); if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('fcFrontSpeechBody', this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:999px; padding:3px 10px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">🔊 Read</button>
+                                        <button type="button" class="mcqs-tts-rate-btn" onclick="event.stopPropagation(); if(window.McqsVoiceTTS) window.McqsVoiceTTS.cycleRate(this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-secondary); border-radius:999px; padding:3px 7px; font-size:10.5px; font-weight:800; cursor:pointer; font-family:inherit;">${window.McqsVoiceTTS ? window.McqsVoiceTTS.getRate() : 1}×</button>
+                                    </div>
                                 </div>
                                 ${trustBadges}
-                                <div style="font-size:16px; font-weight:700; line-height:1.65; color:var(--text-primary);">${card.frontHtml}</div>
+                                <div id="fcFrontSpeechBody" style="font-size:16px; font-weight:700; line-height:1.65; color:var(--text-primary);">${card.frontHtml}</div>
                                 ${card.imageUrl ? `<img src="${_esc(card.imageUrl)}" style="max-height:170px; max-width:100%; border-radius:8px; margin:12px auto 0 auto; display:block;">` : ''}
                             </div>
                             <div style="text-align:center; padding-top:14px; border-top:1px solid var(--border-subtle); font-size:12px; font-weight:800; color:var(--accent-primary);">
@@ -1012,11 +1018,14 @@
 
                         <div class="srs-fc-face face-back">
                             <div>
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
                                     <span style="font-size:10.5px; font-weight:900; color:var(--status-success); text-transform:uppercase;">ANSWER &amp; HIGH-YIELD CONCEPT</span>
-                                    <span style="font-size:11px; color:var(--text-secondary);">Tap to flip back ↺</span>
+                                    <div style="display:flex; align-items:center; gap:6px;">
+                                        <button type="button" onclick="event.stopPropagation(); if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('fcBackSpeechBody', this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:999px; padding:3px 10px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">🔊 Read</button>
+                                        <button type="button" class="mcqs-tts-rate-btn" onclick="event.stopPropagation(); if(window.McqsVoiceTTS) window.McqsVoiceTTS.cycleRate(this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-secondary); border-radius:999px; padding:3px 7px; font-size:10.5px; font-weight:800; cursor:pointer; font-family:inherit;">${window.McqsVoiceTTS ? window.McqsVoiceTTS.getRate() : 1}×</button>
+                                    </div>
                                 </div>
-                                ${card.backHtml}
+                                <div id="fcBackSpeechBody">${card.backHtml}</div>
                             </div>
                             <div style="text-align:center; padding-top:12px; font-size:11.5px; color:var(--text-secondary); font-weight:700;">
                                 Rate your recall below (or press 1 / 2 / 3)
@@ -1120,6 +1129,7 @@
         },
         _checkCurrentSrsAnswer,
         _nextSrsCard: () => {
+            if (window.McqsVoiceTTS) window.McqsVoiceTTS.stop();
             _state.srsIdx++;
             _state.srsSelectedOpt = null;
             _state.srsChecked = false;
@@ -1130,7 +1140,14 @@
         _setFcSubject: (subjPath) => { _state.fcSubjectPath = subjPath; _state.fcChapterPath = ''; _renderFlashcardsSetupTab(); },
         _setFcChapter: (chapPath) => { _state.fcChapterPath = chapPath; _renderFlashcardsSetupTab(); },
         _setFcMode: (mode) => { _state.fcSourceMode = mode; _renderFlashcardsSetupTab(); },
-        _flipFlashcard: () => { _state.fcFlipped = !_state.fcFlipped; _renderActiveFlashcard(); },
-        _rateFlashcard
+        _flipFlashcard: () => {
+            if (window.McqsVoiceTTS) window.McqsVoiceTTS.stop();
+            _state.fcFlipped = !_state.fcFlipped;
+            _renderActiveFlashcard();
+        },
+        _rateFlashcard: (r) => {
+            if (window.McqsVoiceTTS) window.McqsVoiceTTS.stop();
+            return _rateFlashcard(r);
+        }
     };
 })();

@@ -2703,38 +2703,32 @@ async function loadUserBookmarks() {
     if(!currentUser) return;
     try {
         const doc = await db.collection("users").doc(currentUser.uid).collection("data").doc("bookmarks").get();
-        if(doc.exists && Array.isArray(doc.data().list)) { userBookmarks = doc.data().list; }
+        if (doc.exists && doc.data()) {
+            const d = doc.data();
+            if (Array.isArray(d.list)) userBookmarks = d.list;
+            if (window.McqsBookmarkFolders) window.McqsBookmarkFolders.hydrateFromDoc(d);
+        }
     } catch(e){}
 }
 
 async function bookmarkQuestion(qId) {
     if(!currentUser) { showAuthModal(); return; }
-    let savedBookmarks = userBookmarks || [];
-    if(savedBookmarks.includes(qId)) { showNotification("⚠️ Already bookmarked!"); return; }
-    
-    savedBookmarks.push(qId);
-    userBookmarks = savedBookmarks;
-    try {
-        await db.collection("users").doc(currentUser.uid).collection("data").doc("bookmarks").set({
-            list: savedBookmarks, lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
-        }, {merge:true});
-        showNotification("🔖 Question saved to Bookmarks!");
-        const onQuiz = window.McqsRouter ? window.McqsRouter.getRoute().type === 'quiz' : window.location.hash === '#/quiz';
-        if (typeof renderQuizInterface === 'function' && onQuiz) renderQuizInterface();
-    } catch(e) { showNotification("❌ Failed to bookmark"); }
+    if (window.McqsBookmarkFolders && typeof window.McqsBookmarkFolders.openFolderPicker === 'function') {
+        window.McqsBookmarkFolders.openFolderPicker(qId);
+        return;
+    }
 }
 
 async function removeBookmark(qId) {
     if(!currentUser) return;
-    let savedBookmarks = userBookmarks || [];
-    savedBookmarks = savedBookmarks.filter(id => id !== qId);
-    userBookmarks = savedBookmarks;
-    try {
-        await db.collection("users").doc(currentUser.uid).collection("data").doc("bookmarks").set({ list: savedBookmarks }, {merge:true});
-        let card = document.getElementById('bmCard_'+qId);
-        if(card) card.remove();
-        showNotification("🗑 Bookmark removed");
-    } catch(e){}
+    if (window.McqsBookmarkFolders) {
+        window.McqsBookmarkFolders.removeQuestionCompletely(qId);
+    } else {
+        userBookmarks = (userBookmarks || []).filter(id => id !== qId);
+    }
+    let card = document.getElementById('bmCard_'+qId);
+    if(card) card.remove();
+    showNotification("🗑 Bookmark removed");
 }
 
 async function _initiateBookmarkQuiz() {
@@ -11238,6 +11232,9 @@ renderSaAppCustomMockCard();
         if (!mc) return;
         const bc = document.getElementById('breadcrumb-text');
         if (bc) bc.innerText = 'Home / Profile / My Bookmarks';
+        if (window.McqsBookmarkFolders && typeof window.McqsBookmarkFolders.renderBookmarksPage === 'function') {
+            return window.McqsBookmarkFolders.renderBookmarksPage();
+        }
 
         const headerHtml = (countLabel) => `
             <div class="mcqs-inner-command-header" style="margin-bottom:0;">

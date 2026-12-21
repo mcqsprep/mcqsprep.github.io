@@ -1702,8 +1702,14 @@ function renderQuizInterface() {
                     </button>
                 </div>
                 <div id="instantExpBox" style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px; font-size:13.8px; line-height:1.65; color:var(--text-primary);">
-                    <strong style="color:var(--accent-primary); display:block; margin-bottom:6px;">📖 Official Explanation:</strong>
-                    <div>${expHtml}</div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                        <strong style="color:var(--accent-primary);">📖 Official Explanation:</strong>
+                        <div style="display:flex; gap:5px; align-items:center;">
+                            <button type="button" onclick="if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('instantExpBody', this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:999px; padding:3px 10px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">🔊 Listen</button>
+                            <button type="button" class="mcqs-tts-rate-btn" onclick="if(window.McqsVoiceTTS) window.McqsVoiceTTS.cycleRate(this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-secondary); border-radius:999px; padding:3px 8px; font-size:10.5px; font-weight:800; cursor:pointer; font-family:inherit;">${window.McqsVoiceTTS ? window.McqsVoiceTTS.getRate() : 1}×</button>
+                        </div>
+                    </div>
+                    <div id="instantExpBody">${expHtml}</div>
                 </div>
                 ${inlineTagger}
             </div>
@@ -1729,7 +1735,10 @@ function renderQuizInterface() {
                     ${modeBadgeHtml}
                     ${shortTopicTitle ? `<span class="hide-on-mobile" style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">• ${window.escapeHtml ? window.escapeHtml(shortTopicTitle) : shortTopicTitle}</span>` : ''}
                 </div>
-                <div class="quiz-timer" id="qTimerDisplay">${initTimerStr}</div>
+                <div style="display:flex; align-items:center; gap:7px; flex-shrink:0;">
+                    <button type="button" onclick="if(window.McqsScratchpad) window.McqsScratchpad.toggle('quiz_${safeQId}')" title="Open Digital Rough Sheet" style="background:var(--bg-inset); border:1px solid var(--accent-border); color:var(--accent-primary); border-radius:8px; padding:5px 10px; font-size:11.5px; font-weight:900; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:4px;">✏️ Rough Pad</button>
+                    <div class="quiz-timer" id="qTimerDisplay">${initTimerStr}</div>
+                </div>
             </div>
 
             <div class="question-palette">${paletteHtml}</div>
@@ -1947,6 +1956,7 @@ function startQuestionTimer() {
 }
 
 function stopQuestionTimer() {
+    if (window.McqsVoiceTTS) window.McqsVoiceTTS.stop();
     if (currentTimer) {
         clearInterval(currentTimer);
         currentTimer = null;
@@ -2361,7 +2371,10 @@ function _renderQuizReview(filterMode) {
             </div>
             
             <div id="sol_${q.id}" class="quiz-explanation">
-                <strong style="color:var(--status-warning); display:block; margin-bottom:8px;">Explanation:</strong>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+                    <strong style="color:var(--status-warning);">Explanation:</strong>
+                    <button type="button" onclick="if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('revExp_${q.id}', this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:999px; padding:3px 10px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">🔊 Listen</button>
+                </div>
                 <span id="revExp_${q.id}">${window.sanitizeHtml(q.explanation || "No detailed explanation provided by the author.")}</span>
             </div>
             ${taggerHtml}

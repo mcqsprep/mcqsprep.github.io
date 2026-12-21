@@ -3080,3 +3080,929 @@ window.McqsMistakeBook = (function initMcqsMistakeBookV1() {
         uiSaveNote
     };
 })();
+
+// ==========================================
+// PHASE 6.3: ZERO-COST VOICE READ-ALOUD (TTS), DIGITAL SCRATCHPAD & MULTI-FOLDER BOOKMARKS
+// 100% Browser-Native, Offline-Ready, 0 Extra Firestore Reads
+// ==========================================
+window.McqsVoiceTTS = (function initMcqsVoiceTTS() {
+    const RATE_KEY = 'mcqsprep_tts_rate_v1';
+    const RATES = [1.0, 1.25, 1.5];
+    let _activeBtn = null;
+    let _activeOrigLabel = '';
+    let _isSpeaking = false;
+    let _chunks = [];
+    let _chunkIdx = 0;
+    let _rate = Number(localStorage.getItem(RATE_KEY) || 1.0);
+    if (!RATES.includes(_rate)) _rate = 1.0;
+
+    function _isSupported() {
+        return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+    }
+
+    function _texToSpeech(tex) {
+        return String(tex || '')
+            .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, ' $1 divided by $2 ')
+            .replace(/\\sqrt\{([^{}]+)\}/g, ' square root of $1 ')
+            .replace(/\^2\b/g, ' squared ')
+            .replace(/\^3\b/g, ' cubed ')
+            .replace(/\^\{([^{}]+)\}/g, ' to the power $1 ')
+            .replace(/\\times/g, ' times ')
+            .replace(/\\cdot/g, ' dot ')
+            .replace(/\\pm/g, ' plus or minus ')
+            .replace(/\\leq|\\le/g, ' less than or equal to ')
+            .replace(/\\geq|\\ge/g, ' greater than or equal to ')
+            .replace(/\\neq|\\ne/g, ' not equal to ')
+            .replace(/\\approx/g, ' approximately equal to ')
+            .replace(/\\rightarrow|\\to/g, ' gives ')
+            .replace(/\\rightleftharpoons/g, ' in equilibrium with ')
+            .replace(/\\Delta/g, ' delta ')
+            .replace(/\\alpha/g, ' alpha ')
+            .replace(/\\beta/g, ' beta ')
+            .replace(/\\gamma/g, ' gamma ')
+            .replace(/\\theta/g, ' theta ')
+            .replace(/\\lambda/g, ' lambda ')
+            .replace(/\\mu/g, ' mu ')
+            .replace(/\\omega/g, ' omega ')
+            .replace(/\\pi/g, ' pi ')
+            .replace(/\\infty/g, ' infinity ')
+            .replace(/\\text\{([^{}]+)\}/g, ' $1 ')
+            .replace(/\\[a-zA-Z]+/g, ' ')
+            .replace(/[{}]/g, ' ');
+    }
+
+    function _extractCleanSpokenText(el) {
+        if (!el) return '';
+        const clone = el.cloneNode(true);
+        // Remove TTS buttons or hidden UI chrome inside the container
+        clone.querySelectorAll('button, .mcqs-tts-ignore').forEach(n => n.remove());
+        // Convert rendered KaTeX blocks once using their raw TeX annotation (avoids double reading)
+        clone.querySelectorAll('.katex').forEach(kNode => {
+            const ann = kNode.querySelector('annotation[encoding="application/x-tex"]');
+            const spoken = ann ? _texToSpeech(ann.textContent) : (kNode.textContent || '');
+            kNode.replaceWith(document.createTextNode(' ' + spoken + ' '));
+        });
+        let raw = (clone.textContent || '')
+            .replace(/\$\$([\s\S]*?)\$\$/g, (_, m) => ' ' + _texToSpeech(m) + ' ')
+            .replace(/\$([^$\n]+)\$/g, (_, m) => ' ' + _texToSpeech(m) + ' ')
+            .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => ' ' + _texToSpeech(m) + ' ')
+            .replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => ' ' + _texToSpeech(m) + ' ')
+            .replace(/->|→/g, ' gives ')
+            .replace(/≥/g, ' greater than or equal to ')
+            .replace(/≤/g, ' less than or equal to ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return raw;
+    }
+
+    function _splitIntoChunks(text) {
+        const clean = String(text || '').trim();
+        if (!clean) return [];
+        const parts = clean.split(/(?<=[.!?।;:])\s+/);
+        const out = [];
+        let buf = '';
+        parts.forEach(p => {
+            if ((buf + ' ' + p).trim().length > 210) {
+                if (buf.trim()) out.push(buf.trim());
+                buf = p;
+            } else {
+                buf = (buf + ' ' + p).trim();
+            }
+        });
+        if (buf.trim()) out.push(buf.trim());
+        return out;
+    }
+
+    function _pickPreferredVoice() {
+        try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (!voices.length) return null;
+            return (
+                voices.find(v => /en[-_]IN/i.test(v.lang) && /google|natural|neerja|prabhat/i.test(v.name)) ||
+                voices.find(v => /en[-_]IN/i.test(v.lang)) ||
+                voices.find(v => /^en[-_](GB|US)/i.test(v.lang) && /google|natural/i.test(v.name)) ||
+                voices.find(v => /^en/i.test(v.lang)) ||
+                voices[0]
+            );
+        } catch (e) { return null; }
+    }
+
+    function _resetActiveButton() {
+        if (_activeBtn && _activeOrigLabel) {
+            _activeBtn.innerHTML = _activeOrigLabel;
+            _activeBtn.classList.remove('is-speaking');
+        }
+        _activeBtn = null;
+        _activeOrigLabel = '';
+    }
+
+    function stop() {
+        _isSpeaking = false;
+        _chunks = [];
+        _chunkIdx = 0;
+        if (_isSupported()) {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        _resetActiveButton();
+    }
+
+    function _speakNextChunk() {
+        if (!_isSpeaking || _chunkIdx >= _chunks.length) {
+            stop();
+            return;
+        }
+        const utt = new SpeechSynthesisUtterance(_chunks[_chunkIdx]);
+        const voice = _pickPreferredVoice();
+        if (voice) {
+            utt.voice = voice;
+            utt.lang = voice.lang;
+        } else {
+            utt.lang = 'en-IN';
+        }
+        utt.rate = _rate;
+        utt.pitch = 1.0;
+        utt.onend = () => {
+            if (!_isSpeaking) return;
+            _chunkIdx++;
+            _speakNextChunk();
+        };
+        utt.onerror = () => stop();
+        try {
+            window.speechSynthesis.speak(utt);
+        } catch (e) { stop(); }
+    }
+
+    function toggleElement(elOrId, btnEl = null) {
+        if (!_isSupported()) {
+            if (typeof showNotification === 'function') showNotification('⚠️ Voice Read-Aloud is not supported in this browser.');
+            return;
+        }
+        const wasSameBtn = Boolean(btnEl && _activeBtn === btnEl && _isSpeaking);
+        stop();
+        if (wasSameBtn) return;
+
+        const targetEl = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+        const text = _extractCleanSpokenText(targetEl);
+        if (!text) {
+            if (typeof showNotification === 'function') showNotification('⚠️ No readable text found here.');
+            return;
+        }
+
+        _chunks = _splitIntoChunks(text);
+        if (!_chunks.length) return;
+
+        _isSpeaking = true;
+        _chunkIdx = 0;
+        if (btnEl) {
+            _activeBtn = btnEl;
+            _activeOrigLabel = btnEl.innerHTML;
+            btnEl.innerHTML = `⏹️ Stop (${_rate}×)`;
+            btnEl.classList.add('is-speaking');
+        }
+        _speakNextChunk();
+    }
+
+    function cycleRate(btnEl = null) {
+        const idx = RATES.indexOf(_rate);
+        _rate = RATES[(idx + 1) % RATES.length];
+        try { localStorage.setItem(RATE_KEY, String(_rate)); } catch (e) {}
+        if (btnEl) btnEl.textContent = `${_rate}×`;
+        document.querySelectorAll('.mcqs-tts-rate-btn').forEach(b => { b.textContent = `${_rate}×`; });
+        if (typeof showNotification === 'function') showNotification(`🔊 Voice Speed: ${_rate}×`);
+        if (_isSpeaking && _activeBtn) {
+            // Restart from current chunk at new speed
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            _activeBtn.innerHTML = `⏹️ Stop (${_rate}×)`;
+            _speakNextChunk();
+        }
+    }
+
+    function getRate() { return _rate; }
+
+    window.addEventListener('mcqs:routechange', stop);
+    window.addEventListener('popstate', stop);
+    window.addEventListener('hashchange', stop);
+    if (_isSupported() && typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+        window.speechSynthesis.onvoiceschanged = () => { _pickPreferredVoice(); };
+    }
+
+    return { toggleElement, stop, cycleRate, getRate };
+})();
+
+window.McqsScratchpad = (function initMcqsScratchpad() {
+    const _sheetsByKey = {}; // { [key]: Array<{color, width, erase, points: [{x, y}]}> }
+    let _isOpen = false;
+    let _currentKey = 'global';
+    let _solidPaper = false;
+    let _tool = 'pen'; // 'pen' | 'eraser'
+    let _color = '#fdb813';
+    let _width = 2.6;
+    let _drawing = false;
+    let _activeStroke = null;
+    let _canvas = null;
+    let _ctx = null;
+
+    function _injectCss() {
+        if (document.getElementById('mcqs-scratchpad-css')) return;
+        const st = document.createElement('style');
+        st.id = 'mcqs-scratchpad-css';
+        st.textContent = `
+            #mcqsScratchpadOverlay {
+                position: fixed; inset: 0; z-index: 99992; display: none; flex-direction: column;
+                background: rgba(5, 9, 20, 0.36); user-select: none; -webkit-user-select: none;
+            }
+            #mcqsScratchpadOverlay.is-solid {
+                background-color: #0b1120;
+                background-image:
+                    linear-gradient(to right, rgba(148,163,184,0.12) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(148,163,184,0.12) 1px, transparent 1px);
+                background-size: 26px 26px;
+            }
+            :root[data-theme="light"] #mcqsScratchpadOverlay.is-solid {
+                background-color: #ffffff;
+                background-image:
+                    linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px);
+            }
+            .sp-toolbar {
+                display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+                padding: 8px 12px; background: rgba(11, 16, 30, 0.96); color: #f8fafc;
+                border-bottom: 1.5px solid rgba(253, 184, 19, 0.45); box-shadow: 0 6px 22px rgba(0,0,0,0.5);
+                z-index: 2;
+            }
+            .sp-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+            .sp-swatch {
+                width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25);
+                cursor: pointer; padding: 0; transition: transform 0.14s ease;
+            }
+            .sp-swatch.active { border-color: #ffffff; transform: scale(1.18); box-shadow: 0 0 10px rgba(253,184,19,0.7); }
+            .sp-btn {
+                border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+                border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #f8fafc;
+                font-family: inherit; display: inline-flex; align-items: center; gap: 4px;
+            }
+            .sp-btn.active { background: #fdb813; color: #000; border-color: #fdb813; }
+            .sp-btn-close { background: #ef4444; border-color: #ef4444; color: #fff; }
+            #mcqsScratchpadCanvas {
+                flex: 1; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair;
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    function _ensureOverlay() {
+        _injectCss();
+        let ov = document.getElementById('mcqsScratchpadOverlay');
+        if (ov) return ov;
+
+        ov = document.createElement('div');
+        ov.id = 'mcqsScratchpadOverlay';
+        ov.innerHTML = `
+            <div class="sp-toolbar" onclick="event.stopPropagation()">
+                <div class="sp-group">
+                    <span style="font-size:12px; font-weight:900; color:#fdb813;">✏️ Rough Sheet</span>
+                    <button type="button" class="sp-swatch active" data-sp-col="#fdb813" style="background:#fdb813;" title="Gold Ink" onclick="window.McqsScratchpad._setColor('#fdb813')"></button>
+                    <button type="button" class="sp-swatch" data-sp-col="#38bdf8" style="background:#38bdf8;" title="Sky Ink" onclick="window.McqsScratchpad._setColor('#38bdf8')"></button>
+                    <button type="button" class="sp-swatch" data-sp-col="#ef4444" style="background:#ef4444;" title="Red Ink" onclick="window.McqsScratchpad._setColor('#ef4444')"></button>
+                    <button type="button" class="sp-swatch" data-sp-col="#ffffff" style="background:#ffffff;" title="White Ink" onclick="window.McqsScratchpad._setColor('#ffffff')"></button>
+                    <button type="button" class="sp-swatch" data-sp-col="#0f172a" style="background:#0f172a;" title="Dark Ink" onclick="window.McqsScratchpad._setColor('#0f172a')"></button>
+                </div>
+                <div class="sp-group">
+                    <button type="button" class="sp-btn active" data-sp-w="2.6" onclick="window.McqsScratchpad._setWidth(2.6)">S</button>
+                    <button type="button" class="sp-btn" data-sp-w="5" onclick="window.McqsScratchpad._setWidth(5)">M</button>
+                    <button type="button" class="sp-btn" id="spEraserBtn" onclick="window.McqsScratchpad._toggleEraser()">🧽 Eraser</button>
+                    <button type="button" class="sp-btn" id="spPaperBtn" onclick="window.McqsScratchpad._togglePaper()">📄 Grid Paper</button>
+                    <button type="button" class="sp-btn" onclick="window.McqsScratchpad.undo()">↩️ Undo</button>
+                    <button type="button" class="sp-btn" onclick="window.McqsScratchpad.clear()">🗑️ Clear</button>
+                    <button type="button" class="sp-btn sp-btn-close" onclick="window.McqsScratchpad.close()">✕ Done</button>
+                </div>
+            </div>
+            <canvas id="mcqsScratchpadCanvas"></canvas>
+        `;
+        document.body.appendChild(ov);
+
+        _canvas = document.getElementById('mcqsScratchpadCanvas');
+        _ctx = _canvas.getContext('2d');
+
+        const getPt = (e) => {
+            const rect = _canvas.getBoundingClientRect();
+            return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        };
+
+        _canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            _canvas.setPointerCapture?.(e.pointerId);
+            _drawing = true;
+            const pt = getPt(e);
+            _activeStroke = {
+                color: _color,
+                width: _tool === 'eraser' ? 22 : _width,
+                erase: _tool === 'eraser',
+                points: [pt]
+            };
+            if (!_sheetsByKey[_currentKey]) _sheetsByKey[_currentKey] = [];
+            _sheetsByKey[_currentKey].push(_activeStroke);
+            _drawSegment(_activeStroke, pt, pt);
+        });
+
+        _canvas.addEventListener('pointermove', (e) => {
+            if (!_drawing || !_activeStroke) return;
+            e.preventDefault();
+            const pt = getPt(e);
+            const prev = _activeStroke.points[_activeStroke.points.length - 1];
+            _activeStroke.points.push(pt);
+            _drawSegment(_activeStroke, prev, pt);
+        });
+
+        const endStroke = () => {
+            _drawing = false;
+            _activeStroke = null;
+        };
+        _canvas.addEventListener('pointerup', endStroke);
+        _canvas.addEventListener('pointercancel', endStroke);
+
+        window.addEventListener('resize', () => {
+            if (_isOpen) _resizeAndRedraw();
+        }, { passive: true });
+
+        return ov;
+    }
+
+    function _drawSegment(stroke, p1, p2) {
+        if (!_ctx) return;
+        _ctx.save();
+        _ctx.lineCap = 'round';
+        _ctx.lineJoin = 'round';
+        _ctx.lineWidth = stroke.width;
+        if (stroke.erase) {
+            _ctx.globalCompositeOperation = 'destination-out';
+            _ctx.strokeStyle = 'rgba(0,0,0,1)';
+        } else {
+            _ctx.globalCompositeOperation = 'source-over';
+            _ctx.strokeStyle = stroke.color;
+        }
+        _ctx.beginPath();
+        _ctx.moveTo(p1.x, p1.y);
+        _ctx.lineTo(p2.x, p2.y);
+        _ctx.stroke();
+        _ctx.restore();
+    }
+
+    function _resizeAndRedraw() {
+        if (!_canvas || !_ctx) return;
+        const rect = _canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        _canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        _canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        _ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        _ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const strokes = _sheetsByKey[_currentKey] || [];
+        strokes.forEach(s => {
+            if (!s.points || !s.points.length) return;
+            if (s.points.length === 1) {
+                _drawSegment(s, s.points[0], s.points[0]);
+                return;
+            }
+            for (let i = 1; i < s.points.length; i++) {
+                _drawSegment(s, s.points[i - 1], s.points[i]);
+            }
+        });
+    }
+
+    function _syncToolbarUI() {
+        document.querySelectorAll('#mcqsScratchpadOverlay .sp-swatch').forEach(sw => {
+            sw.classList.toggle('active', _tool === 'pen' && sw.getAttribute('data-sp-col') === _color);
+        });
+        document.querySelectorAll('#mcqsScratchpadOverlay [data-sp-w]').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.getAttribute('data-sp-w')) === _width);
+        });
+        const erBtn = document.getElementById('spEraserBtn');
+        if (erBtn) erBtn.classList.toggle('active', _tool === 'eraser');
+        const pBtn = document.getElementById('spPaperBtn');
+        if (pBtn) {
+            pBtn.classList.toggle('active', _solidPaper);
+            pBtn.textContent = _solidPaper ? '🪟 See Question' : '📄 Grid Paper';
+        }
+        const ov = document.getElementById('mcqsScratchpadOverlay');
+        if (ov) ov.classList.toggle('is-solid', _solidPaper);
+    }
+
+    function open(sheetKey = 'global') {
+        const ov = _ensureOverlay();
+        _currentKey = String(sheetKey || 'global');
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        if (isLight && _color === '#ffffff') _color = '#0f172a';
+        _isOpen = true;
+        ov.style.display = 'flex';
+        _syncToolbarUI();
+        requestAnimationFrame(_resizeAndRedraw);
+    }
+
+    function close() {
+        const ov = document.getElementById('mcqsScratchpadOverlay');
+        if (ov) ov.style.display = 'none';
+        _isOpen = false;
+    }
+
+    function toggle(sheetKey = 'global') {
+        if (_isOpen && _currentKey === String(sheetKey || 'global')) close();
+        else open(sheetKey);
+    }
+
+    function undo() {
+        const list = _sheetsByKey[_currentKey];
+        if (list && list.length > 0) {
+            list.pop();
+            _resizeAndRedraw();
+        }
+    }
+
+    function clear() {
+        _sheetsByKey[_currentKey] = [];
+        _resizeAndRedraw();
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (_isOpen && e.key === 'Escape') close();
+    });
+
+    return {
+        open,
+        close,
+        toggle,
+        undo,
+        clear,
+        _setColor: (c) => { _color = c; _tool = 'pen'; _syncToolbarUI(); },
+        _setWidth: (w) => { _width = Number(w) || 2.6; _syncToolbarUI(); },
+        _toggleEraser: () => { _tool = _tool === 'eraser' ? 'pen' : 'eraser'; _syncToolbarUI(); },
+        _togglePaper: () => { _solidPaper = !_solidPaper; _syncToolbarUI(); }
+    };
+})();
+
+window.McqsBookmarkFolders = (function initMcqsBookmarkFolders() {
+    const LOCAL_PREFIX = 'mcqsprep_bm_folders_v1_';
+    const DEFAULT_FOLDERS = [
+        { id: 'general', name: 'General Saved', icon: '🔖', builtin: true },
+        { id: 'numericals', name: 'Tough Numericals', icon: '🔢', builtin: true },
+        { id: 'exam_revise', name: 'Revise Before Exam', icon: '⚡', builtin: true },
+        { id: 'ncert_lines', name: 'Tricky NCERT Lines', icon: '📖', builtin: true }
+    ];
+
+    let _customFolders = [];       // [{ id, name, icon }]
+    let _assignments = {};         // { [qId]: ['numericals', 'exam_revise'] }
+    let _activeFolderFilter = 'ALL';
+    let _searchQuery = '';
+    let _cachedDocs = [];
+    let _lastPickerQId = '';
+
+    function _uid() {
+        const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+        return u ? u.uid : null;
+    }
+
+    function _localKey() { return LOCAL_PREFIX + (_uid() || 'guest'); }
+
+    function _saveLocal() {
+        try {
+            localStorage.setItem(_localKey(), JSON.stringify({
+                customFolders: _customFolders,
+                assignments: _assignments
+            }));
+        } catch (e) {}
+    }
+
+    function _loadLocal() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(_localKey()) || 'null');
+            if (raw && typeof raw === 'object') {
+                _customFolders = Array.isArray(raw.customFolders) ? raw.customFolders : [];
+                _assignments = (raw.assignments && typeof raw.assignments === 'object') ? raw.assignments : {};
+            }
+        } catch (e) {}
+    }
+
+    function hydrateFromDoc(docData) {
+        _loadLocal();
+        if (!docData || typeof docData !== 'object') return;
+        if (Array.isArray(docData.customFolders)) _customFolders = docData.customFolders;
+        if (docData.assignments && typeof docData.assignments === 'object') _assignments = docData.assignments;
+        _saveLocal();
+    }
+
+    async function _syncCloud() {
+        _saveLocal();
+        const uid = _uid();
+        if (!uid || typeof db === 'undefined') return;
+        try {
+            await db.collection('users').doc(uid).collection('data').doc('bookmarks').set({
+                list: Array.isArray(userBookmarks) ? userBookmarks : [],
+                customFolders: _customFolders,
+                assignments: _assignments,
+                lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+        } catch (e) {}
+    }
+
+    function getAllFolders() {
+        return [...DEFAULT_FOLDERS, ..._customFolders];
+    }
+
+    function getFoldersForQuestion(qId) {
+        const id = String(qId || '');
+        const isSaved = Array.isArray(userBookmarks) && userBookmarks.includes(id);
+        if (!isSaved) return [];
+        const assigned = Array.isArray(_assignments[id]) && _assignments[id].length > 0
+            ? _assignments[id]
+            : ['general'];
+        const validIds = new Set(getAllFolders().map(f => f.id));
+        const clean = assigned.filter(fid => validIds.has(fid));
+        return clean.length ? clean : ['general'];
+    }
+
+    async function toggleQuestionInFolder(qId, folderId) {
+        const id = String(qId || '');
+        if (!id) return;
+        const curr = new Set(getFoldersForQuestion(id));
+        if (curr.has(folderId)) {
+            curr.delete(folderId);
+        } else {
+            curr.add(folderId);
+            if (folderId !== 'general' && curr.size > 1 && !Array.isArray(_assignments[id])) {
+                curr.delete('general');
+            }
+        }
+
+        if (curr.size === 0) {
+            userBookmarks = (userBookmarks || []).filter(x => x !== id);
+            delete _assignments[id];
+        } else {
+            if (!Array.isArray(userBookmarks)) userBookmarks = [];
+            if (!userBookmarks.includes(id)) userBookmarks.push(id);
+            _assignments[id] = Array.from(curr);
+        }
+
+        await _syncCloud();
+        _renderPickerModalBody(id);
+        const onQuiz = window.McqsRouter ? window.McqsRouter.getRoute().type === 'quiz' : window.location.hash === '#/quiz';
+        if (onQuiz && typeof renderQuizInterface === 'function') renderQuizInterface();
+        const onBookmarks = window.McqsRouter ? window.McqsRouter.getRoute().type === 'bookmarks' : window.location.hash === '#/bookmarks';
+        if (onBookmarks) _renderBookmarksDom();
+    }
+
+    async function createCustomFolder(nameRaw, iconRaw = '📁') {
+        const name = String(nameRaw || '').trim().slice(0, 32);
+        if (!name) {
+            if (typeof showNotification === 'function') showNotification('⚠️ Enter a folder name.');
+            return null;
+        }
+        const newFolder = {
+            id: 'cf_' + Date.now().toString(36),
+            name,
+            icon: String(iconRaw || '📁').trim().slice(0, 4) || '📁',
+            builtin: false
+        };
+        _customFolders.push(newFolder);
+        await _syncCloud();
+        if (typeof showNotification === 'function') showNotification(`📁 Created folder "${name}"!`);
+        return newFolder;
+    }
+
+    async function deleteCustomFolder(folderId) {
+        const target = _customFolders.find(f => f.id === folderId);
+        if (!target) return;
+        if (!confirm(`Delete custom folder "${target.name}"?\n\nQuestions inside will remain safely saved under General Saved.`)) return;
+        _customFolders = _customFolders.filter(f => f.id !== folderId);
+        Object.keys(_assignments).forEach(qId => {
+            if (Array.isArray(_assignments[qId])) {
+                _assignments[qId] = _assignments[qId].filter(fid => fid !== folderId);
+                if (_assignments[qId].length === 0) _assignments[qId] = ['general'];
+            }
+        });
+        if (_activeFolderFilter === folderId) _activeFolderFilter = 'ALL';
+        await _syncCloud();
+        _renderBookmarksDom();
+        if (typeof showNotification === 'function') showNotification(`🗑️ Deleted folder "${target.name}"`);
+    }
+
+    function removeQuestionCompletely(qId) {
+        const id = String(qId || '');
+        userBookmarks = (userBookmarks || []).filter(x => x !== id);
+        delete _assignments[id];
+        _cachedDocs = _cachedDocs.filter(d => d.id !== id);
+        _syncCloud();
+    }
+
+    function _renderPickerModalBody(qId) {
+        const body = document.getElementById('mcqsBmPickerBody');
+        if (!body) return;
+        const safeId = String(qId).replace(/'/g, "\\'");
+        const selectedSet = new Set(getFoldersForQuestion(qId));
+        const folders = getAllFolders();
+
+        const rowsHtml = folders.map(f => {
+            const active = selectedSet.has(f.id);
+            const escFid = f.id.replace(/'/g, "\\'");
+            return `
+                <button type="button" onclick="window.McqsBookmarkFolders.toggleQuestionInFolder('${safeId}', '${escFid}')" style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 13px; border-radius:11px; cursor:pointer; font-family:inherit; border:1.5px solid ${active ? 'var(--accent-primary)' : 'var(--border-strong)'}; background:${active ? 'var(--accent-soft)' : 'var(--bg-elevated)'}; color:var(--text-primary); text-align:left; font-size:13.5px; font-weight:800;">
+                    <span>${window.escapeHtml(f.icon)} ${window.escapeHtml(f.name)}</span>
+                    <span style="font-size:12px; color:${active ? 'var(--accent-primary)' : 'var(--text-secondary)'};">${active ? '✓ Saved' : '+ Add'}</span>
+                </button>
+            `;
+        }).join('');
+
+        body.innerHTML = `
+            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">${rowsHtml}</div>
+            <div style="display:flex; gap:7px; margin-bottom:12px;">
+                <input type="text" id="mcqsNewBmFolderInp" placeholder="New folder (e.g. Organic Reactions)..." maxlength="32" onkeydown="if(event.key==='Enter'){ event.preventDefault(); window.McqsBookmarkFolders._createFromPicker('${safeId}'); }" style="flex:1; padding:9px 11px; border-radius:9px; border:1px solid var(--border-strong); background:var(--bg-elevated); color:var(--text-primary); font-size:12.5px; margin:0; font-family:inherit;">
+                <button type="button" onclick="window.McqsBookmarkFolders._createFromPicker('${safeId}')" style="padding:9px 13px; border-radius:9px; border:none; background:var(--accent-primary); color:var(--accent-on-primary); font-size:12px; font-weight:900; cursor:pointer; font-family:inherit;">+ Create</button>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                ${selectedSet.size > 0
+                    ? `<button type="button" onclick="window.McqsBookmarkFolders._removeFromPicker('${safeId}')" style="padding:8px 12px; border-radius:9px; border:1px solid var(--status-danger-border); background:var(--status-danger-bg); color:var(--status-danger); font-size:12px; font-weight:800; cursor:pointer; font-family:inherit;">🗑️ Remove Bookmark</button>`
+                    : `<span style="font-size:11.5px; color:var(--text-secondary);">Tap any folder above to save</span>`}
+                <button type="button" onclick="window.McqsBookmarkFolders.closePicker()" style="padding:8px 18px; border-radius:9px; border:none; background:var(--status-success); color:#fff; font-size:12.5px; font-weight:900; cursor:pointer; font-family:inherit;">Done ✓</button>
+            </div>
+        `;
+    }
+
+    function openFolderPicker(qId) {
+        if (!_uid()) {
+            if (typeof showAuthModal === 'function') showAuthModal();
+            return;
+        }
+        _loadLocal();
+        _lastPickerQId = String(qId);
+
+        // Quick-auto-add to General Saved on first tap if not bookmarked yet, then let user switch folders smoothly
+        if (!Array.isArray(userBookmarks)) userBookmarks = [];
+        if (!userBookmarks.includes(_lastPickerQId)) {
+            userBookmarks.push(_lastPickerQId);
+            _assignments[_lastPickerQId] = ['general'];
+            _syncCloud();
+            const onQuiz = window.McqsRouter ? window.McqsRouter.getRoute().type === 'quiz' : window.location.hash === '#/quiz';
+            if (onQuiz && typeof renderQuizInterface === 'function') renderQuizInterface();
+        }
+
+        let modal = document.getElementById('mcqsBmFolderPickerModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'mcqsBmFolderPickerModal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,17,0.78); backdrop-filter:blur(6px); z-index:99996; display:none; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;';
+            modal.addEventListener('click', closePicker);
+            document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+            <div onclick="event.stopPropagation()" style="width:100%; max-width:420px; max-height:86vh; overflow-y:auto; background:var(--bg-card); border:1.5px solid var(--accent-border); border-radius:18px; padding:20px 18px; box-shadow:0 24px 60px rgba(0,0,0,0.55); color:var(--text-primary); box-sizing:border-box;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <h3 style="margin:0; font-size:17px; font-weight:900;">🔖 Save to Revision Folder</h3>
+                    <button type="button" onclick="window.McqsBookmarkFolders.closePicker()" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-secondary); width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:800;">✕</button>
+                </div>
+                <div id="mcqsBmPickerBody"></div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+        _renderPickerModalBody(_lastPickerQId);
+    }
+
+    function closePicker() {
+        const modal = document.getElementById('mcqsBmFolderPickerModal');
+        if (modal) modal.style.display = 'none';
+    }
+
+    function _getFilteredDocs() {
+        const qLow = _searchQuery.trim().toLowerCase();
+        return _cachedDocs.filter(q => {
+            const fIds = getFoldersForQuestion(q.id);
+            if (_activeFolderFilter !== 'ALL' && !fIds.includes(_activeFolderFilter)) return false;
+            if (qLow) {
+                const hay = `${q.question || ''} ${q.path || ''} ${q.pyqTag || ''} ${q.ncertRef || ''}`.toLowerCase();
+                if (!hay.includes(qLow)) return false;
+            }
+            return true;
+        });
+    }
+
+    function _renderBookmarksDom() {
+        const mc = document.getElementById('dynamic-content');
+        if (!mc) return;
+        const folders = getAllFolders();
+        const folderCounts = {};
+        folders.forEach(f => { folderCounts[f.id] = 0; });
+        _cachedDocs.forEach(q => {
+            getFoldersForQuestion(q.id).forEach(fid => {
+                if (folderCounts[fid] !== undefined) folderCounts[fid]++;
+            });
+        });
+
+        const filtered = _getFilteredDocs();
+        const activeFolderObj = folders.find(f => f.id === _activeFolderFilter);
+
+        const folderPillsHtml = [
+            `<button type="button" onclick="window.McqsBookmarkFolders.setFilter('ALL')" style="padding:7px 13px; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; border:1.5px solid ${_activeFolderFilter === 'ALL' ? 'var(--accent-primary)' : 'var(--border-strong)'}; background:${_activeFolderFilter === 'ALL' ? 'var(--accent-primary)' : 'var(--bg-elevated)'}; color:${_activeFolderFilter === 'ALL' ? 'var(--accent-on-primary)' : 'var(--text-secondary)'};">📚 All (${_cachedDocs.length})</button>`,
+            ...folders.map(f => {
+                const act = _activeFolderFilter === f.id;
+                const escFid = f.id.replace(/'/g, "\\'");
+                return `<span style="display:inline-flex; align-items:center; gap:4px;">
+                    <button type="button" onclick="window.McqsBookmarkFolders.setFilter('${escFid}')" style="padding:7px 12px; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; border:1.5px solid ${act ? 'var(--accent-primary)' : 'var(--border-strong)'}; background:${act ? 'var(--accent-primary)' : 'var(--bg-elevated)'}; color:${act ? 'var(--accent-on-primary)' : 'var(--text-secondary)'};">${window.escapeHtml(f.icon)} ${window.escapeHtml(f.name)} (${folderCounts[f.id] || 0})</button>
+                    ${!f.builtin ? `<button type="button" title="Delete custom folder" onclick="window.McqsBookmarkFolders.deleteCustomFolder('${escFid}')" style="width:22px; height:22px; border-radius:50%; border:1px solid var(--status-danger-border); background:var(--status-danger-bg); color:var(--status-danger); font-size:10px; font-weight:900; cursor:pointer;">✕</button>` : ''}
+                </span>`;
+            })
+        ].join('');
+
+        const cardsHtml = filtered.map((q, idx) => {
+            const safeQId = String(q.id).replace(/'/g, "\\'");
+            const trailArr = (q.path || '').split(' > ').filter(Boolean);
+            const topicLbl = trailArr.length && typeof getTopicDisplayTrail === 'function'
+                ? getTopicDisplayTrail(trailArr, ' › ')
+                : (typeof formatCleanTopicTitle === 'function' ? formatCleanTopicTitle(trailArr.pop() || 'Saved Question') : 'Saved Question');
+
+            const fBadges = getFoldersForQuestion(q.id).map(fid => {
+                const fObj = folders.find(x => x.id === fid);
+                return fObj ? `<span style="font-size:10.5px; font-weight:800; background:var(--accent-soft); color:var(--accent-primary); border:1px solid var(--accent-border); padding:2px 8px; border-radius:999px;">${window.escapeHtml(fObj.icon)} ${window.escapeHtml(fObj.name)}</span>` : '';
+            }).join('');
+
+            const isNum = q.questionType === 'numerical';
+            const optsHtml = isNum ? `
+                <div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-radius:10px; padding:10px 13px; margin-bottom:12px; font-size:13.5px; font-weight:800; color:var(--status-success);">
+                    🔢 Official Answer: ${window.escapeHtml(String(q.numericalAnswer ?? ''))}${Number(q.numericalTolerance) > 0 ? ` (±${q.numericalTolerance})` : ''}
+                </div>
+            ` : `
+                <div style="display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:14px;">
+                    ${['A', 'B', 'C', 'D'].map(opt => {
+                        const text = q.options ? q.options[opt] : '';
+                        if (!text) return '';
+                        const isCorr = Array.isArray(q.correctAnswers) ? q.correctAnswers.includes(opt) : (q.correctAnswer === opt);
+                        return `<div class="q-review-opt ${isCorr ? 'is-correct' : ''}" id="bmOpt_${q.id}_${opt}">
+                            <span style="width:24px; height:24px; border-radius:6px; background:${isCorr ? 'var(--status-success)' : 'var(--bg-inset)'}; color:${isCorr ? '#ffffff' : 'var(--text-secondary)'}; display:inline-flex; align-items:center; justify-content:center; font-weight:900; font-size:11.5px; flex-shrink:0;">${opt}</span>
+                            <span style="flex:1;">${window.sanitizeHtml(text)}</span>
+                            ${isCorr ? '<span style="color:var(--status-success); font-weight:900; font-size:12px;">✔ Correct</span>' : ''}
+                        </div>`;
+                    }).join('')}
+                </div>
+            `;
+
+            return `
+                <div class="review-item" id="bmCard_${q.id}">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <span style="background:var(--status-purple-bg); color:var(--status-purple); border:1px solid var(--status-purple-border); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800;">#${idx + 1} • ${window.escapeHtml(topicLbl)}</span>
+                            ${fBadges}
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" onclick="window.McqsBookmarkFolders.openFolderPicker('${safeQId}')" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:8px; padding:4px 10px; cursor:pointer; font-size:11.5px; font-weight:800; font-family:inherit;">📁 Folders</button>
+                            <button type="button" onclick="removeBookmark('${safeQId}')" style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); color:var(--status-danger); border-radius:8px; padding:4px 10px; cursor:pointer; font-size:11.5px; font-weight:800; font-family:inherit;">✕</button>
+                        </div>
+                    </div>
+                    ${typeof window.renderMcqsTrustBadgesHtml === 'function' ? window.renderMcqsTrustBadgesHtml(q) : ''}
+                    <div style="font-weight:600; font-size:15px; line-height:1.6; margin-bottom:14px; color:var(--text-primary);" id="bmQ_${q.id}">${window.sanitizeHtml(q.question)}</div>
+                    ${q.imageUrl ? `<img src="${q.imageUrl}" style="max-height:180px; max-width:100%; border-radius:10px; margin-bottom:14px; display:block; border:1px solid var(--border-subtle); cursor:zoom-in;" onclick="if(typeof openStudentDiagramLightbox==='function') openStudentDiagramLightbox(this.src, 'Question Image')">` : ''}
+                    ${optsHtml}
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <button type="button" onclick="toggleViewAnswer('bmSol_${safeQId}')" class="mv-action-pill gold">👁 View Explanation</button>
+                        <button type="button" onclick="window.McqsVoiceTTS.toggleElement('bmExp_${safeQId}', this)" class="mv-action-pill">🔊 Listen</button>
+                        <button type="button" onclick="window.McqsBookmarkFolders._askAi('${safeQId}')" class="mv-action-pill" style="border-color:rgba(124,58,237,0.45); color:#c084fc;">✨ Ask AI</button>
+                    </div>
+                    <div id="bmSol_${q.id}" class="quiz-explanation">
+                        <strong style="color:var(--status-warning); display:block; margin-bottom:6px;">Explanation:</strong>
+                        <span id="bmExp_${q.id}">${window.sanitizeHtml(q.explanation || 'No detailed explanation provided by the author.')}</span>
+                    </div>
+                </div>`;
+        }).join('');
+
+        mc.innerHTML = `
+            <div class="mv-shell page-transition">
+                <div class="mcqs-inner-command-header" style="margin-bottom:0;">
+                    <div class="mcqs-crumb-bar">
+                        <span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span>
+                        <span style="color:var(--text-muted-soft); font-size:12px;">›</span>
+                        <span class="mcqs-crumb-pill active">🔖 Revision Bookmark Folders</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <div style="width:46px; height:46px; border-radius:13px; background:var(--status-purple-bg); border:1.5px solid var(--status-purple-border); display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">🔖</div>
+                            <div>
+                                <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900; color:var(--text-primary);">Revision Bookmark Folders</h1>
+                                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;"><b style="color:var(--status-purple);">${_cachedDocs.length}</b> saved question${_cachedDocs.length === 1 ? '' : 's'} organized across <b>${folders.length}</b> folders.</div>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            ${filtered.length > 0 ? `<button type="button" class="mcqs-btn-gold" style="padding:9px 15px; font-size:12.5px;" onclick="window.McqsBookmarkFolders.practiceCurrentFolder()">🚀 Practice ${activeFolderObj ? window.escapeHtml(activeFolderObj.name) : 'All'} (${filtered.length} Qs)</button>` : ''}
+                            <button type="button" class="mcqs-btn-glass" style="padding:8px 13px; font-size:12px;" onclick="window.McqsBookmarkFolders.promptNewFolder()">➕ New Folder</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mv-panel" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
+                    <div style="display:flex; flex-wrap:wrap; gap:7px; align-items:center;">${folderPillsHtml}</div>
+                    <input type="text" value="${window.escapeHtml(_searchQuery)}" placeholder="🔍 Search inside saved questions..." oninput="window.McqsBookmarkFolders.setSearch(this.value)" style="margin:0; padding:9px 12px; border-radius:10px; border:1px solid var(--border-strong); background:var(--bg-elevated); color:var(--text-primary); font-size:13px;">
+                </div>
+
+                <div>${filtered.length > 0 ? cardsHtml : `<div class="mv-panel" style="text-align:center; padding:34px 18px; color:var(--text-secondary);">No saved questions inside this folder yet. Tap <b>🔖 Save</b> during any quiz to organize questions here!</div>`}</div>
+            </div>
+        `;
+
+        const delims = [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+        ];
+        if (typeof renderMathInElement === 'function') {
+            filtered.forEach(q => {
+                const elQ = document.getElementById('bmQ_' + q.id);
+                if (elQ) renderMathInElement(elQ, { delimiters: delims, throwOnError: false });
+                ['A', 'B', 'C', 'D'].forEach(opt => {
+                    const elO = document.getElementById(`bmOpt_${q.id}_${opt}`);
+                    if (elO) renderMathInElement(elO, { delimiters: delims, throwOnError: false });
+                });
+                const elE = document.getElementById('bmExp_' + q.id);
+                if (elE) renderMathInElement(elE, { delimiters: delims, throwOnError: false });
+            });
+        }
+    }
+
+    async function renderBookmarksPage() {
+        const mc = document.getElementById('dynamic-content');
+        if (!mc) return;
+        _loadLocal();
+
+        if (!_uid()) {
+            mc.innerHTML = `<div class="mv-shell page-transition"><div class="mv-panel" style="text-align:center; padding:38px 20px;"><div style="font-size:42px; margin-bottom:10px;">🔒</div><h3 style="margin:0 0 8px 0;">Sign In Required</h3><p style="color:var(--text-secondary); font-size:13.5px; margin:0 0 20px 0;">Sign in with Google to sync your Revision Bookmark Folders across devices.</p><button class="mcqs-btn-gold" onclick="showAuthModal()">🔑 Sign In with Google</button></div></div>`;
+            return;
+        }
+
+        const savedIds = Array.isArray(userBookmarks) ? userBookmarks : [];
+        if (savedIds.length === 0) {
+            _cachedDocs = [];
+            _renderBookmarksDom();
+            return;
+        }
+
+        mc.innerHTML = `<div class="mv-shell page-transition"><div class="mv-panel" style="text-align:center; padding:36px;"><h3>🔖 Loading ${savedIds.length} Bookmarked Questions...</h3></div></div>`;
+
+        try {
+            const fetched = [];
+            for (let i = 0; i < savedIds.length; i += 10) {
+                const chunk = savedIds.slice(i, i + 10);
+                const snap = await db.collection('content').where(firebase.firestore.FieldPath.documentId(), 'in', chunk).get();
+                snap.forEach(doc => fetched.push({ id: doc.id, ...doc.data() }));
+            }
+            _cachedDocs = fetched;
+            _renderBookmarksDom();
+        } catch (e) {
+            mc.innerHTML = `<div class="mv-shell"><div class="mv-panel"><p style="color:var(--status-danger);">Error loading bookmarks: ${window.escapeHtml(e.message)}</p></div></div>`;
+        }
+    }
+
+    return {
+        hydrateFromDoc,
+        openFolderPicker,
+        closePicker,
+        toggleQuestionInFolder,
+        createCustomFolder,
+        deleteCustomFolder,
+        removeQuestionCompletely,
+        renderBookmarksPage,
+        setFilter: (fid) => { _activeFolderFilter = fid; _renderBookmarksDom(); },
+        setSearch: (q) => { _searchQuery = q; _renderBookmarksDom(); },
+        promptNewFolder: async () => {
+            const name = prompt('Enter a name for your new Revision Folder (e.g. Organic Reactions, Weak Physics):');
+            if (name && name.trim()) {
+                await createCustomFolder(name.trim(), '📁');
+                _renderBookmarksDom();
+            }
+        },
+        practiceCurrentFolder: () => {
+            const filtered = _getFilteredDocs();
+            if (!filtered.length) return;
+            const fObj = getAllFolders().find(f => f.id === _activeFolderFilter);
+            const title = fObj ? `Bookmarks > ${fObj.name}` : 'Bookmarks > All Saved Questions';
+            if (typeof window.launchCustomQuestionSet === 'function') {
+                window.launchCustomQuestionSet(title, filtered, 'instant');
+            }
+        },
+        _createFromPicker: async (qId) => {
+            const inp = document.getElementById('mcqsNewBmFolderInp');
+            if (!inp || !inp.value.trim()) return;
+            const created = await createCustomFolder(inp.value.trim(), '📁');
+            if (created) await toggleQuestionInFolder(qId, created.id);
+        },
+        _removeFromPicker: (qId) => {
+            removeQuestionCompletely(qId);
+            closePicker();
+            if (typeof showNotification === 'function') showNotification('🗑️ Bookmark removed');
+            const onQuiz = window.McqsRouter ? window.McqsRouter.getRoute().type === 'quiz' : window.location.hash === '#/quiz';
+            if (onQuiz && typeof renderQuizInterface === 'function') renderQuizInterface();
+            const onBookmarks = window.McqsRouter ? window.McqsRouter.getRoute().type === 'bookmarks' : window.location.hash === '#/bookmarks';
+            if (onBookmarks) _renderBookmarksDom();
+        },
+        _askAi: (qId) => {
+            const q = _cachedDocs.find(x => x.id === qId);
+            if (q && typeof window.askAiAboutQuestion === 'function') {
+                window.askAiAboutQuestion(q, null, { quizPath: q.path || 'Bookmarks' });
+            }
+        }
+    };
+})();

@@ -1634,6 +1634,7 @@
                                 <span style="background:${isNum ? 'var(--status-purple-bg)' : 'var(--status-info-bg)'}; color:${isNum ? 'var(--status-purple)' : 'var(--status-info)'}; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px;">${isNum ? 'Numerical' : 'MCQ'}</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:5px;">
+                                <button type="button" class="cbt-btn" style="padding:4px 9px; font-size:11px; border-color:var(--accent-border); color:var(--accent-primary);" onclick="if(window.McqsScratchpad) window.McqsScratchpad.toggle('cbt_${String(q.id || '').replace(/'/g, "\\'")}')" title="Open Digital Rough Sheet">✏️ Rough</button>
                                 <button type="button" class="cbt-btn ${isBookmarked ? 'bookmarked' : ''}" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._bookmarkCurrent()" title="${isBookmarked ? 'Saved in Bookmarks' : 'Save Bookmark'}">${isBookmarked ? '🔖✓' : '🔖'}</button>
                                 <button type="button" class="cbt-btn" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._reportCurrent()">🚨</button>
                             </div>
@@ -2072,7 +2073,7 @@
                             ${(ev.evaluated && !ev.isCorrect) ? '✨ Ask AI Why I Got This Wrong' : '✨ Ask AI Tutor'}
                         </button>
                     </div>
-                    <div id="cbtSol_${q.id}" class="quiz-explanation"><strong style="color:var(--status-warning); display:block; margin-bottom:5px;">Explanation:</strong>${_san(q.explanation || 'No explanation provided.')}</div>
+                    <div id="cbtSol_${q.id}" class="quiz-explanation"><div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;"><strong style="color:var(--status-warning);">Explanation:</strong><button type="button" onclick="if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('cbtExpBody_${q.id}', this)" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:999px; padding:3px 10px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">🔊 Listen</button></div><div id="cbtExpBody_${q.id}">${_san(q.explanation || 'No explanation provided.')}</div></div>
                     ${taggerHtml}
                 </div>
             `;
