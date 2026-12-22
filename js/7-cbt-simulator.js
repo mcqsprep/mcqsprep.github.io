@@ -1634,6 +1634,7 @@
                                 <span style="background:${isNum ? 'var(--status-purple-bg)' : 'var(--status-info-bg)'}; color:${isNum ? 'var(--status-purple)' : 'var(--status-info)'}; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px;">${isNum ? 'Numerical' : 'MCQ'}</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:5px;">
+                                <button type="button" class="cbt-btn" style="padding:4px 9px; font-size:11px;" onclick="window.McqsCbtSimulator._speakByIndex(${_state.currentIndex}, false, this)" title="Listen to Question & Options">🔊</button>
                                 <button type="button" class="cbt-btn" style="padding:4px 9px; font-size:11px; border-color:var(--accent-border); color:var(--accent-primary);" onclick="if(window.McqsScratchpad) window.McqsScratchpad.toggle('cbt_${String(q.id || '').replace(/'/g, "\\'")}')" title="Open Digital Rough Sheet">✏️ Rough</button>
                                 <button type="button" class="cbt-btn ${isBookmarked ? 'bookmarked' : ''}" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._bookmarkCurrent()" title="${isBookmarked ? 'Saved in Bookmarks' : 'Save Bookmark'}">${isBookmarked ? '🔖✓' : '🔖'}</button>
                                 <button type="button" class="cbt-btn" style="padding:4px 8px; font-size:11px;" onclick="window.McqsCbtSimulator._reportCurrent()">🚨</button>
@@ -2069,6 +2070,7 @@
                     ${ansBlock}
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                         <button type="button" class="cbt-btn" style="padding:6px 11px; font-size:11.5px;" onclick="if(typeof toggleViewAnswer==='function') toggleViewAnswer('cbtSol_${q.id}')">👁 Explanation</button>
+                        <button type="button" class="cbt-btn" style="padding:6px 11px; font-size:11.5px;" onclick="window.McqsCbtSimulator._speakByIndex(${idx}, true, this)">🔊 Read Full</button>
                         <button type="button" onclick="window.McqsCbtSimulator._askAiByIndex(${idx})" style="padding:7px 13px; border-radius:9px; border:none; cursor:pointer; font-family:inherit; font-size:11.5px; font-weight:900; background:${(ev.evaluated && !ev.isCorrect) ? 'linear-gradient(135deg, #7c3aed, #2563eb)' : 'rgba(124,58,237,0.16)'}; color:${(ev.evaluated && !ev.isCorrect) ? '#fff' : '#c084fc'};">
                             ${(ev.evaluated && !ev.isCorrect) ? '✨ Ask AI Why I Got This Wrong' : '✨ Ask AI Tutor'}
                         </button>
@@ -2247,6 +2249,16 @@
             if (!q || typeof window.askAiAboutQuestion !== 'function') return;
             const ev = _state.lastResult?.evalMap?.[q.id] || { evaluated: false, isCorrect: false, uAns: null };
             window.askAiAboutQuestion(q, ev.evaluated ? ev.uAns : null, { quizPath: _state.config?.quizPath || '', isCorrect: ev.isCorrect });
+        },
+        _speakByIndex: (idx, includeFull = false, btnEl = null) => {
+            const q = _state.questions[idx];
+            if (!q || !window.McqsVoiceTTS) return;
+            window.McqsVoiceTTS.speakQuestion(q, {
+                includeOptions: true,
+                includeAnswer: Boolean(includeFull),
+                includeExplanation: Boolean(includeFull),
+                btnEl
+            });
         }
     };
 })();

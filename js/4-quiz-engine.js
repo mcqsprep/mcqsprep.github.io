@@ -1735,7 +1735,8 @@ function renderQuizInterface() {
                     ${modeBadgeHtml}
                     ${shortTopicTitle ? `<span class="hide-on-mobile" style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">• ${window.escapeHtml ? window.escapeHtml(shortTopicTitle) : shortTopicTitle}</span>` : ''}
                 </div>
-                <div style="display:flex; align-items:center; gap:7px; flex-shrink:0;">
+                <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                    <button type="button" onclick="if(window.McqsVoiceTTS && currentQuestions[currentIndex]) window.McqsVoiceTTS.speakQuestion(currentQuestions[currentIndex], { includeOptions: true, btnEl: this })" title="Listen to Question & Options" style="background:var(--bg-inset); border:1px solid var(--border-strong); color:var(--text-primary); border-radius:8px; padding:5px 10px; font-size:11.5px; font-weight:800; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:4px;">🔊 Listen</button>
                     <button type="button" onclick="if(window.McqsScratchpad) window.McqsScratchpad.toggle('quiz_${safeQId}')" title="Open Digital Rough Sheet" style="background:var(--bg-inset); border:1px solid var(--accent-border); color:var(--accent-primary); border-radius:8px; padding:5px 10px; font-size:11.5px; font-weight:900; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:4px;">✏️ Rough Pad</button>
                     <div class="quiz-timer" id="qTimerDisplay">${initTimerStr}</div>
                 </div>
@@ -2359,6 +2360,7 @@ function _renderQuizReview(filterMode) {
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <button type="button" onclick="toggleViewAnswer('sol_${q.id}')" class="btn-exam" style="padding:8px 14px; font-size:12px;">👁 View Explanation</button>
+                    <button type="button" onclick="if(window.McqsVoiceTTS && currentQuestions[${index}]) window.McqsVoiceTTS.speakQuestion(currentQuestions[${index}], { includeOptions: true, includeAnswer: true, includeExplanation: true, btnEl: this })" class="btn-exam" style="padding:8px 13px; font-size:12px;">🔊 Read Full</button>
                     <button type="button" onclick="window.askAiAboutQuizQuestionByIndex(${index})" class="${(m.hasAns && !isCorrect) ? 'qe-ask-ai-wrong-btn' : 'qe-ask-ai-subtle-btn'}">
                         ${(m.hasAns && !isCorrect) ? '✨ Ask AI Why I Got This Wrong' : (!m.hasAns ? '✨ Ask AI How to Solve' : '✨ Ask AI Tutor')}
                     </button>

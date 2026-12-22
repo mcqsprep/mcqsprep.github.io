@@ -3504,11 +3504,15 @@ function handleLiveSearch() {
                 body.admin-mode #mcqsWebCenterNavPills {
                     display: none !important;
                 }
-                @media (max-width: 1320px) {
-                    body.mcqs-search-open #mcqsWebCenterNavPills {
-                        opacity: 0 !important;
-                        pointer-events: none !important;
-                    }
+                body.mcqs-search-open #mcqsWebCenterNavPills,
+                body:has(#searchWrapper.active) #mcqsWebCenterNavPills {
+                    display: none !important;
+                    opacity: 0 !important;
+                    visibility: hidden !important;
+                    pointer-events: none !important;
+                }
+                #searchWrapper.active {
+                    z-index: 5200 !important;
                 }
             }
 
@@ -4504,17 +4508,17 @@ function handleLiveSearch() {
         });
         rightEdge -= 14;
 
-        const availableGap = rightEdge - leftEdge;
-        const naturalWidth = pillBar.offsetWidth || 500;
         const isSearchOpen = document.body.classList.contains('mcqs-search-open') || Boolean(document.getElementById('searchWrapper')?.classList.contains('active'));
-
-        // Smart Collision Guard: If Search is open and space is tighter than the pill bar, smoothly hide it until Search closes
-        if (isSearchOpen && availableGap < (naturalWidth + 16)) {
+        if (isSearchOpen) {
+            pillBar.style.setProperty('display', 'none', 'important');
             pillBar.style.setProperty('opacity', '0', 'important');
             pillBar.style.setProperty('visibility', 'hidden', 'important');
             pillBar.style.setProperty('pointer-events', 'none', 'important');
             return;
         }
+
+        const availableGap = rightEdge - leftEdge;
+        const naturalWidth = Math.max(pillBar.scrollWidth || 0, pillBar.offsetWidth || 0, 540);
 
         const scaleFactor = naturalWidth > availableGap
             ? Math.max(0.68, (availableGap - 14) / naturalWidth)

@@ -732,7 +732,10 @@
                             <span style="background:var(--bg-elevated); border:1px solid var(--border-subtle); font-size:11px; font-weight:800; padding:3px 8px; border-radius:7px;">Box ${meta.b || 1} (${SRS_INTERVALS_DAYS[meta.b] || 1}d)</span>
                             ${(meta.l || 0) >= 3 ? '<span style="background:var(--status-danger-bg); color:var(--status-danger); font-size:10.5px; font-weight:900; padding:3px 8px; border-radius:999px;">🔥 Leech</span>' : ''}
                         </div>
-                        <span style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">${_esc(topicLbl)}</span>
+                        <div style="display:flex; align-items:center; gap:7px;">
+                            <button type="button" class="srs-btn" style="padding:4px 10px; font-size:11px;" onclick="window.McqsSrsHub._speakSrsCurrent(this)">🔊 Listen Q</button>
+                            <span style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">${_esc(topicLbl)}</span>
+                        </div>
                     </div>
 
                     ${trustBadges}
@@ -1148,6 +1151,16 @@
         _rateFlashcard: (r) => {
             if (window.McqsVoiceTTS) window.McqsVoiceTTS.stop();
             return _rateFlashcard(r);
+        },
+        _speakSrsCurrent: (btnEl) => {
+            const q = _state.srsCards[_state.srsIdx];
+            if (!q || !window.McqsVoiceTTS) return;
+            window.McqsVoiceTTS.speakQuestion(q, {
+                includeOptions: true,
+                includeAnswer: Boolean(_state.srsChecked),
+                includeExplanation: Boolean(_state.srsChecked),
+                btnEl
+            });
         }
     };
 })();

@@ -3086,15 +3086,21 @@ window.McqsMistakeBook = (function initMcqsMistakeBookV1() {
 // 100% Browser-Native, Offline-Ready, 0 Extra Firestore Reads
 // ==========================================
 window.McqsVoiceTTS = (function initMcqsVoiceTTS() {
-    const RATE_KEY = 'mcqsprep_tts_rate_v1';
-    const RATES = [1.0, 1.25, 1.5];
+    const RATE_KEY = 'mcqsprep_tts_rate_v2';
+    const VOICE_KEY = 'mcqsprep_tts_voice_v2';
+    const RATES = [0.85, 0.96, 1.12, 1.3];
+    const RATE_LABELS = { 0.85: '0.85×', 0.96: '1×', 1.12: '1.15×', 1.3: '1.3×' };
+
     let _activeBtn = null;
     let _activeOrigLabel = '';
     let _isSpeaking = false;
-    let _chunks = [];
-    let _chunkIdx = 0;
-    let _rate = Number(localStorage.getItem(RATE_KEY) || 1.0);
-    if (!RATES.includes(_rate)) _rate = 1.0;
+    let _isPaused = false;
+    let _queue = []; // [{ text, pauseAfterMs, section }]
+    let _qIdx = 0;
+    let _pauseTimer = null;
+    let _sessionTitle = '';
+    let _rate = Number(localStorage.getItem(RATE_KEY) || 0.96);
+    if (!RATES.includes(_rate)) _rate = 0.96;
 
     function _isSupported() {
         return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -3131,18 +3137,31 @@ window.McqsVoiceTTS = (function initMcqsVoiceTTS() {
             .replace(/[{}]/g, ' ');
     }
 
-    function _extractCleanSpokenText(el) {
-        if (!el) return '';
-        const clone = el.cloneNode(true);
-        // Remove TTS buttons or hidden UI chrome inside the container
-        clone.querySelectorAll('button, .mcqs-tts-ignore').forEach(n => n.remove());
-        // Convert rendered KaTeX blocks once using their raw TeX annotation (avoids double reading)
-        clone.querySelectorAll('.katex').forEach(kNode => {
+    function _htmlOrNodeToStructuredLines(elOrHtml) {
+        if (!elOrHtml) return [];
+        const wrap = document.createElement('div');
+        if (typeof elOrHtml === 'string') {
+            wrap.innerHTML = elOrHtml;
+        } else {
+            wrap.appendChild(elOrHtml.cloneNode(true));
+        }
+        wrap.querySelectorAll('button, .mcqs-tts-ignore, script, style').forEach(n => n.remove());
+        wrap.querySelectorAll('.katex').forEach(kNode => {
             const ann = kNode.querySelector('annotation[encoding="application/x-tex"]');
             const spoken = ann ? _texToSpeech(ann.textContent) : (kNode.textContent || '');
             kNode.replaceWith(document.createTextNode(' ' + spoken + ' '));
         });
-        let raw = (clone.textContent || '')
+        // Preserve natural paragraph, line, list, and table breaks as real breathing pauses
+        wrap.querySelectorAll('br').forEach(br => br.replaceWith(document.createTextNode('\n')));
+        wrap.querySelectorAll('p, div, li, tr, h1, h2, h3, h4, h5, h6').forEach(blk => {
+            blk.insertAdjacentText('beforebegin', '\n');
+            blk.insertAdjacentText('afterend', '\n');
+        });
+        wrap.querySelectorAll('td, th').forEach(cell => {
+            cell.insertAdjacentText('afterend', ', ');
+        });
+
+        let raw = (wrap.textContent || '')
             .replace(/\$\$([\s\S]*?)\$\$/g, (_, m) => ' ' + _texToSpeech(m) + ' ')
             .replace(/\$([^$\n]+)\$/g, (_, m) => ' ' + _texToSpeech(m) + ' ')
             .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => ' ' + _texToSpeech(m) + ' ')
@@ -3150,41 +3169,134 @@ window.McqsVoiceTTS = (function initMcqsVoiceTTS() {
             .replace(/->|→/g, ' gives ')
             .replace(/≥/g, ' greater than or equal to ')
             .replace(/≤/g, ' less than or equal to ')
-            .replace(/\s+/g, ' ')
-            .trim();
-        return raw;
+            .replace(/\bStatement\s+I\b/g, 'Statement 1')
+            .replace(/\bStatement\s+II\b/g, 'Statement 2')
+            .replace(/\bAssertion\s*\(A\)/gi, 'Assertion A')
+            .replace(/\bReason\s*\(R\)/gi, 'Reason R');
+
+        return raw
+            .split(/\n+/)
+            .map(line => line.replace(/[ \t]+/g, ' ').replace(/,\s*,/g, ',').trim())
+            .filter(line => line && line !== ',' && line !== '.');
     }
 
-    function _splitIntoChunks(text) {
-        const clean = String(text || '').trim();
-        if (!clean) return [];
-        const parts = clean.split(/(?<=[.!?।;:])\s+/);
-        const out = [];
-        let buf = '';
-        parts.forEach(p => {
-            if ((buf + ' ' + p).trim().length > 210) {
-                if (buf.trim()) out.push(buf.trim());
-                buf = p;
-            } else {
-                buf = (buf + ' ' + p).trim();
+    // Breaks lines into natural human-breath phrases with realistic pauses
+    function _linesToBreathQueue(lines, sectionLabel = 'Reading', endSectionPauseMs = 480) {
+        const items = [];
+        lines.forEach((line, lIdx) => {
+            const sentences = line.split(/(?<=[.!?।])\s+/).map(s => s.trim()).filter(Boolean);
+            sentences.forEach((sent, sIdx) => {
+                const isLastInLine = sIdx === sentences.length - 1;
+                if (sent.length <= 125) {
+                    items.push({
+                        text: sent,
+                        section: sectionLabel,
+                        pauseAfterMs: isLastInLine ? 420 : 280
+                    });
+                } else {
+                    // Break long sentences cleanly at natural comma / semicolon / colon breath points
+                    const clauses = sent.split(/(?<=[,;:\-–—])\s+/).map(c => c.trim()).filter(Boolean);
+                    let buf = '';
+                    clauses.forEach((cl, cIdx) => {
+                        const candidate = buf ? (buf + ' ' + cl) : cl;
+                        if (buf && candidate.length > 105) {
+                            items.push({ text: buf, section: sectionLabel, pauseAfterMs: 170 });
+                            buf = cl;
+                        } else {
+                            buf = candidate;
+                        }
+                        if (cIdx === clauses.length - 1 && buf) {
+                            items.push({ text: buf, section: sectionLabel, pauseAfterMs: isLastInLine ? 420 : 280 });
+                        }
+                    });
+                }
+            });
+            if (lIdx === lines.length - 1 && items.length > 0) {
+                items[items.length - 1].pauseAfterMs = endSectionPauseMs;
             }
         });
-        if (buf.trim()) out.push(buf.trim());
-        return out;
+        return items;
+    }
+
+    function _scoreVoiceNaturalness(v) {
+        if (!v) return -999;
+        const name = String(v.name || '');
+        const lang = String(v.lang || '');
+        if (!/^en/i.test(lang)) return -100;
+
+        let score = 0;
+        const isNaturalNeural = /natural|neural|online|wavenet|siri|enhanced|premium/i.test(name);
+        const isGoogle = /google/i.test(name);
+        const isIndian = /en[-_]IN/i.test(lang) || /\bindia|neerja|prabhat|rishi|isha|veena/i.test(name);
+        const isOldRobotic = /microsoft\s+(ravi|heera|david|zira|mark|hazel|george|susan)\b/i.test(name) && !isNaturalNeural;
+
+        if (isNaturalNeural) score += 120;
+        else if (isGoogle) score += 95;
+        else score += 30;
+
+        if (isIndian && (isNaturalNeural || isGoogle)) score += 45;
+        else if (isIndian && !isOldRobotic) score += 20;
+
+        if (/neerja|aria|jenny|sonia|libby|samantha|google uk english female|google us english/i.test(name)) score += 25;
+        if (isOldRobotic) score -= 50;
+        if (v.localService === false) score += 15; // Cloud neural voices sound dramatically more human
+        return score;
+    }
+
+    function _getRankedEnglishVoices() {
+        if (!_isSupported()) return [];
+        try {
+            const all = window.speechSynthesis.getVoices() || [];
+            return all
+                .filter(v => /^en/i.test(v.lang || ''))
+                .sort((a, b) => _scoreVoiceNaturalness(b) - _scoreVoiceNaturalness(a));
+        } catch (e) { return []; }
     }
 
     function _pickPreferredVoice() {
-        try {
-            const voices = window.speechSynthesis.getVoices() || [];
-            if (!voices.length) return null;
-            return (
-                voices.find(v => /en[-_]IN/i.test(v.lang) && /google|natural|neerja|prabhat/i.test(v.name)) ||
-                voices.find(v => /en[-_]IN/i.test(v.lang)) ||
-                voices.find(v => /^en[-_](GB|US)/i.test(v.lang) && /google|natural/i.test(v.name)) ||
-                voices.find(v => /^en/i.test(v.lang)) ||
-                voices[0]
-            );
-        } catch (e) { return null; }
+        const ranked = _getRankedEnglishVoices();
+        if (!ranked.length) return null;
+        const savedName = localStorage.getItem(VOICE_KEY) || '';
+        if (savedName) {
+            const saved = ranked.find(v => v.name === savedName);
+            if (saved) return saved;
+        }
+        return ranked[0];
+    }
+
+    function _ensureMiniBar() {
+        let bar = document.getElementById('mcqsTtsMiniPlayer');
+        if (bar) return bar;
+        bar = document.createElement('div');
+        bar.id = 'mcqsTtsMiniPlayer';
+        bar.style.cssText = 'position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:99985; display:none; align-items:center; gap:8px; flex-wrap:wrap; max-width:calc(100vw - 24px); background:rgba(13,18,32,0.97); color:#f8fafc; border:1.5px solid rgba(253,184,19,0.55); border-radius:999px; padding:7px 12px; box-shadow:0 14px 36px rgba(0,0,0,0.65); backdrop-filter:blur(12px); font-family:inherit; box-sizing:border-box;';
+        document.body.appendChild(bar);
+        return bar;
+    }
+
+    function _renderMiniBar() {
+        const bar = _ensureMiniBar();
+        if (!_isSpeaking) {
+            bar.style.display = 'none';
+            return;
+        }
+        const currItem = _queue[_qIdx] || {};
+        const secLbl = currItem.section || _sessionTitle || 'Reading';
+        const voices = _getRankedEnglishVoices().slice(0, 12);
+        const activeVoice = _pickPreferredVoice();
+        const voiceOpts = voices.map(v => {
+            const shortName = v.name.replace(/^Microsoft\s+/i, '').replace(/\s+Online\s+\(Natural\)\s*-\s*/i, ' ★ ').replace(/\s+-\s+English/i, '').slice(0, 30);
+            return `<option value="${window.escapeHtml ? window.escapeHtml(v.name) : v.name}" ${activeVoice && v.name === activeVoice.name ? 'selected' : ''}>${window.escapeHtml ? window.escapeHtml(shortName) : shortName}</option>`;
+        }).join('');
+
+        bar.style.display = 'flex';
+        bar.innerHTML = `
+            <span style="font-size:11.5px; font-weight:900; color:#fdb813; white-space:nowrap;">🔊 ${window.escapeHtml ? window.escapeHtml(secLbl) : secLbl}</span>
+            <button type="button" onclick="window.McqsVoiceTTS.togglePause()" style="background:rgba(255,255,255,0.1); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:999px; padding:4px 10px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit;">${_isPaused ? '▶ Resume' : '⏸ Pause'}</button>
+            <button type="button" onclick="window.McqsVoiceTTS.cycleRate()" style="background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.4); border-radius:999px; padding:4px 9px; font-size:11px; font-weight:900; cursor:pointer; font-family:inherit;">${RATE_LABELS[_rate] || (_rate + '×')}</button>
+            ${voices.length > 1 ? `<select title="Choose Natural Voice" onchange="window.McqsVoiceTTS.setVoice(this.value)" style="max-width:145px; background:#0b101d; color:#e2e8f0; border:1px solid rgba(255,255,255,0.2); border-radius:999px; padding:3px 8px; font-size:11px; font-weight:700; margin:0; font-family:inherit;">${voiceOpts}</select>` : ''}
+            <button type="button" onclick="window.McqsVoiceTTS.stop()" style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(239,68,68,0.45); border-radius:999px; padding:4px 9px; font-size:11px; font-weight:900; cursor:pointer; font-family:inherit;">⏹ Stop</button>
+        `;
     }
 
     function _resetActiveButton() {
@@ -3197,21 +3309,29 @@ window.McqsVoiceTTS = (function initMcqsVoiceTTS() {
     }
 
     function stop() {
+        clearTimeout(_pauseTimer);
+        _pauseTimer = null;
         _isSpeaking = false;
-        _chunks = [];
-        _chunkIdx = 0;
+        _isPaused = false;
+        _queue = [];
+        _qIdx = 0;
         if (_isSupported()) {
             try { window.speechSynthesis.cancel(); } catch (e) {}
         }
         _resetActiveButton();
+        _renderMiniBar();
     }
 
-    function _speakNextChunk() {
-        if (!_isSpeaking || _chunkIdx >= _chunks.length) {
+    function _speakCurrentItem() {
+        if (!_isSpeaking || _isPaused) return;
+        if (_qIdx >= _queue.length) {
             stop();
             return;
         }
-        const utt = new SpeechSynthesisUtterance(_chunks[_chunkIdx]);
+        const item = _queue[_qIdx];
+        _renderMiniBar();
+
+        const utt = new SpeechSynthesisUtterance(item.text);
         const voice = _pickPreferredVoice();
         if (voice) {
             utt.voice = voice;
@@ -3221,18 +3341,28 @@ window.McqsVoiceTTS = (function initMcqsVoiceTTS() {
         }
         utt.rate = _rate;
         utt.pitch = 1.0;
+
         utt.onend = () => {
-            if (!_isSpeaking) return;
-            _chunkIdx++;
-            _speakNextChunk();
+            if (!_isSpeaking || _isPaused) return;
+            _qIdx++;
+            if (_qIdx >= _queue.length) {
+                stop();
+                return;
+            }
+            const delay = Math.round((item.pauseAfterMs || 260) / Math.max(0.85, _rate));
+            _pauseTimer = setTimeout(_speakCurrentItem, delay);
         };
-        utt.onerror = () => stop();
+        utt.onerror = (e) => {
+            if (e && (e.error === 'interrupted' || e.error === 'canceled')) return;
+            stop();
+        };
+
         try {
             window.speechSynthesis.speak(utt);
         } catch (e) { stop(); }
     }
 
-    function toggleElement(elOrId, btnEl = null) {
+    function _startQueue(queueItems, btnEl, titleLabel) {
         if (!_isSupported()) {
             if (typeof showNotification === 'function') showNotification('⚠️ Voice Read-Aloud is not supported in this browser.');
             return;
@@ -3241,52 +3371,145 @@ window.McqsVoiceTTS = (function initMcqsVoiceTTS() {
         stop();
         if (wasSameBtn) return;
 
-        const targetEl = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
-        const text = _extractCleanSpokenText(targetEl);
-        if (!text) {
+        if (!queueItems || !queueItems.length) {
             if (typeof showNotification === 'function') showNotification('⚠️ No readable text found here.');
             return;
         }
 
-        _chunks = _splitIntoChunks(text);
-        if (!_chunks.length) return;
-
+        _queue = queueItems;
+        _qIdx = 0;
         _isSpeaking = true;
-        _chunkIdx = 0;
+        _isPaused = false;
+        _sessionTitle = titleLabel || 'Reading';
+
         if (btnEl) {
             _activeBtn = btnEl;
             _activeOrigLabel = btnEl.innerHTML;
-            btnEl.innerHTML = `⏹️ Stop (${_rate}×)`;
+            btnEl.innerHTML = '⏹️ Stop';
             btnEl.classList.add('is-speaking');
         }
-        _speakNextChunk();
+        _renderMiniBar();
+        _speakCurrentItem();
+    }
+
+    function toggleElement(elOrId, btnEl = null, label = 'Explanation') {
+        const targetEl = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+        const lines = _htmlOrNodeToStructuredLines(targetEl);
+        const q = _linesToBreathQueue(lines, label, 420);
+        _startQueue(q, btnEl, label);
+    }
+
+    function speakQuestion(qObj, opts = {}) {
+        if (!qObj || typeof qObj !== 'object') return;
+        const btnEl = opts.btnEl || null;
+        if (btnEl && _activeBtn === btnEl && _isSpeaking) {
+            stop();
+            return;
+        }
+
+        const queue = [];
+        // 1. Question Stem
+        const qLines = _htmlOrNodeToStructuredLines(qObj.question || qObj.rawQuestionText || '');
+        if (qLines.length) {
+            queue.push({ text: 'Question.', section: 'Question', pauseAfterMs: 360 });
+            queue.push(..._linesToBreathQueue(qLines, 'Question', 520));
+        }
+
+        // 2. Options (for MCQs)
+        if (opts.includeOptions !== false && qObj.questionType !== 'numerical' && qObj.options) {
+            const letters = ['A', 'B', 'C', 'D'].filter(l => qObj.options[l]);
+            letters.forEach((letter, idx) => {
+                const oLines = _htmlOrNodeToStructuredLines(qObj.options[letter]);
+                if (oLines.length) {
+                    oLines[0] = `Option ${letter}. ${oLines[0]}`;
+                    queue.push(..._linesToBreathQueue(oLines, `Option ${letter}`, idx === letters.length - 1 ? 520 : 340));
+                }
+            });
+        }
+
+        // 3. Correct Answer (for Review / Bookmarks)
+        if (opts.includeAnswer) {
+            if (qObj.questionType === 'numerical') {
+                queue.push({ text: `The correct numerical answer is ${qObj.numericalAnswer}.`, section: 'Correct Answer', pauseAfterMs: 480 });
+            } else {
+                const corrKeys = Array.isArray(qObj.correctAnswers) && qObj.correctAnswers.length
+                    ? qObj.correctAnswers
+                    : (qObj.correctAnswer ? [qObj.correctAnswer] : []);
+                if (corrKeys.length) {
+                    const corrSummary = corrKeys.map(k => {
+                        const txt = qObj.options && qObj.options[k] ? _htmlOrNodeToStructuredLines(qObj.options[k]).join(' ') : '';
+                        return txt ? `Option ${k}, ${txt}` : `Option ${k}`;
+                    }).join(' and ');
+                    queue.push(..._linesToBreathQueue([`The correct answer is ${corrSummary}.`], 'Correct Answer', 520));
+                }
+            }
+        }
+
+        // 4. Explanation (for Review / Full Read)
+        if (opts.includeExplanation && qObj.explanation) {
+            const eLines = _htmlOrNodeToStructuredLines(qObj.explanation);
+            if (eLines.length) {
+                queue.push({ text: 'Explanation.', section: 'Explanation', pauseAfterMs: 360 });
+                queue.push(..._linesToBreathQueue(eLines, 'Explanation', 320));
+            }
+        }
+
+        _startQueue(queue, btnEl, opts.includeExplanation ? 'Full Question & Solution' : 'Question & Options');
+    }
+
+    function togglePause() {
+        if (!_isSpeaking) return;
+        clearTimeout(_pauseTimer);
+        if (_isPaused) {
+            _isPaused = false;
+            _renderMiniBar();
+            _speakCurrentItem();
+        } else {
+            _isPaused = true;
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            _renderMiniBar();
+        }
+    }
+
+    function setVoice(voiceName) {
+        if (!voiceName) return;
+        try { localStorage.setItem(VOICE_KEY, voiceName); } catch (e) {}
+        if (_isSpeaking) {
+            clearTimeout(_pauseTimer);
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            _isPaused = false;
+            _speakCurrentItem();
+        }
     }
 
     function cycleRate(btnEl = null) {
         const idx = RATES.indexOf(_rate);
         _rate = RATES[(idx + 1) % RATES.length];
         try { localStorage.setItem(RATE_KEY, String(_rate)); } catch (e) {}
-        if (btnEl) btnEl.textContent = `${_rate}×`;
-        document.querySelectorAll('.mcqs-tts-rate-btn').forEach(b => { b.textContent = `${_rate}×`; });
-        if (typeof showNotification === 'function') showNotification(`🔊 Voice Speed: ${_rate}×`);
-        if (_isSpeaking && _activeBtn) {
-            // Restart from current chunk at new speed
+        const lbl = RATE_LABELS[_rate] || `${_rate}×`;
+        if (btnEl) btnEl.textContent = lbl;
+        document.querySelectorAll('.mcqs-tts-rate-btn').forEach(b => { b.textContent = lbl; });
+        if (typeof showNotification === 'function') showNotification(`🔊 Voice Speed: ${lbl}`);
+        if (_isSpeaking && !_isPaused) {
+            clearTimeout(_pauseTimer);
             try { window.speechSynthesis.cancel(); } catch (e) {}
-            _activeBtn.innerHTML = `⏹️ Stop (${_rate}×)`;
-            _speakNextChunk();
+            _renderMiniBar();
+            _speakCurrentItem();
         }
     }
 
-    function getRate() { return _rate; }
+    function getRate() { return RATE_LABELS[_rate] || '1×'; }
 
     window.addEventListener('mcqs:routechange', stop);
     window.addEventListener('popstate', stop);
     window.addEventListener('hashchange', stop);
     if (_isSupported() && typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
-        window.speechSynthesis.onvoiceschanged = () => { _pickPreferredVoice(); };
+        window.speechSynthesis.onvoiceschanged = () => {
+            if (_isSpeaking) _renderMiniBar();
+        };
     }
 
-    return { toggleElement, stop, cycleRate, getRate };
+    return { toggleElement, speakQuestion, togglePause, setVoice, stop, cycleRate, getRate };
 })();
 
 window.McqsScratchpad = (function initMcqsScratchpad() {
@@ -3861,7 +4084,8 @@ window.McqsBookmarkFolders = (function initMcqsBookmarkFolders() {
                     ${optsHtml}
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                         <button type="button" onclick="toggleViewAnswer('bmSol_${safeQId}')" class="mv-action-pill gold">👁 View Explanation</button>
-                        <button type="button" onclick="window.McqsVoiceTTS.toggleElement('bmExp_${safeQId}', this)" class="mv-action-pill">🔊 Listen</button>
+                        <button type="button" onclick="window.McqsBookmarkFolders._speakFull('${safeQId}', this)" class="mv-action-pill">🔊 Read Full</button>
+                        <button type="button" onclick="window.McqsVoiceTTS.toggleElement('bmExp_${safeQId}', this, 'Explanation')" class="mv-action-pill">🔊 Exp Only</button>
                         <button type="button" onclick="window.McqsBookmarkFolders._askAi('${safeQId}')" class="mv-action-pill" style="border-color:rgba(124,58,237,0.45); color:#c084fc;">✨ Ask AI</button>
                     </div>
                     <div id="bmSol_${q.id}" class="quiz-explanation">
@@ -4002,6 +4226,12 @@ window.McqsBookmarkFolders = (function initMcqsBookmarkFolders() {
             const q = _cachedDocs.find(x => x.id === qId);
             if (q && typeof window.askAiAboutQuestion === 'function') {
                 window.askAiAboutQuestion(q, null, { quizPath: q.path || 'Bookmarks' });
+            }
+        },
+        _speakFull: (qId, btnEl) => {
+            const q = _cachedDocs.find(x => x.id === qId);
+            if (q && window.McqsVoiceTTS) {
+                window.McqsVoiceTTS.speakQuestion(q, { includeOptions: true, includeAnswer: true, includeExplanation: true, btnEl });
             }
         }
     };
