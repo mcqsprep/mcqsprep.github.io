@@ -438,6 +438,7 @@ auth.onAuthStateChanged(async (user) => {
         checkUserNotifications();
         if (typeof loadUserBookmarks === 'function') await loadUserBookmarks();
         if (window.McqsMistakeBook && typeof window.McqsMistakeBook.syncFromCloud === 'function') window.McqsMistakeBook.syncFromCloud();
+        if (window.McqsStudyPlanner && typeof window.McqsStudyPlanner.syncFromCloud === 'function') window.McqsStudyPlanner.syncFromCloud();
         if (typeof window.verifyAndSyncAccurateDailyStreak === 'function') {
             window.verifyAndSyncAccurateDailyStreak();
         }
@@ -763,7 +764,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard',
-        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
@@ -923,6 +924,7 @@ window.McqsRouter = (function() {
         if (head === 'diary') return '/diary';
         if (head === 'mistakes') return '/mistakes';
         if (head === 'syllabus') return '/syllabus';
+        if (head === 'planner') return '/planner';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
@@ -991,6 +993,7 @@ window.McqsRouter = (function() {
         if (head === 'diary') return { type: 'diary', key: 'diary', segments: segs };
         if (head === 'mistakes') return { type: 'mistakes', key: 'mistakes', segments: segs };
         if (head === 'syllabus') return { type: 'syllabus', key: 'syllabus', segments: segs };
+        if (head === 'planner') return { type: 'planner', key: 'planner', segments: segs };
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
@@ -1152,6 +1155,11 @@ window.McqsRouter = (function() {
         } else if (route.type === 'syllabus') {
             title = 'Interactive Syllabus Mastery & High-Weightage Matrix | MCQsPrep';
             canonicalPath = '/syllabus';
+            robots = 'noindex, nofollow';
+            crumbs = [];
+        } else if (route.type === 'planner') {
+            title = 'Daily Study Planner & Pomodoro Focus Timer | MCQsPrep';
+            canonicalPath = '/planner';
             robots = 'noindex, nofollow';
             crumbs = [];
         } else if (route.type === 'quiz') {
@@ -1821,6 +1829,51 @@ async function openSyllabusRoute() {
     }
 }
 
+// ==========================================
+// PHASE 7.2: ON-DEMAND LAZY LOADER FOR STUDY PLANNER & POMODORO TIMER (/planner)
+// ==========================================
+window.__mcqsPlannerLoadPromise = null;
+
+window.loadStudyPlannerModule = function() {
+    if (window.McqsStudyPlannerPage && typeof window.McqsStudyPlannerPage.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsPlannerLoadPromise) return window.__mcqsPlannerLoadPromise;
+    window.__mcqsPlannerLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/13-study-planner.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsPlannerLoadPromise = null;
+            reject(new Error('Failed to load Study Planner module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsPlannerLoadPromise;
+};
+
+window.openStudyPlanner = function() {
+    if (window.McqsRouter) window.McqsRouter.navigate('/planner');
+    else window.location.hash = '#/planner';
+};
+
+async function openStudyPlannerRoute() {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsStudyPlannerPage && typeof window.McqsStudyPlannerPage.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">🍅 Loading Daily Study Planner &amp; Focus Timer...</p>
+        </div>`;
+    }
+    try {
+        await window.loadStudyPlannerModule();
+        if (window.McqsRouter.getRoute().type !== 'planner') return;
+        window.McqsStudyPlannerPage.mountRoute();
+    } catch (err) {
+        if (mc) mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Study Planner</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1908,6 +1961,8 @@ function handleRouting() {
             openMistakeNotebookRoute();
         } else if (route.type === 'syllabus') {
             openSyllabusRoute();
+        } else if (route.type === 'planner') {
+            openStudyPlannerRoute();
         } else if (route.type === 'admin') {
             openAdminRoute('login');
         } else if (route.type === 'admin-panel') {

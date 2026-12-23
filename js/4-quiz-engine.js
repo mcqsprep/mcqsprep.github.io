@@ -461,6 +461,9 @@ window.recordSubmittedQuizMastery = function() {
 function _qeRecordSingleInstantMastery(q, selectedVal) {
     if (!q || !q.id) return;
     const isRight = _qeIsAnsweredCorrectly(q, selectedVal);
+    if (window.McqsStudyPlanner && typeof window.McqsStudyPlanner.logMcqOutcome === 'function') {
+        window.McqsStudyPlanner.logMcqOutcome(q.id, isRight);
+    }
     const map = _qeReadAllTopicsProgressMap();
     const targets = Array.from(new Set([currentQuizPath, q.path].filter(Boolean)));
     targets.forEach(pKey => {
@@ -2172,6 +2175,19 @@ async function submitQuiz(skipConfirm = false) {
     }
 
     currentPracticeMode = 'timed';
+instantRevealedMap = {};
+if (window.McqsStudyPlanner && typeof window.McqsStudyPlanner.logTestSession === 'function') {
+    const logItems = [];
+    (currentQuestions || []).forEach(q => {
+        const ans = userAnswers ? userAnswers[q.id] : undefined;
+        if (ans !== undefined && ans !== null && String(ans).trim() !== '') {
+            logItems.push({ id: q.id, isCorrect: _qeIsAnsweredCorrectly(q, ans) });
+        }
+    });
+    const totalFocusSec = Math.round(Object.values(timeSpent || {}).reduce((a, ms) => a + (Number(ms) || 0), 0) / 1000);
+    window.McqsStudyPlanner.logTestSession({ items: logItems, correct: correctCount, wrong: wrongCount, focusSec: totalFocusSec });
+}
+currentPracticeMode = 'timed';
 instantRevealedMap = {};
 _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown);
 }

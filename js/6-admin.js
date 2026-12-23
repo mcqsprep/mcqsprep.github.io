@@ -7487,6 +7487,7 @@ function _seoBuildRobotsTxt(origin) {
         'Disallow: /diary',
         'Disallow: /mistakes',
         'Disallow: /syllabus',
+        'Disallow: /planner',
         'Disallow: /progress',
         'Disallow: /daily-quiz-challenge',
         '',

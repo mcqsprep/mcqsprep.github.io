@@ -4362,3 +4362,550 @@ window.McqsSyllabusPriority = (function initMcqsSyllabusPriorityV1() {
 
     return { TIER_META, setMap, getMap, fetchFromCloud, getPriority, renderBadgeHtml, computeChapterMastery, renderMasteryPillHtml };
 })();
+
+// ==========================================
+// PHASE 7.2: DAILY STUDY TARGETS, AUTOMATIC STUDY LOG & PERSISTENT POMODORO ENGINE
+// 1-Doc Cloud Sync (users/{uid}/progress/__study_planner_v1__) — 0 Extra Rules Needed
+// ==========================================
+window.McqsStudyPlanner = (function initMcqsStudyPlannerCoreV1() {
+    const STORE_PREFIX = 'mcqsprep_study_planner_v1_';
+    const POMO_KEY = 'mcqsprep_pomodoro_live_v1';
+    const CLOUD_DOC_ID = '__study_planner_v1__';
+    const PRESETS = {
+        '25_5': { focusMin: 25, breakMin: 5 },
+        '50_10': { focusMin: 50, breakMin: 10 },
+        '15_3': { focusMin: 15, breakMin: 3 }
+    };
+
+    let _cloudTimer = null;
+    let _pomoInterval = null;
+
+    function _uid() {
+        const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+        return u ? u.uid : null;
+    }
+
+    function _storeKey() { return STORE_PREFIX + (_uid() || 'guest'); }
+
+    function _toYmd(dObj) {
+        const d = dObj instanceof Date ? dObj : new Date(dObj);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getTodayYmd() { return _toYmd(new Date()); }
+
+    function _readState() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(_storeKey()) || 'null');
+            if (raw && typeof raw === 'object') {
+                return {
+                    dailyMcqGoal: Number(raw.dailyMcqGoal) || 50,
+                    dailyFocusGoalMin: Number(raw.dailyFocusGoalMin) || 60,
+                    logs: (raw.logs && typeof raw.logs === 'object') ? raw.logs : {},
+                    updatedAt: Number(raw.updatedAt) || 0
+                };
+            }
+        } catch (e) {}
+        return { dailyMcqGoal: 50, dailyFocusGoalMin: 60, logs: {}, updatedAt: 0 };
+    }
+
+    function _pruneLogs(logsObj) {
+        const keep = new Set();
+        for (let i = 0; i < 35; i++) {
+            const d = new Date();
+            d.setHours(12, 0, 0, 0);
+            d.setDate(d.getDate() - i);
+            keep.add(_toYmd(d));
+        }
+        const out = {};
+        Object.keys(logsObj || {}).forEach(k => {
+            if (keep.has(k)) out[k] = logsObj[k];
+        });
+        return out;
+    }
+
+    function _writeState(st, syncCloud = true) {
+        const clean = {
+            dailyMcqGoal: Math.min(300, Math.max(10, Number(st.dailyMcqGoal) || 50)),
+            dailyFocusGoalMin: Math.min(480, Math.max(15, Number(st.dailyFocusGoalMin) || 60)),
+            logs: _pruneLogs(st.logs),
+            updatedAt: Date.now()
+        };
+        try { localStorage.setItem(_storeKey(), JSON.stringify(clean)); } catch (e) {}
+        if (syncCloud) {
+            const uid = _uid();
+            if (uid && typeof db !== 'undefined' && navigator.onLine !== false) {
+                clearTimeout(_cloudTimer);
+                _cloudTimer = setTimeout(() => {
+                    db.collection('users').doc(uid).collection('progress').doc(CLOUD_DOC_ID).set({
+                        ...clean,
+                        serverUpdatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: false }).catch(() => {});
+                }, 1000);
+            }
+        }
+        mountHomeGoalStrip();
+        return clean;
+    }
+
+    function _ensureDayEntry(st, ymd) {
+        if (!st.logs[ymd] || typeof st.logs[ymd] !== 'object') {
+            st.logs[ymd] = { mcqs: 0, correct: 0, wrong: 0, tests: 0, focusMin: 0, poms: 0, seenIds: [] };
+        }
+        const e = st.logs[ymd];
+        e.mcqs = Number(e.mcqs) || 0;
+        e.correct = Number(e.correct) || 0;
+        e.wrong = Number(e.wrong) || 0;
+        e.tests = Number(e.tests) || 0;
+        e.focusMin = Number(e.focusMin) || 0;
+        e.poms = Number(e.poms) || 0;
+        if (!Array.isArray(e.seenIds)) e.seenIds = [];
+        return e;
+    }
+
+    function getDayLog(ymd) {
+        const st = _readState();
+        const raw = st.logs[ymd] || {};
+        return {
+            mcqs: Number(raw.mcqs) || 0,
+            correct: Number(raw.correct) || 0,
+            wrong: Number(raw.wrong) || 0,
+            tests: Number(raw.tests) || 0,
+            focusMin: Number(raw.focusMin) || 0,
+            poms: Number(raw.poms) || 0
+        };
+    }
+
+    function getRecentDays(count = 7) {
+        const st = _readState();
+        const todayYmd = getTodayYmd();
+        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const list = [];
+        for (let i = count - 1; i >= 0; i--) {
+            const d = new Date();
+            d.setHours(12, 0, 0, 0);
+            d.setDate(d.getDate() - i);
+            const ymd = _toYmd(d);
+            const rec = st.logs[ymd] || {};
+            list.push({
+                date: ymd,
+                dayShort: dayNames[d.getDay()],
+                isToday: ymd === todayYmd,
+                mcqs: Number(rec.mcqs) || 0,
+                correct: Number(rec.correct) || 0,
+                wrong: Number(rec.wrong) || 0,
+                tests: Number(rec.tests) || 0,
+                focusMin: Number(rec.focusMin) || 0,
+                poms: Number(rec.poms) || 0
+            });
+        }
+        return list;
+    }
+
+    function setGoals(mcqGoal, focusGoalMin) {
+        const st = _readState();
+        if (mcqGoal !== null && mcqGoal !== undefined) st.dailyMcqGoal = Number(mcqGoal) || 50;
+        if (focusGoalMin !== null && focusGoalMin !== undefined) st.dailyFocusGoalMin = Number(focusGoalMin) || 60;
+        _writeState(st, true);
+        if (typeof showNotification === 'function') {
+            showNotification(`🎯 Daily Target updated: ${st.dailyMcqGoal} MCQs • ${st.dailyFocusGoalMin}m Focus`);
+        }
+    }
+
+    function logMcqOutcome(qId, isCorrect) {
+        const st = _readState();
+        const today = getTodayYmd();
+        const entry = _ensureDayEntry(st, today);
+        const idStr = String(qId || '');
+        if (idStr && entry.seenIds.includes(idStr)) return;
+        const prevHit = entry.mcqs >= st.dailyMcqGoal;
+
+        if (idStr) {
+            entry.seenIds.push(idStr);
+            if (entry.seenIds.length > 320) entry.seenIds = entry.seenIds.slice(-320);
+        }
+        entry.mcqs++;
+        if (isCorrect) entry.correct++;
+        else entry.wrong++;
+
+        _writeState(st, true);
+        if (!prevHit && entry.mcqs >= st.dailyMcqGoal && typeof showNotification === 'function') {
+            showNotification(`🎉 Daily Goal Achieved! You solved ${entry.mcqs}/${st.dailyMcqGoal} MCQs today!`);
+        }
+    }
+
+    function logTestSession(payload = {}) {
+        const st = _readState();
+        const today = getTodayYmd();
+        const entry = _ensureDayEntry(st, today);
+        const prevHit = entry.mcqs >= st.dailyMcqGoal;
+
+        entry.tests++;
+        const addMin = Math.round((Number(payload.focusSec) || 0) / 60);
+        if (addMin > 0) entry.focusMin += Math.min(240, addMin);
+
+        if (Array.isArray(payload.items) && payload.items.length > 0) {
+            payload.items.forEach(it => {
+                const idStr = String(it?.id || '');
+                if (idStr && entry.seenIds.includes(idStr)) return;
+                if (idStr) entry.seenIds.push(idStr);
+                entry.mcqs++;
+                if (it.isCorrect) entry.correct++;
+                else entry.wrong++;
+            });
+            if (entry.seenIds.length > 320) entry.seenIds = entry.seenIds.slice(-320);
+        } else {
+            const c = Math.max(0, Number(payload.correct) || 0);
+            const w = Math.max(0, Number(payload.wrong) || 0);
+            entry.mcqs += (c + w);
+            entry.correct += c;
+            entry.wrong += w;
+        }
+
+        _writeState(st, true);
+        if (!prevHit && entry.mcqs >= st.dailyMcqGoal && typeof showNotification === 'function') {
+            showNotification(`🎉 Daily Goal Achieved! You hit ${entry.mcqs}/${st.dailyMcqGoal} MCQs today!`);
+        }
+    }
+
+    function logFocusMinutes(minutes, isCompletedPomodoro = false) {
+        const mins = Math.max(1, Math.round(Number(minutes) || 0));
+        const st = _readState();
+        const entry = _ensureDayEntry(st, getTodayYmd());
+        entry.focusMin += mins;
+        if (isCompletedPomodoro) entry.poms++;
+        _writeState(st, true);
+    }
+
+    async function syncFromCloud() {
+        const uid = _uid();
+        if (!uid || typeof db === 'undefined' || navigator.onLine === false) return;
+        try {
+            const snap = await db.collection('users').doc(uid).collection('progress').doc(CLOUD_DOC_ID).get();
+            if (!snap.exists || !snap.data()) return;
+            const cloud = snap.data();
+            const local = _readState();
+            const mergedLogs = { ...(local.logs || {}) };
+            const cLogs = (cloud.logs && typeof cloud.logs === 'object') ? cloud.logs : {};
+
+            Object.keys(cLogs).forEach(ymd => {
+                const c = cLogs[ymd] || {};
+                const l = mergedLogs[ymd] || {};
+                mergedLogs[ymd] = {
+                    mcqs: Math.max(Number(l.mcqs) || 0, Number(c.mcqs) || 0),
+                    correct: Math.max(Number(l.correct) || 0, Number(c.correct) || 0),
+                    wrong: Math.max(Number(l.wrong) || 0, Number(c.wrong) || 0),
+                    tests: Math.max(Number(l.tests) || 0, Number(c.tests) || 0),
+                    focusMin: Math.max(Number(l.focusMin) || 0, Number(c.focusMin) || 0),
+                    poms: Math.max(Number(l.poms) || 0, Number(c.poms) || 0),
+                    seenIds: Array.from(new Set([...(Array.isArray(l.seenIds) ? l.seenIds : []), ...(Array.isArray(c.seenIds) ? c.seenIds : [])])).slice(-320)
+                };
+            });
+
+            const useCloudGoals = (Number(cloud.updatedAt) || 0) > (Number(local.updatedAt) || 0);
+            _writeState({
+                dailyMcqGoal: useCloudGoals ? (cloud.dailyMcqGoal || local.dailyMcqGoal) : local.dailyMcqGoal,
+                dailyFocusGoalMin: useCloudGoals ? (cloud.dailyFocusGoalMin || local.dailyFocusGoalMin) : local.dailyFocusGoalMin,
+                logs: mergedLogs
+            }, false);
+        } catch (e) {}
+    }
+
+    // ==========================================
+    // BUILT-IN POMODORO FOCUS TIMER (PERSISTS ACROSS ROUTES & REFRESHES)
+    // ==========================================
+    function _defaultPomo() {
+        return { preset: '25_5', mode: 'focus', focusMin: 25, breakMin: 5, remainingSec: 1500, running: false, endTimeMs: 0, subjectNote: '' };
+    }
+
+    function _readPomo() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(POMO_KEY) || 'null');
+            if (raw && typeof raw === 'object') {
+                const p = { ..._defaultPomo(), ...raw };
+                if (p.running && p.endTimeMs > 0) {
+                    p.remainingSec = Math.max(0, Math.ceil((p.endTimeMs - Date.now()) / 1000));
+                }
+                return p;
+            }
+        } catch (e) {}
+        return _defaultPomo();
+    }
+
+    function _savePomo(p) {
+        try { localStorage.setItem(POMO_KEY, JSON.stringify(p)); } catch (e) {}
+    }
+
+    function _playGentleBell() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            [523.25, 659.25, 783.99].forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq;
+                const start = ctx.currentTime + i * 0.16;
+                gain.gain.setValueAtTime(0.001, start);
+                gain.gain.exponentialRampToValueAtTime(0.14, start + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.65);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.7);
+            });
+        } catch (e) {}
+    }
+
+    function _renderFloatingMiniPill() {
+        const p = _readPomo();
+        let pill = document.getElementById('mcqsPomoMiniPill');
+        const onPlanner = window.McqsRouter ? window.McqsRouter.getRoute().type === 'planner' : window.location.hash === '#/planner';
+        const isAdmin = document.body.classList.contains('admin-mode');
+
+        if (!p.running || onPlanner || isAdmin) {
+            if (pill) pill.style.display = 'none';
+            return;
+        }
+
+        if (!pill) {
+            pill = document.createElement('div');
+            pill.id = 'mcqsPomoMiniPill';
+            pill.style.cssText = 'position:fixed; bottom:18px; left:16px; z-index:99980; display:flex; align-items:center; gap:7px; background:rgba(13,18,32,0.96); color:#f8fafc; border:1.5px solid rgba(249,115,22,0.65); border-radius:999px; padding:6px 11px; box-shadow:0 10px 26px rgba(0,0,0,0.55); font-family:inherit; font-size:12px; font-weight:900;';
+            document.body.appendChild(pill);
+        }
+
+        const isMobAppDock = window.innerWidth <= 860 && document.body.classList.contains('mcqs-is-installed-mobile-pwa') && !document.body.classList.contains('mcqs-quiz-screen-active');
+        pill.style.bottom = isMobAppDock ? '68px' : '16px';
+        pill.style.display = 'flex';
+        const mm = String(Math.floor(p.remainingSec / 60)).padStart(2, '0');
+        const ss = String(p.remainingSec % 60).padStart(2, '0');
+        pill.innerHTML = `
+            <span style="color:${p.mode === 'break' ? '#38bdf8' : '#fb923c'}; cursor:pointer;" onclick="if(typeof window.openStudyPlanner==='function') window.openStudyPlanner();">${p.mode === 'break' ? '☕' : '🍅'} ${mm}:${ss}</span>
+            <button type="button" onclick="window.McqsStudyPlanner.pausePomodoro()" style="background:rgba(255,255,255,0.12); color:#fff; border:none; border-radius:999px; padding:2px 8px; font-size:10.5px; font-weight:800; cursor:pointer;">⏸</button>
+        `;
+    }
+
+    function _handlePomodoroTick() {
+        const p = _readPomo();
+        if (!p.running) {
+            clearInterval(_pomoInterval);
+            _pomoInterval = null;
+            _renderFloatingMiniPill();
+            return;
+        }
+        const left = Math.max(0, Math.ceil((p.endTimeMs - Date.now()) / 1000));
+        p.remainingSec = left;
+        if (left <= 0) {
+            p.running = false;
+            p.endTimeMs = 0;
+            _playGentleBell();
+            if (p.mode === 'focus') {
+                logFocusMinutes(p.focusMin, true);
+                p.mode = 'break';
+                p.remainingSec = p.breakMin * 60;
+                if (typeof showNotification === 'function') {
+                    showNotification(`🍅 ${p.focusMin}m Focus Complete! Logged to your Study Log. Take a ${p.breakMin}m break!`);
+                }
+            } else {
+                p.mode = 'focus';
+                p.remainingSec = p.focusMin * 60;
+                if (typeof showNotification === 'function') {
+                    showNotification('☕ Break over! Ready for your next deep-focus session?');
+                }
+            }
+            _savePomo(p);
+            clearInterval(_pomoInterval);
+            _pomoInterval = null;
+            _renderFloatingMiniPill();
+            if (window.McqsStudyPlannerPage && typeof window.McqsStudyPlannerPage.rerenderIfActive === 'function') {
+                window.McqsStudyPlannerPage.rerenderIfActive();
+            }
+            return;
+        }
+        _renderFloatingMiniPill();
+    }
+
+    function _ensurePomoTicker() {
+        if (_pomoInterval) clearInterval(_pomoInterval);
+        _pomoInterval = setInterval(_handlePomodoroTick, 1000);
+        _renderFloatingMiniPill();
+    }
+
+    function startPomodoro() {
+        const p = _readPomo();
+        if (p.remainingSec <= 0) p.remainingSec = (p.mode === 'break' ? p.breakMin : p.focusMin) * 60;
+        p.running = true;
+        p.endTimeMs = Date.now() + p.remainingSec * 1000;
+        _savePomo(p);
+        _ensurePomoTicker();
+    }
+
+    function pausePomodoro() {
+        const p = _readPomo();
+        if (p.running && p.endTimeMs > 0) {
+            p.remainingSec = Math.max(0, Math.ceil((p.endTimeMs - Date.now()) / 1000));
+        }
+        p.running = false;
+        p.endTimeMs = 0;
+        _savePomo(p);
+        clearInterval(_pomoInterval);
+        _pomoInterval = null;
+        _renderFloatingMiniPill();
+        if (window.McqsStudyPlannerPage && typeof window.McqsStudyPlannerPage.rerenderIfActive === 'function') {
+            window.McqsStudyPlannerPage.rerenderIfActive();
+        }
+    }
+
+    function resetPomodoro() {
+        const p = _readPomo();
+        p.running = false;
+        p.endTimeMs = 0;
+        p.remainingSec = (p.mode === 'break' ? p.breakMin : p.focusMin) * 60;
+        _savePomo(p);
+        clearInterval(_pomoInterval);
+        _pomoInterval = null;
+        _renderFloatingMiniPill();
+    }
+
+    function setPomodoroPreset(presetKey) {
+        const def = PRESETS[presetKey] || PRESETS['25_5'];
+        const p = _readPomo();
+        p.preset = presetKey;
+        p.focusMin = def.focusMin;
+        p.breakMin = def.breakMin;
+        p.mode = 'focus';
+        p.running = false;
+        p.endTimeMs = 0;
+        p.remainingSec = def.focusMin * 60;
+        _savePomo(p);
+        clearInterval(_pomoInterval);
+        _pomoInterval = null;
+        _renderFloatingMiniPill();
+    }
+
+    function togglePomodoroMode() {
+        const p = _readPomo();
+        p.mode = p.mode === 'break' ? 'focus' : 'break';
+        p.running = false;
+        p.endTimeMs = 0;
+        p.remainingSec = (p.mode === 'break' ? p.breakMin : p.focusMin) * 60;
+        _savePomo(p);
+        clearInterval(_pomoInterval);
+        _pomoInterval = null;
+        _renderFloatingMiniPill();
+    }
+
+    function finishPomodoroEarly() {
+        const p = _readPomo();
+        if (p.mode !== 'focus') return;
+        const elapsedMin = Math.max(1, Math.round(((p.focusMin * 60) - p.remainingSec) / 60));
+        logFocusMinutes(elapsedMin, elapsedMin >= Math.floor(p.focusMin * 0.8));
+        p.running = false;
+        p.endTimeMs = 0;
+        p.remainingSec = p.focusMin * 60;
+        _savePomo(p);
+        clearInterval(_pomoInterval);
+        _pomoInterval = null;
+        _renderFloatingMiniPill();
+        if (typeof showNotification === 'function') showNotification(`✅ Logged +${elapsedMin}m of focused study!`);
+    }
+
+    function setPomodoroSubject(txt) {
+        const p = _readPomo();
+        p.subjectNote = String(txt || '').slice(0, 60);
+        _savePomo(p);
+    }
+
+    // Compact Daily Goal Strip Mounted Cleanly on Home Dashboard
+    function mountHomeGoalStrip() {
+        const isHome = window.McqsRouter && typeof window.McqsRouter.isHome === 'function'
+            ? window.McqsRouter.isHome()
+            : (window.location.pathname === '/' || window.location.pathname === '/index.html');
+        if (!isHome) return;
+        if (document.body.classList.contains('admin-mode') || document.body.classList.contains('mcqs-quiz-screen-active')) return;
+        const mc = document.getElementById('dynamic-content');
+        if (!mc || !mc.children.length) return;
+
+        document.getElementById('mcqsDailyGoalStrip')?.remove();
+
+        const st = _readState();
+        const today = getDayLog(getTodayYmd());
+        const pct = Math.min(100, Math.round((today.mcqs / Math.max(1, st.dailyMcqGoal)) * 100));
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light' || document.body.classList.contains('mcqs-mobile-web-mode');
+        const bg = isLight ? '#ffffff' : 'rgba(13, 21, 39, 0.94)';
+        const border = isLight ? '#cbd5e1' : 'rgba(16, 185, 129, 0.36)';
+        const txtCol = isLight ? '#0f172a' : '#f8fafc';
+        const subCol = isLight ? '#475569' : '#94a3b8';
+
+        const stripHtml = `
+            <section id="mcqsDailyGoalStrip" aria-label="Today's Study Goal" style="width:100%; max-width:1220px; margin:0 auto 12px auto; box-sizing:border-box; background:${bg}; border:1px solid ${border}; border-radius:14px; padding:10px 15px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; color:${txtCol};">
+                <div style="display:flex; align-items:center; gap:11px; flex:1; min-width:210px;">
+                    <div style="position:relative; width:36px; height:36px; flex-shrink:0;">
+                        <svg width="36" height="36" viewBox="0 0 36 36" style="transform:rotate(-90deg);">
+                            <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4"/>
+                            <circle cx="18" cy="18" r="14" fill="none" stroke="${pct >= 100 ? '#10b981' : '#f97316'}" stroke-width="4" stroke-dasharray="88" stroke-dashoffset="${Math.round(88 - (pct / 100) * 88)}" stroke-linecap="round"/>
+                        </svg>
+                        <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:900;">${pct}%</span>
+                    </div>
+                    <div style="min-width:0;">
+                        <div style="font-size:13px; font-weight:900;">Today's Goal: <span style="color:${pct >= 100 ? '#10b981' : '#f97316'};">${today.mcqs}/${st.dailyMcqGoal} MCQs</span> &nbsp;•&nbsp; ⏱️ <span>${today.focusMin}m Focus</span></div>
+                        <div style="font-size:11.5px; color:${subCol};">${pct >= 100 ? '🎉 Daily goal crushed! Keep your streak unstoppable.' : `${Math.max(0, st.dailyMcqGoal - today.mcqs)} more MCQs to hit today's target`}</div>
+                    </div>
+                </div>
+                <div style="display:flex; gap:7px; flex-wrap:wrap;">
+                    <button type="button" onclick="if(typeof window.openStudyPlanner==='function') window.openStudyPlanner();" style="border:none; border-radius:9px; padding:7px 12px; font-size:12px; font-weight:900; cursor:pointer; font-family:inherit; background:linear-gradient(135deg, #f97316, #ea580c); color:#ffffff;">🍅 Focus Timer &amp; Planner &rarr;</button>
+                </div>
+            </section>
+        `;
+
+        const goalBanner = document.getElementById('mcqsGoalCountdownBanner');
+        if (goalBanner) goalBanner.insertAdjacentHTML('afterend', stripHtml);
+        else mc.insertAdjacentHTML('afterbegin', stripHtml);
+    }
+
+    function _bindHooks() {
+        if (!window._mcqsPlannerDispatcherBound && window.McqsViewDispatcher && typeof window.McqsViewDispatcher.register === 'function') {
+            window._mcqsPlannerDispatcherBound = true;
+            window.McqsViewDispatcher.register({
+                afterRender: (ctx) => {
+                    if (ctx && ctx.isRootHome) setTimeout(mountHomeGoalStrip, 40);
+                    _renderFloatingMiniPill();
+                }
+            });
+        }
+        const liveP = _readPomo();
+        if (liveP.running) _ensurePomoTicker();
+    }
+
+    window.addEventListener('DOMContentLoaded', _bindHooks);
+    window.addEventListener('load', () => { _bindHooks(); setTimeout(mountHomeGoalStrip, 340); });
+    window.addEventListener('mcqs:routechange', _renderFloatingMiniPill);
+    window.addEventListener('popstate', _renderFloatingMiniPill);
+    window.addEventListener('hashchange', _renderFloatingMiniPill);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') _handlePomodoroTick();
+    });
+
+    return {
+        getState: _readState,
+        getTodayYmd,
+        getDayLog,
+        getRecentDays,
+        setGoals,
+        logMcqOutcome,
+        logTestSession,
+        logFocusMinutes,
+        syncFromCloud,
+        getPomodoroState: _readPomo,
+        startPomodoro,
+        pausePomodoro,
+        resetPomodoro,
+        setPomodoroPreset,
+        togglePomodoroMode,
+        finishPomodoroEarly,
+        setPomodoroSubject,
+        mountHomeGoalStrip
+    };
+})();

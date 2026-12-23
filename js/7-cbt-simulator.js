@@ -1900,6 +1900,14 @@
         if (typeof window.recordDailyStreakProgress === 'function' && attemptedIds.length > 0) {
             try { await window.recordDailyStreakProgress(attemptedIds, true); } catch (e) {}
         }
+        if (window.McqsStudyPlanner && typeof window.McqsStudyPlanner.logTestSession === 'function') {
+            const cbtLogItems = [];
+            _state.questions.forEach(q => {
+                const ev = evalMap[q.id];
+                if (ev && ev.evaluated) cbtLogItems.push({ id: q.id, isCorrect: Boolean(ev.isCorrect) });
+            });
+            window.McqsStudyPlanner.logTestSession({ items: cbtLogItems, correct: correctCount, wrong: wrongCount, focusSec: totalTimeTaken });
+        }
 
         _renderScorecard();
     }
