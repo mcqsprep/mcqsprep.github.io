@@ -342,9 +342,12 @@
                                     ? `<span style="color:var(--status-success);">✔ ${m.correct}</span> • <span style="color:var(--status-danger);">✖ ${m.wrong}</span> (${m.accuracy}%)`
                                     : '0 MCQs solved yet'}
                             </div>
-                            <button type="button" class="syl-btn syl-btn-go" onclick="window.McqsSyllabusMasteryPage.openChapter('${encPath}')">
-                                ${m.solved > 0 ? '⚡ Revise →' : '🚀 Start →'}
-                            </button>
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                ${(window.McqsFormulaHub && window.McqsFormulaHub.getSheetCountForPath(row.fullPath) > 0) ? `<button type="button" class="syl-btn" style="border-color:rgba(56,189,248,0.45); color:#38bdf8;" onclick="window.McqsFormulaHub.openChapterSheetModal('${encPath}')" title="Skim Chapter Formulas">📐</button>` : ''}
+                                <button type="button" class="syl-btn syl-btn-go" onclick="window.McqsSyllabusMasteryPage.openChapter('${encPath}')">
+                                    ${m.solved > 0 ? '⚡ Revise →' : '🚀 Start →'}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 `;

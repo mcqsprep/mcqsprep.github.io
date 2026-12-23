@@ -464,6 +464,7 @@ async function _renderAdminPanel() {
                 <div class="admin-pill ${adminCurrentTab === 'sidebar-links' ? 'active' : ''}" onclick="switchAdminTab('sidebar-links')">🔗 Quick Links & Essential</div>
                 <div class="admin-pill ${adminCurrentTab === 'custom-practice' ? 'active' : ''}" onclick="switchAdminTab('custom-practice')">🎯 Custom Practice</div>
                 <div class="admin-pill ${adminCurrentTab === 'syllabus-priority' ? 'active' : ''}" onclick="switchAdminTab('syllabus-priority')">🗺️ Syllabus Priority</div>
+                <div class="admin-pill ${adminCurrentTab === 'formula-sheets' ? 'active' : ''}" onclick="switchAdminTab('formula-sheets')">📐 Formula Sheets</div>
                 <div class="admin-pill ${adminCurrentTab === 'flashcards' ? 'active' : ''}" onclick="switchAdminTab('flashcards')">🃏 Flashcards</div>
                 <div class="admin-pill ${adminCurrentTab === 'health' ? 'active' : ''}" onclick="switchAdminTab('health')">🛡️ Health &amp; Backups</div>
                 <div class="admin-pill ${adminCurrentTab === 'broadcasts' ? 'active' : ''}" onclick="switchAdminTab('broadcasts')">📢 Broadcasts</div>
@@ -1350,6 +1351,67 @@ async function _renderAdminPanel() {
                 </div>
             </div>
 
+            <!-- 10E. ADMIN CHAPTER FORMULA & CHEAT-SHEET STUDIO (PHASE 7.3) -->
+            <div id="admin-formula-sheets-view" style="display:${adminCurrentTab === 'formula-sheets' ? 'block' : 'none'};">
+                <div class="admin-panel-card" style="border-color:rgba(56,189,248,0.45); background:linear-gradient(145deg, rgba(56,189,248,0.06), rgba(23,23,30,0.98));">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(56,189,248,0.22); padding-bottom:14px; margin-bottom:16px;">
+                        <div>
+                            <h3 style="margin:0; font-size:18px; color:#38bdf8;">📐 Chapter Formula &amp; High-Yield Cheat-Sheet Studio</h3>
+                            <span style="font-size:12px; color:var(--text-muted);">Attach KaTeX formulas, reactions, exceptions &amp; NCERT mnemonics to any chapter. Students see a <b>📐 3-Min Formula Cheat-Sheet</b> right inside that chapter &amp; on <code>/formulas</code>!</span>
+                        </div>
+                        <button type="button" id="btnSaveAdminFormulaSheet" class="btn-exam btn-green-glow" onclick="saveAdminCurrentFormulaSheet()" style="padding:9px 18px; font-size:13px;">💾 Save Chapter Sheet Live</button>
+                    </div>
+
+                    <label class="admin-label">1. Select Target Chapter Folder</label>
+                    <div id="admin-formula-path-selectors" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;"></div>
+                    <div style="font-size:12.5px; color:#38bdf8; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.28); padding:9px 13px; border-radius:8px; margin-bottom:16px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                        <span><b>Selected Chapter:</b> <span id="admin-formula-path-text" style="color:#fff;">None selected</span></span>
+                        <span id="admin-formula-dirty-badge" style="font-weight:800; color:#10b981;"></span>
+                    </div>
+
+                    <div id="admin-formula-editor-area" style="display:none;">
+                        <div class="admin-grid-2" style="margin-bottom:10px;">
+                            <div>
+                                <label class="admin-label">Card Title *</label>
+                                <input type="text" id="admFmCardTitle" class="input-field" placeholder="e.g. Coulomb's Law / Hardy-Weinberg Equation" oninput="updateAdminFormulaCardPreview()" style="margin-bottom:0;">
+                            </div>
+                            <div>
+                                <label class="admin-label">Card Type Badge</label>
+                                <select id="admFmCardTag" class="input-field" style="margin-bottom:0;">
+                                    <option value="formula">📐 Formula</option>
+                                    <option value="mnemonic">🧠 Mnemonic / Trick</option>
+                                    <option value="ncert">📖 High-Yield NCERT Line</option>
+                                    <option value="reaction">🧪 Named Reaction</option>
+                                    <option value="exception">⚠️ Important Exception</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <label class="admin-label">Formula / Mnemonic Content * (Full $LaTeX$ &amp; Multi-line Supported)</label>
+                        <textarea id="admFmCardBody" class="input-field" style="min-height:80px; margin-bottom:10px;" placeholder="e.g. $F = \\frac{1}{4\\pi\\varepsilon_0} \\frac{q_1 q_2}{r^2}$ where $\\frac{1}{4\\pi\\varepsilon_0} = 9 \\times 10^9\\ \\text{N m}^2\\text{C}^{-2}$" oninput="updateAdminFormulaCardPreview()"></textarea>
+
+                        <div id="admFmLivePreviewBox" style="display:none; background:#090d17; border:1px solid rgba(56,189,248,0.4); border-radius:10px; padding:11px 14px; margin-bottom:12px;">
+                            <div style="font-size:10.5px; font-weight:800; color:#38bdf8; text-transform:uppercase; margin-bottom:4px;">👁️ Live KaTeX Preview</div>
+                            <div id="admFmLivePreviewContent" style="font-size:14px; color:#fff; line-height:1.6;"></div>
+                        </div>
+
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px;">
+                            <button type="button" id="btnAddFormulaCard" class="btn-exam btn-yellow-glow" onclick="addOrUpdateAdminFormulaCard()" style="padding:9px 18px; font-size:13px;">➕ Add Card to Sheet</button>
+                            <button type="button" id="btnCancelFormulaEdit" class="btn-exam" onclick="cancelAdminFormulaCardEdit()" style="display:none; padding:9px 14px; font-size:12.5px;">Cancel Edit</button>
+                        </div>
+
+                        <div style="border-top:1px dashed #334155; padding-top:14px; margin-bottom:18px;">
+                            <label class="admin-label" style="color:#c084fc;">⚡ Bulk Quick-Add Cards (1 per line: Title || Formula / Note || Optional Tag: formula / mnemonic / ncert / reaction / exception)</label>
+                            <textarea id="admFmBulkInput" class="input-field" style="min-height:86px; font-size:12.5px; margin-bottom:8px;" placeholder="Gauss's Law || $\\Phi_E = \\oint \\vec{E}\\cdot d\\vec{A} = \\frac{q_{enc}}{\\varepsilon_0}$ || formula&#10;Essential Amino Acids Trick || PVT TIM HALL (Phe, Val, Thr, Trp, Ile, Met, His, Arg, Leu, Lys) || mnemonic"></textarea>
+                            <button type="button" class="btn-exam" onclick="bulkAppendAdminFormulaCards()" style="background:rgba(168,85,247,0.16); color:#c084fc; border:1px solid rgba(168,85,247,0.45); padding:8px 16px; font-size:12.5px; font-weight:800;">📚 Add Bulk Lines to Draft Sheet</button>
+                        </div>
+
+                        <h4 style="margin:0 0 10px 0; font-size:15px; color:#fff;">📋 Cards in This Chapter Sheet (<span id="admFmCardCountSpan">0</span>)</h4>
+                        <div id="admin-formula-cards-list"></div>
+                    </div>
+                </div>
+            </div>
+
             <!-- 11. SETTINGS TAB -->
             <div id="admin-settings-view" style="display:${adminCurrentTab === 'settings' ? 'block' : 'none'};">
                 <div class="admin-panel-card" style="border-color: rgba(16, 185, 129, 0.45); background: linear-gradient(145deg, rgba(16,185,129,0.06), rgba(23,23,30,0.98));">
@@ -1426,6 +1488,7 @@ async function _renderAdminPanel() {
     else if (adminCurrentTab === 'sidebar-links') { initAdminSidebarLinksTab(); }
     else if (adminCurrentTab === 'custom-practice') { initAdminCustomPracticeTab(); }
     else if (adminCurrentTab === 'syllabus-priority') { initAdminSyllabusPriorityTab(); }
+    else if (adminCurrentTab === 'formula-sheets') { initAdminFormulaSheetsTab(); }
     else if (adminCurrentTab === 'flashcards') { initAdminFlashcardsTab(); }
     else if (adminCurrentTab === 'health') { initAdminHealthTab(); }
     else if (adminCurrentTab === 'broadcasts') { initAdminBroadcastsTab(); }
@@ -7557,6 +7620,7 @@ async function runAdminSeoStudioExport(fileType = 'sitemap', action = 'download'
         addEntry('/', 'daily', '1.0', 'core');
         addEntry('/custom-setup', 'weekly', '0.85', 'core');
         addEntry('/flashcards', 'weekly', '0.85', 'core');
+        addEntry('/formulas', 'weekly', '0.88', 'core');
         addEntry('/leaderboard', 'daily', '0.75', 'core');
         addEntry('/about', 'monthly', '0.60', 'trust');
         addEntry('/privacy-policy', 'monthly', '0.40', 'trust');
@@ -7855,4 +7919,294 @@ function renderAdminSyllabusPriorityList() {
             </div>
         `;
     }).join('');
+}
+
+// ==========================================
+// PHASE 7.3: ADMIN CHAPTER FORMULA & CHEAT-SHEET STUDIO LOGIC
+// ==========================================
+let adminFmPickPath = [];
+let adminFmDraftCards = [];
+let adminFmEditingIdx = -1;
+let adminFmDirty = false;
+
+async function initAdminFormulaSheetsTab() {
+    if (window.McqsFormulaHub && typeof window.McqsFormulaHub.fetchIndex === 'function') {
+        await window.McqsFormulaHub.fetchIndex(true);
+    }
+    _buildAdminFormulaPathSelectors();
+    if (adminFmPickPath.length > 0) await _loadAdminFormulaSheetForActivePath();
+}
+
+function _buildAdminFormulaPathSelectors() {
+    const box = document.getElementById('admin-formula-path-selectors');
+    if (!box) return;
+    let html = '';
+    for (let i = 0; i <= adminFmPickPath.length; i++) {
+        const keys = getMergedChildKeysAtPath(adminFmPickPath.slice(0, i))
+            .filter(k => !['easy', 'medium', 'hard', 'mixed'].includes(k.replace(/^\d+\.\s*/, '').trim().toLowerCase()));
+        if (!keys.length) break;
+        html += `<select class="input-field" style="flex:1; min-width:165px; margin-bottom:0;" onchange="handleAdminFormulaPathChange(event, ${i})">`;
+        html += `<option value="" ${!adminFmPickPath[i] ? 'selected' : ''}>${i === 0 ? '-- Select Exam --' : '-- Stop Here / Select Subtopic --'}</option>`;
+        keys.forEach(k => {
+            html += `<option value="${k.replace(/"/g, '&quot;')}" ${adminFmPickPath[i] === k ? 'selected' : ''}>${k}</option>`;
+        });
+        html += `</select>`;
+        if (!adminFmPickPath[i]) break;
+    }
+    box.innerHTML = html;
+
+    const fullPath = adminFmPickPath.join(' > ');
+    const txt = document.getElementById('admin-formula-path-text');
+    if (txt) txt.innerText = fullPath || 'None selected';
+    const ed = document.getElementById('admin-formula-editor-area');
+    if (ed) ed.style.display = fullPath ? 'block' : 'none';
+}
+
+async function handleAdminFormulaPathChange(event, depth) {
+    if (adminFmDirty && !confirm('You have unsaved formula card changes on this chapter. Switch anyway?')) {
+        _buildAdminFormulaPathSelectors();
+        return;
+    }
+    adminFmPickPath = adminFmPickPath.slice(0, depth);
+    if (event.target.value !== '') adminFmPickPath.push(event.target.value);
+    adminFmEditingIdx = -1;
+    adminFmDirty = false;
+    _buildAdminFormulaPathSelectors();
+    await _loadAdminFormulaSheetForActivePath();
+}
+
+async function _loadAdminFormulaSheetForActivePath() {
+    const fullPath = adminFmPickPath.join(' > ');
+    if (!fullPath || !window.McqsFormulaHub) return;
+    const examKey = adminFmPickPath[0];
+    const sheets = await window.McqsFormulaHub.loadExamPack(examKey, true);
+    const existing = sheets[fullPath];
+    adminFmDraftCards = (existing && Array.isArray(existing.cards)) ? existing.cards.map(c => ({ ...c })) : [];
+    adminFmDirty = false;
+    adminFmEditingIdx = -1;
+    renderAdminFormulaCardsList();
+}
+
+function updateAdminFormulaCardPreview() {
+    const box = document.getElementById('admFmLivePreviewBox');
+    const out = document.getElementById('admFmLivePreviewContent');
+    if (!box || !out) return;
+    const title = (document.getElementById('admFmCardTitle')?.value || '').trim();
+    const body = (document.getElementById('admFmCardBody')?.value || '').trim();
+    if (!title && !body) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    out.innerHTML = `
+        <div style="font-weight:900; color:#fdb813; margin-bottom:4px;">${window.escapeHtml(title)}</div>
+        <div>${formatMultilineTextToHtml(body)}</div>
+    `;
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(out, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false },
+                { left: '\\(', right: '\\)', display: false },
+                { left: '\\[', right: '\\]', display: true }
+            ],
+            throwOnError: false
+        });
+    }
+}
+
+function addOrUpdateAdminFormulaCard() {
+    const title = (document.getElementById('admFmCardTitle')?.value || '').trim();
+    const bodyRaw = (document.getElementById('admFmCardBody')?.value || '').trim();
+    const tag = (document.getElementById('admFmCardTag')?.value || 'formula').trim();
+    if (!title || !bodyRaw) return showNotification('⚠️ Enter both Card Title and Formula/Content.');
+
+    const cardObj = {
+        id: adminFmEditingIdx >= 0 && adminFmDraftCards[adminFmEditingIdx]?.id
+            ? adminFmDraftCards[adminFmEditingIdx].id
+            : ('fm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5)),
+        title,
+        body: formatMultilineTextToHtml(bodyRaw),
+        tag
+    };
+
+    if (adminFmEditingIdx >= 0) {
+        adminFmDraftCards[adminFmEditingIdx] = cardObj;
+        adminFmEditingIdx = -1;
+    } else {
+        adminFmDraftCards.push(cardObj);
+    }
+
+    adminFmDirty = true;
+    cancelAdminFormulaCardEdit();
+    renderAdminFormulaCardsList();
+    showNotification('✅ Card added to draft — click 💾 Save Chapter Sheet Live when done!');
+}
+
+function editAdminFormulaCard(idx) {
+    const c = adminFmDraftCards[idx];
+    if (!c) return;
+    adminFmEditingIdx = idx;
+    document.getElementById('admFmCardTitle').value = c.title || '';
+    document.getElementById('admFmCardBody').value = String(c.body || '').replace(/<br\s*\/?>/gi, '\n');
+    document.getElementById('admFmCardTag').value = c.tag || 'formula';
+    const addBtn = document.getElementById('btnAddFormulaCard');
+    const canBtn = document.getElementById('btnCancelFormulaEdit');
+    if (addBtn) addBtn.innerText = '💾 Update Card';
+    if (canBtn) canBtn.style.display = 'inline-flex';
+    updateAdminFormulaCardPreview();
+}
+
+function cancelAdminFormulaCardEdit() {
+    adminFmEditingIdx = -1;
+    const t = document.getElementById('admFmCardTitle');
+    const b = document.getElementById('admFmCardBody');
+    const addBtn = document.getElementById('btnAddFormulaCard');
+    const canBtn = document.getElementById('btnCancelFormulaEdit');
+    if (t) t.value = '';
+    if (b) b.value = '';
+    if (addBtn) addBtn.innerText = '➕ Add Card to Sheet';
+    if (canBtn) canBtn.style.display = 'none';
+    updateAdminFormulaCardPreview();
+}
+
+function moveAdminFormulaCard(idx, delta) {
+    const next = idx + delta;
+    if (next < 0 || next >= adminFmDraftCards.length) return;
+    const [moved] = adminFmDraftCards.splice(idx, 1);
+    adminFmDraftCards.splice(next, 0, moved);
+    adminFmDirty = true;
+    renderAdminFormulaCardsList();
+}
+
+function deleteAdminFormulaCard(idx) {
+    adminFmDraftCards.splice(idx, 1);
+    adminFmDirty = true;
+    renderAdminFormulaCardsList();
+}
+
+function bulkAppendAdminFormulaCards() {
+    const inp = document.getElementById('admFmBulkInput');
+    const raw = (inp?.value || '').trim();
+    if (!raw) return showNotification('⚠️ Paste at least one "Title || Formula" line.');
+    const validTags = new Set(['formula', 'mnemonic', 'ncert', 'reaction', 'exception']);
+    let added = 0;
+
+    raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(line => {
+        const parts = line.split('||').map(s => s.trim());
+        if (parts.length >= 2 && parts[0] && parts[1]) {
+            const rawTag = (parts[2] || 'formula').toLowerCase();
+            adminFmDraftCards.push({
+                id: 'fm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+                title: parts[0],
+                body: formatMultilineTextToHtml(parts[1]),
+                tag: validTags.has(rawTag) ? rawTag : 'formula'
+            });
+            added++;
+        }
+    });
+
+    if (!added) return showNotification('⚠️ Use format: Title || Formula / Note || optional tag');
+    if (inp) inp.value = '';
+    adminFmDirty = true;
+    renderAdminFormulaCardsList();
+    showNotification(`📚 Added ${added} cards to draft! Click 💾 Save Chapter Sheet Live.`);
+}
+
+function renderAdminFormulaCardsList() {
+    const mount = document.getElementById('admin-formula-cards-list');
+    const cntEl = document.getElementById('admFmCardCountSpan');
+    const dirtyEl = document.getElementById('admin-formula-dirty-badge');
+    if (cntEl) cntEl.innerText = String(adminFmDraftCards.length);
+    if (dirtyEl) {
+        dirtyEl.style.color = adminFmDirty ? '#fdb813' : '#10b981';
+        dirtyEl.innerText = adminFmDirty ? '● Unsaved Changes' : '✓ Synced Live';
+    }
+    if (!mount) return;
+
+    if (!adminFmDraftCards.length) {
+        mount.innerHTML = `<div style="text-align:center; padding:24px; color:#888; border:1px dashed #334155; border-radius:10px;">No formula cards in this chapter yet. Add single or bulk cards above!</div>`;
+        return;
+    }
+
+    mount.innerHTML = adminFmDraftCards.map((c, idx) => {
+        const tm = window.McqsFormulaHub ? window.McqsFormulaHub.getTagMeta(c.tag) : { icon: '📐', label: 'Formula', color: '#38bdf8', bg: 'rgba(56,189,248,0.15)', border: 'rgba(56,189,248,0.4)' };
+        return `
+            <div style="background:#141824; border:1px solid #263147; border-left:4px solid ${tm.color}; border-radius:10px; padding:11px 14px; margin-bottom:9px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                        <span style="font-size:10.5px; font-weight:900; padding:2px 8px; border-radius:999px; background:${tm.bg}; color:${tm.color}; border:1px solid ${tm.border};">${tm.icon} ${tm.label}</span>
+                        <b style="color:#fff; font-size:14px;">#${idx + 1}. ${window.escapeHtml(c.title || '')}</b>
+                    </div>
+                    <div style="display:flex; gap:5px;">
+                        <button type="button" onclick="moveAdminFormulaCard(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} style="background:#1e293b; border:1px solid #334155; color:#fff; border-radius:6px; padding:3px 7px; cursor:pointer; font-size:11px;">↑</button>
+                        <button type="button" onclick="moveAdminFormulaCard(${idx}, 1)" ${idx === adminFmDraftCards.length - 1 ? 'disabled' : ''} style="background:#1e293b; border:1px solid #334155; color:#fff; border-radius:6px; padding:3px 7px; cursor:pointer; font-size:11px;">↓</button>
+                        <button type="button" onclick="editAdminFormulaCard(${idx})" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:#38bdf8; border-radius:6px; padding:3px 9px; cursor:pointer; font-size:11px; font-weight:700;">✏️ Edit</button>
+                        <button type="button" onclick="deleteAdminFormulaCard(${idx})" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#f87171; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:11px; font-weight:700;">🗑️</button>
+                    </div>
+                </div>
+                <div class="adm-fm-math" style="font-size:13.5px; color:#e2e8f0; line-height:1.6;">${window.sanitizeHtml(c.body || '')}</div>
+            </div>
+        `;
+    }).join('');
+
+    if (typeof renderMathInElement === 'function') {
+        mount.querySelectorAll('.adm-fm-math').forEach(el => {
+            renderMathInElement(el, {
+                delimiters: [
+                    { left: '$$', right: '$$', display: true },
+                    { left: '$', right: '$', display: false },
+                    { left: '\\(', right: '\\)', display: false },
+                    { left: '\\[', right: '\\]', display: true }
+                ],
+                throwOnError: false
+            });
+        });
+    }
+}
+
+async function saveAdminCurrentFormulaSheet() {
+    const fullPath = adminFmPickPath.join(' > ');
+    if (!fullPath || !window.McqsFormulaHub) return showNotification('⚠️ Select a chapter folder first.');
+    const examKey = adminFmPickPath[0];
+    const btn = document.getElementById('btnSaveAdminFormulaSheet');
+    if (btn) { btn.disabled = true; btn.innerText = '💾 Saving...'; }
+
+    try {
+        const packDocId = window.McqsFormulaHub.getPackDocId(examKey);
+        const [packSnap, idxSnap] = await Promise.all([
+            db.collection('settings').doc(packDocId).get(),
+            db.collection('settings').doc('formula_sheets_index').get()
+        ]);
+
+        const sheets = (packSnap.exists && packSnap.data()?.sheets) ? { ...packSnap.data().sheets } : {};
+        const countsByPath = (idxSnap.exists && idxSnap.data()?.countsByPath) ? { ...idxSnap.data().countsByPath } : {};
+
+        if (adminFmDraftCards.length > 0) {
+            sheets[fullPath] = { path: fullPath, cards: adminFmDraftCards, updatedAtMs: Date.now() };
+            countsByPath[fullPath] = adminFmDraftCards.length;
+        } else {
+            delete sheets[fullPath];
+            delete countsByPath[fullPath];
+        }
+
+        await Promise.all([
+            db.collection('settings').doc(packDocId).set({
+                examKey,
+                sheets,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }),
+            db.collection('settings').doc('formula_sheets_index').set({
+                countsByPath,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            })
+        ]);
+
+        window.McqsFormulaHub.setLocalExamPack(examKey, sheets);
+        window.McqsFormulaHub.setLocalIndex(countsByPath);
+        adminFmDirty = false;
+        renderAdminFormulaCardsList();
+        showNotification(`✅ Saved ${adminFmDraftCards.length} formula card(s) live for "${adminFmPickPath[adminFmPickPath.length - 1]}"!`);
+    } catch (e) {
+        showNotification('❌ Save Error: ' + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '💾 Save Chapter Sheet Live'; }
+    }
 }

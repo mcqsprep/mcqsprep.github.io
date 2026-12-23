@@ -73,6 +73,9 @@ async function loadCustomTopics() {
             if (window.McqsSyllabusPriority && typeof window.McqsSyllabusPriority.fetchFromCloud === 'function') {
                 await window.McqsSyllabusPriority.fetchFromCloud(false);
             }
+            if (window.McqsFormulaHub && typeof window.McqsFormulaHub.fetchIndex === 'function') {
+                await window.McqsFormulaHub.fetchIndex(false);
+            }
         } catch (e) {}
 
         // Keep an untouched snapshot of built-in appData so live reloads after Admin edits stay 100% synced
@@ -764,7 +767,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard',
-        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'formulas', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
@@ -925,6 +928,7 @@ window.McqsRouter = (function() {
         if (head === 'mistakes') return '/mistakes';
         if (head === 'syllabus') return '/syllabus';
         if (head === 'planner') return '/planner';
+        if (head === 'formulas') return '/formulas';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
@@ -994,6 +998,7 @@ window.McqsRouter = (function() {
         if (head === 'mistakes') return { type: 'mistakes', key: 'mistakes', segments: segs };
         if (head === 'syllabus') return { type: 'syllabus', key: 'syllabus', segments: segs };
         if (head === 'planner') return { type: 'planner', key: 'planner', segments: segs };
+        if (head === 'formulas') return { type: 'formulas', key: 'formulas', segments: segs };
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
@@ -1162,6 +1167,12 @@ window.McqsRouter = (function() {
             canonicalPath = '/planner';
             robots = 'noindex, nofollow';
             crumbs = [];
+        } else if (route.type === 'formulas') {
+            title = 'NEET, JEE & Boards Formula Sheets & High-Yield Cheat-Sheets | MCQsPrep';
+            desc = 'Skim chapter-wise Physics, Chemistry, Biology & Maths formula sheets, NCERT high-yield lines, reactions, and mnemonics in 3 minutes before starting MCQs on MCQsPrep.';
+            canonicalPath = '/formulas';
+            robots = 'index, follow';
+            crumbs.push({ name: 'Formula Hub', url: SITE_ORIGIN + '/formulas' });
         } else if (route.type === 'quiz') {
             title = 'Live MCQ Practice Session | MCQsPrep';
             canonicalPath = '/quiz';
@@ -1874,6 +1885,55 @@ async function openStudyPlannerRoute() {
     }
 }
 
+// ==========================================
+// PHASE 7.3: ON-DEMAND LAZY LOADER FOR FORMULA & CHEAT-SHEET HUB (/formulas)
+// ==========================================
+window.__mcqsFormulaHubLoadPromise = null;
+window.__mcqsPendingFormulaExam = '';
+
+window.loadFormulaHubModule = function() {
+    if (window.McqsFormulaHubPage && typeof window.McqsFormulaHubPage.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsFormulaHubLoadPromise) return window.__mcqsFormulaHubLoadPromise;
+    window.__mcqsFormulaHubLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/14-formula-hub.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsFormulaHubLoadPromise = null;
+            reject(new Error('Failed to load Formula Hub module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsFormulaHubLoadPromise;
+};
+
+window.openFormulaHub = function(examKey = '') {
+    window.__mcqsPendingFormulaExam = examKey || '';
+    if (window.McqsRouter) window.McqsRouter.navigate('/formulas');
+    else window.location.hash = '#/formulas';
+};
+
+async function openFormulaHubRoute() {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsFormulaHubPage && typeof window.McqsFormulaHubPage.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">📐 Loading Formula &amp; Cheat-Sheet Hub...</p>
+        </div>`;
+    }
+    try {
+        await window.loadFormulaHubModule();
+        if (window.McqsRouter.getRoute().type !== 'formulas') return;
+        const ex = window.__mcqsPendingFormulaExam || '';
+        window.__mcqsPendingFormulaExam = '';
+        window.McqsFormulaHubPage.mountRoute(ex);
+    } catch (err) {
+        if (mc) mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Formula Hub</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -1963,6 +2023,8 @@ function handleRouting() {
             openSyllabusRoute();
         } else if (route.type === 'planner') {
             openStudyPlannerRoute();
+        } else if (route.type === 'formulas') {
+            openFormulaHubRoute();
         } else if (route.type === 'admin') {
             openAdminRoute('login');
         } else if (route.type === 'admin-panel') {

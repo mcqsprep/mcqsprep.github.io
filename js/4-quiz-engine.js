@@ -1455,6 +1455,7 @@ function _renderPracticePreLaunchStudio() {
 
             ${statsBarHtml}
             ${resumeBtnHtml}
+            ${window.McqsFormulaHub ? window.McqsFormulaHub.renderPreQuizSkimBannerHtml(st.targetPath) : ''}
 
             <div style="margin-top:8px;">
                 <div style="font-size:11px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px;">1. Choose Practice Mode</div>

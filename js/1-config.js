@@ -4909,3 +4909,343 @@ window.McqsStudyPlanner = (function initMcqsStudyPlannerCoreV1() {
         mountHomeGoalStrip
     };
 })();
+
+// ==========================================
+// PHASE 7.3: CHAPTER FORMULA & HIGH-YIELD CHEAT-SHEET CORE ENGINE + 3-MIN SKIM MODAL
+// Sharded per exam in settings/formula_pack__<exam> + settings/formula_sheets_index (0 Rules Changes)
+// ==========================================
+window.McqsFormulaHub = (function initMcqsFormulaHubCoreV1() {
+    const INDEX_CACHE_KEY = 'mcqs_formula_index_v1';
+    const PACK_CACHE_PREFIX = 'mcqs_formula_pack_v1_';
+    const CACHE_TTL_MS = 15 * 60 * 1000;
+    const DIFF_LEAVES = new Set(['easy', 'medium', 'hard', 'mixed']);
+
+    const TAGS = [
+        { id: 'formula', icon: '📐', label: 'Formula', color: '#38bdf8', bg: 'rgba(56,189,248,0.15)', border: 'rgba(56,189,248,0.45)' },
+        { id: 'mnemonic', icon: '🧠', label: 'Mnemonic', color: '#c084fc', bg: 'rgba(168,85,247,0.16)', border: 'rgba(168,85,247,0.45)' },
+        { id: 'ncert', icon: '📖', label: 'NCERT Line', color: '#10b981', bg: 'rgba(16,185,129,0.15)', border: 'rgba(16,185,129,0.45)' },
+        { id: 'reaction', icon: '🧪', label: 'Reaction', color: '#f59e0b', bg: 'rgba(245,158,11,0.16)', border: 'rgba(245,158,11,0.45)' },
+        { id: 'exception', icon: '⚠️', label: 'Exception', color: '#f43f5e', bg: 'rgba(244,63,94,0.15)', border: 'rgba(244,63,94,0.45)' }
+    ];
+
+    const MATH_DELIMS = [
+        { left: '$$', right: '$$', display: true },
+        { left: '$', right: '$', display: false },
+        { left: '\\(', right: '\\)', display: false },
+        { left: '\\[', right: '\\]', display: true }
+    ];
+
+    let _countsByPath = {};
+    let _indexFetchedAt = 0;
+    const _examPacksMem = {}; // { [examKey]: { sheets, fetchedAt } }
+    let _modalState = { path: '', sheet: null, tag: 'ALL', recallBlur: false, skimSec: 180, skimTimer: null };
+
+    try {
+        const cachedIdx = JSON.parse(localStorage.getItem(INDEX_CACHE_KEY) || 'null');
+        if (cachedIdx && cachedIdx.countsByPath) {
+            _countsByPath = cachedIdx.countsByPath;
+            _indexFetchedAt = Number(cachedIdx.fetchedAt) || 0;
+        }
+    } catch (e) {}
+
+    function getPackDocId(examKey) {
+        return 'formula_pack__' + encodeURIComponent(String(examKey || 'General').trim()).replace(/%/g, '_');
+    }
+
+    function _normPath(p) {
+        return String(p || '')
+            .split(' > ')
+            .map(s => s.replace(/^\d+\.\s*/, '').trim().toLowerCase())
+            .filter(Boolean)
+            .join(' > ');
+    }
+
+    function _stripDifficultyLeaf(pathStr) {
+        const parts = String(pathStr || '').split(' > ').map(s => s.trim()).filter(Boolean);
+        if (parts.length > 1) {
+            const leaf = parts[parts.length - 1].replace(/^\d+\.\s*/, '').trim().toLowerCase();
+            if (DIFF_LEAVES.has(leaf)) parts.pop();
+        }
+        return parts.join(' > ');
+    }
+
+    function getTagMeta(tagId) {
+        return TAGS.find(t => t.id === tagId) || TAGS[0];
+    }
+
+    function setLocalIndex(countsMap) {
+        _countsByPath = (countsMap && typeof countsMap === 'object') ? { ...countsMap } : {};
+        _indexFetchedAt = Date.now();
+        try { localStorage.setItem(INDEX_CACHE_KEY, JSON.stringify({ countsByPath: _countsByPath, fetchedAt: _indexFetchedAt })); } catch (e) {}
+    }
+
+    function setLocalExamPack(examKey, sheetsMap) {
+        const clean = (sheetsMap && typeof sheetsMap === 'object') ? { ...sheetsMap } : {};
+        _examPacksMem[examKey] = { sheets: clean, fetchedAt: Date.now() };
+        try { localStorage.setItem(PACK_CACHE_PREFIX + getPackDocId(examKey), JSON.stringify(_examPacksMem[examKey])); } catch (e) {}
+    }
+
+    async function fetchIndex(force = false) {
+        if (!force && _indexFetchedAt && (Date.now() - _indexFetchedAt) < CACHE_TTL_MS) return _countsByPath;
+        if (typeof db === 'undefined' || navigator.onLine === false) return _countsByPath;
+        try {
+            const snap = await db.collection('settings').doc('formula_sheets_index').get();
+            if (snap.exists && snap.data()?.countsByPath) {
+                setLocalIndex(snap.data().countsByPath);
+            } else {
+                _indexFetchedAt = Date.now();
+            }
+        } catch (e) {}
+        return _countsByPath;
+    }
+
+    async function loadExamPack(examKey, force = false) {
+        const ex = String(examKey || '').trim();
+        if (!ex) return {};
+        const mem = _examPacksMem[ex];
+        if (!force && mem && (Date.now() - mem.fetchedAt) < CACHE_TTL_MS) return mem.sheets;
+
+        if (!force) {
+            try {
+                const raw = JSON.parse(localStorage.getItem(PACK_CACHE_PREFIX + getPackDocId(ex)) || 'null');
+                if (raw && raw.sheets && (Date.now() - (Number(raw.fetchedAt) || 0)) < CACHE_TTL_MS) {
+                    _examPacksMem[ex] = raw;
+                    return raw.sheets;
+                }
+            } catch (e) {}
+        }
+
+        if (typeof db === 'undefined' || navigator.onLine === false) return mem ? mem.sheets : {};
+        try {
+            const snap = await db.collection('settings').doc(getPackDocId(ex)).get();
+            const sheets = (snap.exists && snap.data()?.sheets && typeof snap.data().sheets === 'object') ? snap.data().sheets : {};
+            setLocalExamPack(ex, sheets);
+            return sheets;
+        } catch (e) {
+            return mem ? mem.sheets : {};
+        }
+    }
+
+    function resolveMatchingSheetKey(pathStr) {
+        if (!pathStr) return null;
+        const candidates = [String(pathStr).trim(), _stripDifficultyLeaf(pathStr)];
+        for (const cand of candidates) {
+            if (_countsByPath[cand] > 0) return cand;
+            const norm = _normPath(cand);
+            const hit = Object.keys(_countsByPath).find(k => _countsByPath[k] > 0 && _normPath(k) === norm);
+            if (hit) return hit;
+        }
+        return null;
+    }
+
+    function getSheetCountForPath(pathStr) {
+        const key = resolveMatchingSheetKey(pathStr);
+        return key ? (Number(_countsByPath[key]) || 0) : 0;
+    }
+
+    function renderChapterBadgeHtml(pathStr) {
+        const key = resolveMatchingSheetKey(pathStr);
+        if (!key) return '';
+        const cnt = Number(_countsByPath[key]) || 0;
+        const enc = encodeURIComponent(key);
+        return `<span onclick="event.stopPropagation(); window.McqsFormulaHub.openChapterSheetModal('${enc}')" title="Open 3-Minute Formula & Cheat Sheet" style="display:inline-flex; align-items:center; gap:3px; background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:2px 8px; border-radius:999px; font-size:10px; font-weight:900; white-space:nowrap; cursor:pointer; vertical-align:middle;">📐 ${cnt}</span>`;
+    }
+
+    function renderPreQuizSkimBannerHtml(pathStr) {
+        const key = resolveMatchingSheetKey(pathStr);
+        if (!key) return '';
+        const cnt = Number(_countsByPath[key]) || 0;
+        const enc = encodeURIComponent(key);
+        return `
+            <div style="background:linear-gradient(135deg, rgba(56,189,248,0.12), rgba(168,85,247,0.1)); border:1.5px solid rgba(56,189,248,0.42); border-radius:13px; padding:11px 14px; margin:12px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div style="min-width:190px; flex:1;">
+                    <div style="font-size:11px; font-weight:900; color:#38bdf8; text-transform:uppercase;">📐 3-Minute Pre-Quiz Formula Cheat-Sheet</div>
+                    <div style="font-size:12.5px; color:var(--text-primary); margin-top:2px;">Skim <b>${cnt} high-yield formula${cnt === 1 ? '' : 's'} &amp; mnemonics</b> for this chapter before starting MCQs.</div>
+                </div>
+                <button type="button" onclick="window.McqsFormulaHub.openChapterSheetModal('${enc}')" style="background:linear-gradient(135deg, #38bdf8, #2563eb); color:#fff; border:none; border-radius:10px; padding:8px 14px; font-size:12px; font-weight:900; cursor:pointer; font-family:inherit; white-space:nowrap;">📐 Skim Formulas (${cnt}) &rarr;</button>
+            </div>
+        `;
+    }
+
+    function _stopSkimTimer() {
+        if (_modalState.skimTimer) {
+            clearInterval(_modalState.skimTimer);
+            _modalState.skimTimer = null;
+        }
+    }
+
+    function closeModal() {
+        _stopSkimTimer();
+        if (window.McqsVoiceTTS) window.McqsVoiceTTS.stop();
+        const m = document.getElementById('mcqsFormulaSheetModal');
+        if (m) m.style.display = 'none';
+    }
+
+    function _renderModalBody() {
+        const body = document.getElementById('mcqsFormulaModalInner');
+        if (!body || !_modalState.sheet) return;
+        const sh = _modalState.sheet;
+        const allCards = Array.isArray(sh.cards) ? sh.cards : [];
+        const filtered = _modalState.tag === 'ALL' ? allCards : allCards.filter(c => (c.tag || 'formula') === _modalState.tag);
+        const chapTitle = String(_modalState.path || '').split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).pop() || 'Chapter';
+        const esc = window.escapeHtml || ((s) => String(s ?? ''));
+        const san = window.sanitizeHtml || ((s) => String(s ?? ''));
+
+        const mm = String(Math.floor(_modalState.skimSec / 60)).padStart(2, '0');
+        const ss = String(_modalState.skimSec % 60).padStart(2, '0');
+
+        const tagButtons = [
+            `<button type="button" onclick="window.McqsFormulaHub._setModalTag('ALL')" style="padding:5px 10px; border-radius:999px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit; border:1px solid ${_modalState.tag === 'ALL' ? 'var(--accent-primary)' : 'var(--border-strong)'}; background:${_modalState.tag === 'ALL' ? 'var(--accent-primary)' : 'var(--bg-elevated)'}; color:${_modalState.tag === 'ALL' ? 'var(--accent-on-primary)' : 'var(--text-secondary)'};">All (${allCards.length})</button>`,
+            ...TAGS.filter(t => allCards.some(c => (c.tag || 'formula') === t.id)).map(t => {
+                const act = _modalState.tag === t.id;
+                const cnt = allCards.filter(c => (c.tag || 'formula') === t.id).length;
+                return `<button type="button" onclick="window.McqsFormulaHub._setModalTag('${t.id}')" style="padding:5px 10px; border-radius:999px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit; border:1px solid ${act ? t.color : 'var(--border-strong)'}; background:${act ? t.bg : 'var(--bg-elevated)'}; color:${act ? t.color : 'var(--text-secondary)'};">${t.icon} ${t.label} (${cnt})</button>`;
+            })
+        ].join('');
+
+        const cardsHtml = filtered.map((c, idx) => {
+            const tm = getTagMeta(c.tag);
+            return `
+                <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-left:4px solid ${tm.color}; border-radius:12px; padding:12px 14px; margin-bottom:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                        <span style="font-size:10px; font-weight:900; padding:2px 8px; border-radius:999px; background:${tm.bg}; color:${tm.color}; border:1px solid ${tm.border};">${tm.icon} ${tm.label}</span>
+                        <button type="button" onclick="if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('fmCardSpeech_${idx}', this, '${esc(c.title || 'Formula').replace(/'/g, "\\'")}')" style="background:var(--bg-card); border:1px solid var(--border-strong); color:var(--text-secondary); border-radius:999px; padding:2px 8px; font-size:10.5px; font-weight:800; cursor:pointer; font-family:inherit;">🔊</button>
+                    </div>
+                    <div id="fmCardSpeech_${idx}" class="fm-math-target">
+                        <div style="font-size:14px; font-weight:900; color:var(--text-primary); margin-bottom:5px;">${idx + 1}. ${esc(c.title || 'Key Concept')}</div>
+                        <div onclick="if(this.dataset.blur==='1'){ this.style.filter=this.style.filter?'':'blur(7px)'; }" data-blur="${_modalState.recallBlur ? '1' : '0'}" style="font-size:14px; line-height:1.65; color:var(--text-primary); ${_modalState.recallBlur ? 'filter:blur(7px); cursor:pointer; transition:filter 0.16s ease;' : ''}">${san(c.body || '')}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        body.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--border-subtle); margin-bottom:12px;">
+                <div style="min-width:0;">
+                    <div style="font-size:10.5px; font-weight:900; color:#38bdf8; text-transform:uppercase;">📐 High-Yield Chapter Cheat-Sheet</div>
+                    <h3 style="margin:2px 0 0 0; font-size:18px; font-weight:900; color:var(--text-primary);">${esc(chapTitle)}</h3>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+                    <button type="button" id="fmSkimTimerBtn" onclick="window.McqsFormulaHub._toggleSkimTimer()" style="background:var(--bg-elevated); border:1px solid var(--accent-border); color:var(--accent-primary); border-radius:999px; padding:5px 10px; font-size:11.5px; font-weight:900; cursor:pointer; font-family:inherit;">⏱️ ${mm}:${ss}</button>
+                    <button type="button" onclick="window.McqsFormulaHub.closeModal()" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-secondary); width:32px; height:32px; border-radius:8px; cursor:pointer; font-weight:900;">✕</button>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">${tagButtons}</div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" onclick="window.McqsFormulaHub._toggleModalBlur()" style="padding:5px 10px; border-radius:999px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit; border:1px solid ${_modalState.recallBlur ? 'var(--accent-primary)' : 'var(--border-strong)'}; background:${_modalState.recallBlur ? 'var(--accent-soft)' : 'var(--bg-elevated)'}; color:${_modalState.recallBlur ? 'var(--accent-primary)' : 'var(--text-primary)'};">${_modalState.recallBlur ? '👁️ Show All' : '🙈 Recall Blur'}</button>
+                    <button type="button" onclick="if(window.McqsVoiceTTS) window.McqsVoiceTTS.toggleElement('fmAllCardsList', this, 'Chapter Formulas')" style="padding:5px 10px; border-radius:999px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit; border:1px solid var(--border-strong); background:var(--bg-elevated); color:var(--text-primary);">🔊 Listen All</button>
+                </div>
+            </div>
+
+            <div id="fmAllCardsList" style="max-height:56vh; overflow-y:auto; padding-right:3px;">${cardsHtml || '<p style="text-align:center; color:var(--text-secondary); padding:20px;">No cards match this tag.</p>'}</div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);">
+                <button type="button" onclick="window.McqsFormulaHub.closeModal(); if(typeof window.openFormulaHub==='function') window.openFormulaHub();" style="padding:9px 13px; border-radius:10px; border:1px solid var(--border-strong); background:var(--bg-elevated); color:var(--text-primary); font-size:12px; font-weight:800; cursor:pointer; font-family:inherit;">📚 All Formula Sheets</button>
+                <button type="button" onclick="window.McqsFormulaHub.closeModal()" style="padding:9px 18px; border-radius:10px; border:none; background:linear-gradient(135deg, #10b981, #059669); color:#fff; font-size:13px; font-weight:900; cursor:pointer; font-family:inherit;">✅ Ready for MCQs &rarr;</button>
+            </div>
+        `;
+
+        if (typeof renderMathInElement === 'function') {
+            body.querySelectorAll('.fm-math-target').forEach(el => {
+                try { renderMathInElement(el, { delimiters: MATH_DELIMS, throwOnError: false }); } catch (e) {}
+            });
+        }
+    }
+
+    async function openChapterSheetModal(encodedOrRawPath) {
+        let raw = String(encodedOrRawPath || '');
+        try { raw = decodeURIComponent(raw); } catch (e) {}
+        const key = resolveMatchingSheetKey(raw) || _stripDifficultyLeaf(raw);
+        if (!key) return;
+
+        let modal = document.getElementById('mcqsFormulaSheetModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'mcqsFormulaSheetModal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,17,0.82); backdrop-filter:blur(7px); z-index:99994; display:none; align-items:center; justify-content:center; padding:14px; box-sizing:border-box;';
+            modal.addEventListener('click', closeModal);
+            modal.innerHTML = `<div id="mcqsFormulaModalInner" onclick="event.stopPropagation()" style="width:100%; max-width:680px; background:var(--bg-card); border:1.5px solid var(--accent-border); border-radius:18px; padding:18px 20px; box-shadow:0 24px 60px rgba(0,0,0,0.6); color:var(--text-primary); box-sizing:border-box;"></div>`;
+            document.body.appendChild(modal);
+        }
+
+        const inner = document.getElementById('mcqsFormulaModalInner');
+        if (inner) inner.innerHTML = `<div style="text-align:center; padding:34px; font-weight:800; color:var(--accent-primary);">📐 Loading Chapter Cheat-Sheet...</div>`;
+        modal.style.display = 'flex';
+
+        const examKey = key.split(' > ')[0] || '';
+        const sheets = await loadExamPack(examKey, false);
+        let sheet = sheets[key];
+        if (!sheet) {
+            const norm = _normPath(key);
+            const hitK = Object.keys(sheets).find(k => _normPath(k) === norm);
+            if (hitK) sheet = sheets[hitK];
+        }
+
+        if (!sheet || !Array.isArray(sheet.cards) || sheet.cards.length === 0) {
+            if (inner) {
+                inner.innerHTML = `<div style="text-align:center; padding:26px;"><p style="color:var(--text-secondary);">No formula cards found for this chapter yet.</p><button type="button" onclick="window.McqsFormulaHub.closeModal()" style="padding:8px 18px; border-radius:9px; border:none; background:var(--accent-primary); color:var(--accent-on-primary); font-weight:900; cursor:pointer;">Close</button></div>`;
+            }
+            return;
+        }
+
+        _stopSkimTimer();
+        _modalState = { path: key, sheet, tag: 'ALL', recallBlur: false, skimSec: 180, skimTimer: null };
+        _renderModalBody();
+    }
+
+    function _toggleSkimTimer() {
+        if (_modalState.skimTimer) {
+            _stopSkimTimer();
+            _renderModalBody();
+            return;
+        }
+        if (_modalState.skimSec <= 0) _modalState.skimSec = 180;
+        _modalState.skimTimer = setInterval(() => {
+            _modalState.skimSec = Math.max(0, _modalState.skimSec - 1);
+            const btn = document.getElementById('fmSkimTimerBtn');
+            if (btn) {
+                const mm = String(Math.floor(_modalState.skimSec / 60)).padStart(2, '0');
+                const ss = String(_modalState.skimSec % 60).padStart(2, '0');
+                btn.textContent = `⏸ ${mm}:${ss}`;
+            }
+            if (_modalState.skimSec <= 0) {
+                _stopSkimTimer();
+                if (typeof showNotification === 'function') showNotification('⏱️ 3-minute formula skim complete — ready to crush MCQs!');
+            }
+        }, 1000);
+        const btn = document.getElementById('fmSkimTimerBtn');
+        if (btn) {
+            const mm = String(Math.floor(_modalState.skimSec / 60)).padStart(2, '0');
+            const ss = String(_modalState.skimSec % 60).padStart(2, '0');
+            btn.textContent = `⏸ ${mm}:${ss}`;
+        }
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            const m = document.getElementById('mcqsFormulaSheetModal');
+            if (m && m.style.display === 'flex') closeModal();
+        }
+    });
+
+    return {
+        TAGS,
+        getPackDocId,
+        getTagMeta,
+        setLocalIndex,
+        setLocalExamPack,
+        fetchIndex,
+        loadExamPack,
+        resolveMatchingSheetKey,
+        getSheetCountForPath,
+        renderChapterBadgeHtml,
+        renderPreQuizSkimBannerHtml,
+        openChapterSheetModal,
+        closeModal,
+        _setModalTag: (t) => { _modalState.tag = t; _renderModalBody(); },
+        _toggleModalBlur: () => { _modalState.recallBlur = !_modalState.recallBlur; _renderModalBody(); },
+        _toggleSkimTimer
+    };
+})();

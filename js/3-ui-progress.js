@@ -6478,7 +6478,7 @@ function handleLiveSearch() {
                             <div style="display:flex; align-items:center; gap:11px; min-width:0;">
                                 ${iconData.i === 'NONE' ? '' : `<div style="width:42px; height:42px; border-radius:12px; background:${iconData.bg}; border:1px solid ${iconData.border}; color:${iconData.c}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0;">${iconData.i}</div>`}
                                 <div style="min-width:0;">
-                                    <div style="font-size:16px; font-weight:900; color:var(--text-primary); line-height:1.25; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${displayKey}</span>${window.McqsSyllabusPriority ? window.McqsSyllabusPriority.renderBadgeHtml(fullChildPath, true) : ''}</div>
+                                    <div style="font-size:16px; font-weight:900; color:var(--text-primary); line-height:1.25; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${displayKey}</span>${window.McqsSyllabusPriority ? window.McqsSyllabusPriority.renderBadgeHtml(fullChildPath, true) : ''}${window.McqsFormulaHub ? window.McqsFormulaHub.renderChapterBadgeHtml(fullChildPath) : ''}</div>
                                     <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${info.desc}</div>
                                 </div>
                             </div>
@@ -6514,6 +6514,11 @@ function handleLiveSearch() {
                         </div>
 
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            ${(window.McqsFormulaHub && window.McqsFormulaHub.getSheetCountForPath(checkPath) > 0) ? `
+                                <button type="button" onclick="window.McqsFormulaHub.openChapterSheetModal('${encodeURIComponent(checkPath)}')" style="background:linear-gradient(135deg, #38bdf8, #2563eb); color:#fff; border:none; padding:8px 14px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 15px rgba(56,189,248,0.28);">
+                                    📐 Formula Sheet (${window.McqsFormulaHub.getSheetCountForPath(checkPath)})
+                                </button>
+                            ` : ''}
                             ${rootExam !== 'Daily Quiz Challenge' ? `
                                 <button type="button" onclick="launchCustomStudioWithPreselection('${safeRootExamJs}')" style="background:linear-gradient(135deg, #fdb813, #f59e0b); color:#000; border:none; padding:8px 14px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 15px rgba(253,184,19,0.28);">
                                     🎯 Custom ${cleanRootExam} Mock
@@ -6926,6 +6931,7 @@ function handleLiveSearch() {
                     <div style="font-size:10.5px; font-weight:800; color:#94a3b8; text-transform:uppercase; padding:4px 10px 6px 10px; border-bottom:1px solid rgba(255,255,255,0.07); margin-bottom:4px;">Smart Study Tools</div>
                     <div class="web-course-drop-item" onclick="window.openStudyPlanner()"><span>🍅 Study Planner &amp; Timer</span><span style="font-size:11px; color:#f97316;">Goals</span></div>
                     <div class="web-course-drop-item" onclick="window.openSyllabusTracker()"><span>🗺️ Syllabus Mastery</span><span style="font-size:11px; color:#10b981;">P-A/B/C</span></div>
+                    <div class="web-course-drop-item" onclick="window.openFormulaHub()"><span>📐 Formula &amp; Cheat-Sheets</span><span style="font-size:11px; color:#38bdf8;">3m Skim</span></div>
                     <div class="web-course-drop-item" onclick="window.openRevisionHub('srs')"><span>🧠 SRS Revision Queue</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
                     <div class="web-course-drop-item" onclick="window.openRevisionHub('flashcards')"><span>🃏 3D Flashcards</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
                     <div class="web-course-drop-item" onclick="window.openMistakeNotebook()"><span>📓 Mistake Notebook</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
@@ -10427,9 +10433,14 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                                 🃏 3D Flashcards
                             </button>
                         </div>
-                        <button type="button" onclick="window.openStudyPlanner()" style="width:100%; margin-top:8px; background:linear-gradient(135deg, rgba(249,115,22,0.22), rgba(234,88,12,0.16)); color:#fb923c; border:1px solid rgba(249,115,22,0.5); padding:10px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer;">
-                            🍅 Daily Study Planner &amp; Pomodoro Timer &rarr;
-                        </button>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+                            <button type="button" onclick="window.openStudyPlanner()" style="background:rgba(249,115,22,0.18); color:#fb923c; border:1px solid rgba(249,115,22,0.48); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                🍅 Focus Planner
+                            </button>
+                            <button type="button" onclick="window.openFormulaHub()" style="background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                📐 Formula Hub
+                            </button>
+                        </div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
                             <button type="button" onclick="window.openSyllabusTracker()" style="background:rgba(16,185,129,0.16); color:#34d399; border:1px solid rgba(16,185,129,0.45); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
                                 🗺️ Syllabus Matrix
@@ -11588,6 +11599,7 @@ renderSaAppCustomMockCard();
                         </div>
                     `}
 
+                    ${(!isDaily && window.McqsFormulaHub) ? window.McqsFormulaHub.renderPreQuizSkimBannerHtml(currentPath.join(' > ')) : ''}
                     <div class="mv-endpoint-actions" style="margin-top:4px;">
                         <button type="button" class="mcqs-btn-gold mv-btn-primary" onclick="forceStartQuiz()">${primaryCtaLabel}</button>
                         ${!isDaily ? (() => {
@@ -12989,6 +13001,7 @@ renderSaAppCustomMockCard();
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openStudyPlanner()"><span>🍅 Study Planner &amp; Timer</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openSyllabusTracker()"><span>🗺️ Syllabus Mastery</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openFormulaHub()"><span>📐 Formula &amp; Cheat-Sheets</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openMistakeNotebook()"><span>📓 Mistake Notebook</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/bookmarks'"><span>🔖 Saved Bookmarks</span><span style="color:#94a3b8;">›</span></div>
