@@ -1980,9 +1980,10 @@
                         </table>
                     </div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
-                        <button type="button" class="cbt-btn cbt-btn-save-next" style="flex:2; min-width:170px; padding:11px 14px;" onclick="window.McqsCbtSimulator._renderReview('all')">📚 Solutions</button>
-                        <button type="button" class="cbt-btn cbt-btn-gold" style="flex:1; min-width:130px;" onclick="window.McqsCbtSimulator.openLeaderboard('${cfg.examKey.replace(/'/g, "\\'")}')">🏆 AIR Board</button>
-                        <button type="button" class="cbt-btn" style="flex:1; min-width:110px;" onclick="window.McqsCbtSimulator.mountRoute()">🖥️ Hub</button>
+                        <button type="button" class="cbt-btn cbt-btn-save-next" style="flex:1.8; min-width:155px; padding:11px 14px;" onclick="window.McqsCbtSimulator._renderReview('all')">📚 Solutions</button>
+                        <button type="button" class="cbt-btn" style="flex:1.3; min-width:150px; background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; border:none;" onclick="window.McqsCbtSimulator._shareScorecardPng()">📸 Share PNG</button>
+                        <button type="button" class="cbt-btn cbt-btn-gold" style="flex:1; min-width:120px;" onclick="window.McqsCbtSimulator.openLeaderboard('${cfg.examKey.replace(/'/g, "\\'")}')">🏆 AIR Board</button>
+                        <button type="button" class="cbt-btn" style="flex:0.8; min-width:95px;" onclick="window.McqsCbtSimulator.mountRoute()">🖥️ Hub</button>
                     </div>
                 </div>
             </div>
@@ -2266,6 +2267,23 @@
                 includeAnswer: Boolean(includeFull),
                 includeExplanation: Boolean(includeFull),
                 btnEl
+            });
+        },
+        _shareScorecardPng: () => {
+            const res = _state.lastResult;
+            const cfg = _state.config;
+            if (!res || !cfg || !window.McqsShareCards) return;
+            window.McqsShareCards.shareQuizScorecard({
+                title: cfg.title || 'NTA CBT Mock Scorecard',
+                score: res.score,
+                maxMarks: res.maxMarks,
+                accuracy: res.accuracy,
+                correct: res.correctCount,
+                wrong: res.wrongCount,
+                skipped: res.skippedCount,
+                timeStr: res.timeStr,
+                badgeText: 'OFFICIAL NTA CBT SCORECARD',
+                airBand: res.rankInfo ? res.rankInfo.airBand : ''
             });
         }
     };

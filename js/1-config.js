@@ -5249,3 +5249,367 @@ window.McqsFormulaHub = (function initMcqsFormulaHubCoreV1() {
         _toggleSkimTimer
     };
 })();
+
+// ==========================================
+// PHASE 8.1: 1-TAP VISUAL SCORECARD, STREAK & 1v1 BATTLE PNG GENERATOR
+// 100% Client-Side HTML5 Canvas (1080x1350 WhatsApp Status / IG Story PNG — $0 Cost)
+// ==========================================
+window.McqsShareCards = (function initMcqsShareCardsV1() {
+    let _lastBlob = null;
+    let _lastFilename = 'mcqsprep-scorecard.png';
+    let _lastCaption = '';
+
+    function _rr(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+    }
+
+    function _drawBaseCanvas(accentHex = '#fdb813', secondaryHex = '#38bdf8') {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1080;
+        canvas.height = 1350;
+        const ctx = canvas.getContext('2d');
+
+        // Deep premium dark gradient backdrop
+        const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
+        bg.addColorStop(0, '#070b16');
+        bg.addColorStop(0.5, '#0d1527');
+        bg.addColorStop(1, '#060912');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 1080, 1350);
+
+        // Ambient radial glows
+        const g1 = ctx.createRadialGradient(880, 180, 30, 880, 180, 480);
+        g1.addColorStop(0, accentHex + '33');
+        g1.addColorStop(1, 'transparent');
+        ctx.fillStyle = g1;
+        ctx.fillRect(0, 0, 1080, 1350);
+
+        const g2 = ctx.createRadialGradient(180, 1140, 30, 180, 1140, 460);
+        g2.addColorStop(0, secondaryHex + '28');
+        g2.addColorStop(1, 'transparent');
+        ctx.fillStyle = g2;
+        ctx.fillRect(0, 0, 1080, 1350);
+
+        // Subtle architectural grid
+        ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < 1080; x += 54) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1350); ctx.stroke();
+        }
+        for (let y = 0; y < 1350; y += 54) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1080, y); ctx.stroke();
+        }
+
+        // Outer frame border
+        _rr(ctx, 42, 42, 996, 1266, 40);
+        ctx.strokeStyle = accentHex + '77';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Top Brand Header
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 48px system-ui, -apple-system, Segoe UI, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('MCQs', 92, 136);
+        const w1 = ctx.measureText('MCQs').width;
+        ctx.fillStyle = '#fdb813';
+        ctx.fillText('Prep.', 92 + w1, 136);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 22px system-ui, -apple-system, Segoe UI, sans-serif';
+        ctx.fillText('INDIA’S FREE NEET • JEE • BOARDS PLATFORM', 92, 174);
+
+        // Watermark Footer
+        _rr(ctx, 90, 1178, 900, 82, 22);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(253,184,19,0.4)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fdb813';
+        ctx.font = '900 30px system-ui, -apple-system, Segoe UI, sans-serif';
+        ctx.fillText('Practice Free at mcqsprep.web.app', 540, 1230);
+
+        return { canvas, ctx };
+    }
+
+    function _drawWrappedTitle(ctx, text, cx, startY, maxW, lineH, maxLines = 2) {
+        const words = String(text || '').split(/\s+/).filter(Boolean);
+        const lines = [];
+        let cur = '';
+        words.forEach(w => {
+            const test = cur ? (cur + ' ' + w) : w;
+            if (ctx.measureText(test).width > maxW && cur) {
+                lines.push(cur);
+                cur = w;
+            } else {
+                cur = test;
+            }
+        });
+        if (cur) lines.push(cur);
+        lines.slice(0, maxLines).forEach((ln, i) => {
+            ctx.fillText(ln, cx, startY + i * lineH);
+        });
+    }
+
+    function _openPreviewModal(canvas, filename, captionText) {
+        _lastFilename = filename;
+        _lastCaption = captionText;
+        const dataUrl = canvas.toDataURL('image/png');
+        canvas.toBlob(b => { _lastBlob = b; }, 'image/png');
+
+        let modal = document.getElementById('mcqsShareCardModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'mcqsShareCardModal';
+            modal.style.cssText = 'position:fixed; inset:0; background:rgba(5,8,17,0.86); backdrop-filter:blur(8px); z-index:99997; display:none; align-items:center; justify-content:center; padding:14px; box-sizing:border-box;';
+            modal.addEventListener('click', () => { modal.style.display = 'none'; });
+            document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+            <div onclick="event.stopPropagation()" style="width:100%; max-width:430px; max-height:92vh; overflow-y:auto; background:var(--bg-card); border:1.5px solid var(--accent-border); border-radius:18px; padding:18px; box-shadow:0 24px 60px rgba(0,0,0,0.65); color:var(--text-primary); text-align:center; box-sizing:border-box;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <h3 style="margin:0; font-size:17px; font-weight:900;">📸 Ready for WhatsApp / IG Story!</h3>
+                    <button type="button" onclick="document.getElementById('mcqsShareCardModal').style.display='none'" style="background:var(--bg-elevated); border:1px solid var(--border-strong); color:var(--text-secondary); width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:900;">✕</button>
+                </div>
+                <img src="${dataUrl}" alt="MCQsPrep Shareable Card" style="width:100%; max-height:56vh; object-fit:contain; border-radius:12px; border:1px solid var(--border-strong); margin-bottom:14px; display:block;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" onclick="window.McqsShareCards._triggerNativeShare()" style="flex:1.4; min-width:150px; padding:11px 14px; border-radius:10px; border:none; background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-size:13px; font-weight:900; cursor:pointer; font-family:inherit;">📲 Share Image</button>
+                    <button type="button" onclick="window.McqsShareCards._triggerDownload()" style="flex:1; min-width:120px; padding:11px 14px; border-radius:10px; border:none; background:linear-gradient(135deg, #fdb813, #f59e0b); color:#000; font-size:13px; font-weight:900; cursor:pointer; font-family:inherit;">⬇️ Save PNG</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+    }
+
+    function _triggerDownload() {
+        if (!_lastBlob) return;
+        const url = URL.createObjectURL(_lastBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = _lastFilename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        if (typeof showNotification === 'function') showNotification('⬇️ High-res PNG saved to your device!');
+    }
+
+    async function _triggerNativeShare() {
+        if (!_lastBlob) return;
+        try {
+            const file = new File([_lastBlob], _lastFilename, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                    files: [file],
+                    title: 'My MCQsPrep Progress',
+                    text: _lastCaption
+                });
+                return;
+            }
+        } catch (e) {
+            if (e && e.name === 'AbortError') return;
+        }
+        _triggerDownload();
+    }
+
+    function shareQuizScorecard(opts = {}) {
+        const { canvas, ctx } = _drawBaseCanvas('#fdb813', '#10b981');
+        const score = opts.score ?? 0;
+        const maxMarks = opts.maxMarks ?? 0;
+        const acc = opts.accuracy ?? 0;
+        const title = String(opts.title || 'Practice Quiz Scorecard');
+        const player = opts.playerName || ((window.currentUser && window.currentUser.displayName) ? window.currentUser.displayName.split(' ')[0] : 'Aspirant');
+        const badge = opts.badgeText || 'OFFICIAL SCORECARD';
+
+        // Badge pill
+        _rr(ctx, 320, 232, 440, 56, 28);
+        ctx.fillStyle = 'rgba(253,184,19,0.18)';
+        ctx.fill();
+        ctx.strokeStyle = '#fdb813';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fdb813';
+        ctx.font = '900 24px system-ui, sans-serif';
+        ctx.fillText(badge.slice(0, 28), 540, 269);
+
+        // Title
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 44px system-ui, sans-serif';
+        _drawWrappedTitle(ctx, title, 540, 355, 880, 54, 2);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 28px system-ui, sans-serif';
+        ctx.fillText(`Achieved by ${player}`, 540, 466);
+
+        // Big Hero Score Box
+        _rr(ctx, 110, 510, 860, 285, 32);
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(16,185,129,0.55)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fdb813';
+        ctx.font = '900 132px system-ui, sans-serif';
+        ctx.fillText(maxMarks ? `${score}/${maxMarks}` : `${score}`, 540, 666);
+
+        ctx.fillStyle = '#10b981';
+        ctx.font = '900 38px system-ui, sans-serif';
+        ctx.fillText(`${acc}% ACCURACY${opts.airBand ? `  •  ${opts.airBand}` : ''}`, 540, 748);
+
+        // 4 Stat Pills
+        const stats = [
+            { lbl: 'CORRECT', val: String(opts.correct ?? 0), col: '#10b981' },
+            { lbl: 'WRONG', val: String(opts.wrong ?? 0), col: '#ef4444' },
+            { lbl: 'SKIPPED', val: String(opts.skipped ?? 0), col: '#94a3b8' },
+            { lbl: 'TIME', val: String(opts.timeStr || '--'), col: '#38bdf8' }
+        ];
+        stats.forEach((s, i) => {
+            const bx = 110 + i * 220;
+            _rr(ctx, bx, 845, 200, 175, 24);
+            ctx.fillStyle = 'rgba(15,23,42,0.85)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = s.col;
+            ctx.font = '900 50px system-ui, sans-serif';
+            ctx.fillText(s.val, bx + 100, 932);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '800 20px system-ui, sans-serif';
+            ctx.fillText(s.lbl, bx + 100, 984);
+        });
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 26px system-ui, sans-serif';
+        ctx.fillText('Master NCERT, PYQs & NTA CBT Mocks Daily', 540, 1110);
+
+        const cap = `Scored ${maxMarks ? `${score}/${maxMarks}` : score} (${acc}% Accuracy) on ${title} — Practice free at https://mcqsprep.web.app/`;
+        _openPreviewModal(canvas, 'mcqsprep-scorecard.png', cap);
+    }
+
+    function shareStreakCard(opts = {}) {
+        const { canvas, ctx } = _drawBaseCanvas('#f97316', '#fdb813');
+        const days = Number(opts.streakDays ?? document.getElementById('nav-streak-display')?.innerText ?? 0);
+        const player = opts.playerName || ((window.currentUser && window.currentUser.displayName) ? window.currentUser.displayName.split(' ')[0] : 'Aspirant');
+        const todayInfo = window.McqsStudyPlanner ? window.McqsStudyPlanner.getDayLog(window.McqsStudyPlanner.getTodayYmd()) : { mcqs: 0, focusMin: 0 };
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fb923c';
+        ctx.font = '900 32px system-ui, sans-serif';
+        ctx.fillText('DAILY CONSISTENCY STREAK', 540, 290);
+
+        // Glowing Circle
+        ctx.beginPath();
+        ctx.arc(540, 560, 200, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(249,115,22,0.14)';
+        ctx.fill();
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#f97316';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 165px system-ui, sans-serif';
+        ctx.fillText(String(days), 540, 610);
+
+        ctx.fillStyle = '#fdb813';
+        ctx.font = '900 38px system-ui, sans-serif';
+        ctx.fillText(`DAY${days === 1 ? '' : 'S'} ON FIRE!`, 540, 685);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 38px system-ui, sans-serif';
+        ctx.fillText(`${player} is staying unstoppable`, 540, 860);
+
+        _rr(ctx, 140, 920, 800, 145, 26);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(249,115,22,0.45)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '900 34px system-ui, sans-serif';
+        ctx.fillText(`Today: ${todayInfo.mcqs} MCQs Solved  •  ${todayInfo.focusMin}m Focused`, 540, 1005);
+
+        const cap = `🔥 ${days}-Day Study Streak on MCQsPrep! Practice NEET/JEE/Boards free at https://mcqsprep.web.app/`;
+        _openPreviewModal(canvas, `mcqsprep-streak-${days}d.png`, cap);
+    }
+
+    function shareBattleCard(opts = {}) {
+        const { canvas, ctx } = _drawBaseCanvas('#ef4444', '#fdb813');
+        const p1 = opts.p1 || { playerName: 'Player 1', score: 0, maxMarks: 40, accuracy: 0, timeSec: 0 };
+        const p2 = opts.p2 || { playerName: 'Player 2', score: 0, maxMarks: 40, accuracy: 0, timeSec: 0 };
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f97316';
+        ctx.font = '900 30px system-ui, sans-serif';
+        ctx.fillText(`1v1 HEAD-TO-HEAD BATTLE • #${opts.code || ''}`, 540, 270);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 54px system-ui, sans-serif';
+        ctx.fillText(opts.isTie ? "IT'S AN EXACT TIE!" : `${opts.winnerName} WINS!`, 540, 355);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 28px system-ui, sans-serif';
+        _drawWrappedTitle(ctx, opts.topic || '10-MCQ Battle', 540, 415, 860, 38, 2);
+
+        const drawPlayerPanel = (p, x, isWin) => {
+            _rr(ctx, x, 500, 410, 510, 30);
+            ctx.fillStyle = isWin ? 'rgba(16,185,129,0.16)' : 'rgba(255,255,255,0.05)';
+            ctx.fill();
+            ctx.strokeStyle = isWin ? '#10b981' : 'rgba(255,255,255,0.18)';
+            ctx.lineWidth = isWin ? 4 : 2;
+            ctx.stroke();
+
+            ctx.fillStyle = isWin ? '#10b981' : '#94a3b8';
+            ctx.font = '900 24px system-ui, sans-serif';
+            ctx.fillText(isWin ? 'WINNER' : 'CHALLENGER', x + 205, 565);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 40px system-ui, sans-serif';
+            ctx.fillText(String(p.playerName || '').slice(0, 14), x + 205, 640);
+
+            ctx.fillStyle = '#fdb813';
+            ctx.font = '900 92px system-ui, sans-serif';
+            ctx.fillText(`${p.score}/${p.maxMarks || 40}`, x + 205, 785);
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '800 28px system-ui, sans-serif';
+            ctx.fillText(`${p.accuracy}% Accuracy`, x + 205, 875);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillText(`Time: ${p.timeSec}s`, x + 205, 935);
+        };
+
+        const p1Win = !opts.isTie && opts.winnerName === p1.playerName;
+        const p2Win = !opts.isTie && opts.winnerName === p2.playerName;
+        drawPlayerPanel(p1, 92, p1Win);
+        drawPlayerPanel(p2, 578, p2Win);
+
+        // VS Circle
+        ctx.beginPath();
+        ctx.arc(540, 755, 44, 0, Math.PI * 2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 30px system-ui, sans-serif';
+        ctx.fillText('VS', 540, 766);
+
+        const cap = `⚔️ 1v1 Battle Result on MCQsPrep (${opts.topic}): ${p1.playerName} (${p1.score}) vs ${p2.playerName} (${p2.score})! Play free at https://mcqsprep.web.app/challenge`;
+        _openPreviewModal(canvas, `mcqsprep-battle-${opts.code || 'result'}.png`, cap);
+    }
+
+    return { shareQuizScorecard, shareStreakCard, shareBattleCard, _triggerNativeShare, _triggerDownload };
+})();

@@ -7621,6 +7621,7 @@ async function runAdminSeoStudioExport(fileType = 'sitemap', action = 'download'
         addEntry('/custom-setup', 'weekly', '0.85', 'core');
         addEntry('/flashcards', 'weekly', '0.85', 'core');
         addEntry('/formulas', 'weekly', '0.88', 'core');
+        addEntry('/challenge', 'weekly', '0.85', 'core');
         addEntry('/leaderboard', 'daily', '0.75', 'core');
         addEntry('/about', 'monthly', '0.60', 'trust');
         addEntry('/privacy-policy', 'monthly', '0.40', 'trust');

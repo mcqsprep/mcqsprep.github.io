@@ -1492,6 +1492,9 @@ function _renderPracticePreLaunchStudio() {
                     ${modeCtaLabel} &rarr;
                 </button>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="btn-exam" onclick="if(typeof window.openChallengeHub==='function') window.openChallengeHub('${st.targetPath.replace(/'/g, "\\'")}')" style="flex:1; min-width:160px; padding:10px 14px; font-size:12.5px; background:rgba(239,68,68,0.14); color:#fb923c; border:1px solid rgba(249,115,22,0.45);">
+                        ⚔️ Challenge a Friend (10 Qs)
+                    </button>
                     <button type="button" class="btn-exam" onclick="if(typeof window.launchFolderAsTimedCbt==='function') window.launchFolderAsTimedCbt('${st.targetPath.replace(/'/g, "\\'")}')" style="flex:1; min-width:170px; padding:10px 14px; font-size:12.5px; background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border);">
                         🖥️ Open in NTA CBT Simulator
                     </button>
@@ -2175,9 +2178,7 @@ async function submitQuiz(skipConfirm = false) {
         showNotification('✈️ Offline Score Saved! It will auto-sync to your rank & streak once internet returns.');
     }
 
-    currentPracticeMode = 'timed';
-instantRevealedMap = {};
-if (window.McqsStudyPlanner && typeof window.McqsStudyPlanner.logTestSession === 'function') {
+    if (window.McqsStudyPlanner && typeof window.McqsStudyPlanner.logTestSession === 'function') {
     const logItems = [];
     (currentQuestions || []).forEach(q => {
         const ans = userAnswers ? userAnswers[q.id] : undefined;
@@ -2267,10 +2268,14 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
         ${forensicsHtml}
         ${dailyNextBanner}
 
-        <div style="display:flex; gap:15px; justify-content:center; flex-wrap:wrap;">
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:12px;">
+            <button type="button" class="btn-exam" onclick="if(window.McqsShareCards) window.McqsShareCards.shareQuizScorecard({ title: '${(String(currentQuizPath || 'Practice Quiz').split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).slice(-2).join(' › ')).replace(/'/g, "\\'")}', score: ${score}, maxMarks: ${(currentQuestions?.length || 0) * 4}, accuracy: ${accuracy}, correct: ${correctCount}, wrong: ${wrongCount}, skipped: ${skippedCount}, timeStr: '${timeStr.replace(/'/g, "\\'")}' })" style="background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; border:none; padding:11px 18px; font-size:13.5px;">📸 Share Scorecard PNG</button>
+            ${isDailyResult ? '' : `<button type="button" class="btn-exam" onclick="if(typeof window.openChallengeHub==='function') window.openChallengeHub('${currentQuizPath.replace(/'/g, "\\'")}')" style="background:linear-gradient(135deg,#ef4444,#f97316); color:#fff; border:none; padding:11px 18px; font-size:13.5px;">⚔️ Challenge a Friend</button>`}
+        </div>
+        <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
             <button class="btn-exam" onclick="_renderQuizReview('all')" style="background:var(--primary-yellow); color:#000; border:none; padding:12px 24px; font-size:15px; box-shadow: 0 4px 15px var(--accent-glow);">Review Solutions 📚</button>
-            ${isDailyResult ? '' : `<button class="btn-exam" onclick="resetProgress('${currentQuizPath.replace(/'/g, "\\'")}')" style="padding:12px 24px; font-size:15px;">🔄 Reset Topic Progress</button>`}
-            <button class="btn-exam" onclick="goBack()" style="padding:12px 24px; font-size:15px;">Exit to Dashboard</button>
+            ${isDailyResult ? '' : `<button class="btn-exam" onclick="resetProgress('${currentQuizPath.replace(/'/g, "\\'")}')" style="padding:12px 24px; font-size:14px;">🔄 Reset Topic</button>`}
+            <button class="btn-exam" onclick="goBack()" style="padding:12px 24px; font-size:14px;">Exit to Dashboard</button>
         </div>
     </div>`;
 }

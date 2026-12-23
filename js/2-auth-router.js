@@ -767,7 +767,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard',
-        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'formulas', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'formulas', 'challenge', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
@@ -929,6 +929,7 @@ window.McqsRouter = (function() {
         if (head === 'syllabus') return '/syllabus';
         if (head === 'planner') return '/planner';
         if (head === 'formulas') return '/formulas';
+        if (head === 'challenge') return parts[1] ? ('/challenge/' + encodeURIComponent(parts[1].toUpperCase())) : '/challenge';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
@@ -999,6 +1000,10 @@ window.McqsRouter = (function() {
         if (head === 'syllabus') return { type: 'syllabus', key: 'syllabus', segments: segs };
         if (head === 'planner') return { type: 'planner', key: 'planner', segments: segs };
         if (head === 'formulas') return { type: 'formulas', key: 'formulas', segments: segs };
+        if (head === 'challenge') {
+            const code = segs[1] ? String(segs[1]).trim().toUpperCase() : '';
+            return { type: 'challenge', code, key: code ? ('challenge/' + code) : 'challenge', segments: segs };
+        }
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
@@ -1173,6 +1178,14 @@ window.McqsRouter = (function() {
             canonicalPath = '/formulas';
             robots = 'index, follow';
             crumbs.push({ name: 'Formula Hub', url: SITE_ORIGIN + '/formulas' });
+        } else if (route.type === 'challenge') {
+            title = route.code
+                ? `⚔️ 1v1 MCQ Battle Challenge (#${route.code}) | MCQsPrep`
+                : '⚔️ 1v1 Friend Challenge Battles — NEET, JEE & Boards | MCQsPrep';
+            desc = 'Challenge a friend to solve the exact same 10 exam MCQs head-to-head and compare Score, Accuracy & Speed on MCQsPrep.';
+            canonicalPath = route.code ? ('/challenge/' + route.code) : '/challenge';
+            robots = route.code ? 'noindex, follow' : 'index, follow';
+            if (!route.code) crumbs.push({ name: '1v1 Battles', url: SITE_ORIGIN + '/challenge' });
         } else if (route.type === 'quiz') {
             title = 'Live MCQ Practice Session | MCQsPrep';
             canonicalPath = '/quiz';
@@ -1934,6 +1947,56 @@ async function openFormulaHubRoute() {
     }
 }
 
+// ==========================================
+// PHASE 8.1: ON-DEMAND LAZY LOADER FOR 1v1 FRIEND CHALLENGE BATTLES (/challenge)
+// ==========================================
+window.__mcqsChallengeLoadPromise = null;
+window.__mcqsPendingChallengePrefill = '';
+
+window.loadChallengeModule = function() {
+    if (window.McqsChallengeHub && typeof window.McqsChallengeHub.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsChallengeLoadPromise) return window.__mcqsChallengeLoadPromise;
+    window.__mcqsChallengeLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/15-challenge-battles.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsChallengeLoadPromise = null;
+            reject(new Error('Failed to load 1v1 Challenge Battles module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsChallengeLoadPromise;
+};
+
+window.openChallengeHub = function(prefillPath = '') {
+    window.__mcqsPendingChallengePrefill = String(prefillPath || '').trim();
+    if (window.McqsRouter) window.McqsRouter.navigate('/challenge');
+    else window.location.hash = '#/challenge';
+};
+
+async function openChallengeRoute(code = '') {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsChallengeHub && typeof window.McqsChallengeHub.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">⚔️ Loading 1v1 Challenge Arena...</p>
+        </div>`;
+    }
+    try {
+        await window.loadChallengeModule();
+        const r = window.McqsRouter.getRoute();
+        if (r.type !== 'challenge') return;
+        const prefill = window.__mcqsPendingChallengePrefill || '';
+        window.__mcqsPendingChallengePrefill = '';
+        window.McqsChallengeHub.mountRoute(code || r.code || '', prefill);
+    } catch (err) {
+        if (mc) mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load 1v1 Battle</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -2025,6 +2088,8 @@ function handleRouting() {
             openStudyPlannerRoute();
         } else if (route.type === 'formulas') {
             openFormulaHubRoute();
+        } else if (route.type === 'challenge') {
+            openChallengeRoute(route.code);
         } else if (route.type === 'admin') {
             openAdminRoute('login');
         } else if (route.type === 'admin-panel') {

@@ -372,9 +372,9 @@
     </script>
 
     <!-- 🚀 Prioritize core app scripts ahead of heavy third-party CDNs for fast mobile & Googlebot render -->
-    <link rel="preload" as="script" href="/js/1-config.js?v=141">
-    <link rel="preload" as="script" href="/js/2-auth-router.js?v=141">
-    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=141">
+    <link rel="preload" as="script" href="/js/1-config.js?v=142">
+    <link rel="preload" as="script" href="/js/2-auth-router.js?v=142">
+    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=142">
 
     <link rel="stylesheet" href="/style.css?v=32">
 
@@ -517,6 +517,7 @@
 <div class="profile-menu-item" onclick="toggleProfileMenu(); window.openSyllabusTracker();">🗺️ Syllabus Mastery</div>
 <div class="profile-menu-item" onclick="toggleProfileMenu(); window.openStudyPlanner();">🍅 Study Planner &amp; Timer</div>
 <div class="profile-menu-item" onclick="toggleProfileMenu(); window.openFormulaHub();">📐 Formula &amp; Cheat-Sheets</div>
+<div class="profile-menu-item" onclick="toggleProfileMenu(); window.openChallengeHub();">⚔️ 1v1 Friend Battles</div>
                     <div class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline'); toggleProfileMenu();">📥 Offline Chapters</div>
                     <div class="profile-menu-item" onclick="if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal(); toggleProfileMenu();">🎯 My Exam Goal</div>
                     <div class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('reminders'); toggleProfileMenu();">🔔 Push Reminders</div>
@@ -732,7 +733,7 @@
 
     <!-- Modals -->
     <div id="authModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="skipSignIn()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">Welcome to MCQsPrep</h2><p style="color: var(--text-secondary); margin-bottom: 25px;">Sign in securely to track your progress.</p><button class="btn-exam" onclick="signInWithGoogle()" style="width:100%; background:var(--bg-elevated); color:var(--text-primary); display:flex; align-items:center; justify-content:center; gap:10px;"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style="width:20px;">Sign in with Google</button></div></div>
-    <div id="streakModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="closeStreakModal()">✕</button><div style="font-size: 45px; margin-bottom: 8px;">🔥</div><h2 style="color: #FF5722; margin-top: 0; margin-bottom: 15px;">Current Streak: <span id="modalStreakCount">0</span> Days</h2><div style="background: rgba(255, 87, 34, 0.1); border-left: 4px solid #FF5722; padding: 14px; margin-bottom: 16px; border-radius: 6px; text-align: left; font-size: 13px;"><b style="color: #FF5722;">How to unlock your daily streak:</b><br><span style="color: var(--text-light); line-height: 1.5; display: inline-block; margin-top: 6px;">Attempt at least <b>10 questions every day</b> from any section (Chapter MCQs, Custom Mock, Daily Quiz, Mistake Clinic, or 60s Blitz). Missing a full day resets your streak to zero!</span></div><button class="btn-exam" onclick="closeStreakModal(); jumpToSection(['Daily Quiz Challenge'])" style="width: 100%; background: #FF5722; color: white; border: none; font-size: 15px;">Keep Streak Alive 🚀</button></div></div>
+    <div id="streakModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="closeStreakModal()">✕</button><div style="font-size: 45px; margin-bottom: 8px;">🔥</div><h2 style="color: #FF5722; margin-top: 0; margin-bottom: 15px;">Current Streak: <span id="modalStreakCount">0</span> Days</h2><div style="background: rgba(255, 87, 34, 0.1); border-left: 4px solid #FF5722; padding: 14px; margin-bottom: 16px; border-radius: 6px; text-align: left; font-size: 13px;"><b style="color: #FF5722;">How to unlock your daily streak:</b><br><span style="color: var(--text-light); line-height: 1.5; display: inline-block; margin-top: 6px;">Attempt at least <b>10 questions every day</b> from any section (Chapter MCQs, Custom Mock, Daily Quiz, Mistake Clinic, or 60s Blitz). Missing a full day resets your streak to zero!</span></div><button class="btn-exam" onclick="closeStreakModal(); jumpToSection(['Daily Quiz Challenge'])" style="width: 100%; background: #FF5722; color: white; border: none; font-size: 15px;">Keep Streak Alive 🚀</button><button type="button" class="btn-exam" onclick="closeStreakModal(); if(window.McqsShareCards) window.McqsShareCards.shareStreakCard();" style="width: 100%; margin-top: 8px; background: linear-gradient(135deg,#16a34a,#15803d); color: white; border: none; font-size: 13.5px;">📸 Share Streak Card PNG</button></div></div>
     <div id="userReportsModal" class="modal-overlay"><div class="modal-content" style="max-width: 600px;"><button class="close-modal" onclick="closeUserReportsModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">🚨 My Reports</h2><div id="user-reports-list" style="max-height: 50vh; overflow-y: auto;"></div></div></div>
     <div id="reportModal" class="modal-overlay"><div class="modal-content" style="max-width: 450px;"><button class="close-modal" onclick="closeReportModal()">✕</button><h2 style="color: var(--wrong-red); margin-top:0;">🚨 Report Mistake</h2><select id="reportReason" class="input-field"><option value="Wrong Option Provided">Wrong Option</option><option value="Typo">Typo</option><option value="Other">Other</option></select><textarea id="reportDescription" class="input-field" placeholder="Details..."></textarea><button class="btn-exam" onclick="submitReport()" style="width:100%; background:var(--wrong-red); color:white; border:none;">Submit</button></div></div>
     <div id="feedbackModal" class="modal-overlay"><div class="modal-content" style="text-align: center;"><button class="close-modal" onclick="closeFeedbackModal()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">⭐ Feedback</h2><div style="background: var(--bg-elevated); padding: 22px; border-radius: 12px; border:1px solid var(--border-subtle);"><div style="margin-bottom: 20px;"><button id="star-1" class="star-btn" onclick="updateStarUI(1)">★</button><button id="star-2" class="star-btn" onclick="updateStarUI(2)">★</button><button id="star-3" class="star-btn" onclick="updateStarUI(3)">★</button><button id="star-4" class="star-btn" onclick="updateStarUI(4)">★</button><button id="star-5" class="star-btn" onclick="updateStarUI(5)">★</button></div><textarea id="platformFeedbackText" class="input-field" placeholder="Tell us what you like..."></textarea><button id="submitFeedbackBtn" class="btn-exam btn-yellow-glow" onclick="submitPlatformFeedback()" style="width: 100%; background: var(--primary-yellow); color: #000;">Submit</button></div></div></div>
@@ -782,11 +783,11 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="/js/1-config.js?v=141"></script>
-    <script defer src="/js/2-auth-router.js?v=141"></script>
-    <script defer src="/js/3-ui-progress.js?v=141"></script>
-    <script defer src="/js/4-quiz-engine.js?v=141"></script>
-    <script defer src="/js/5-ai-tutor.js?v=141"></script>
+    <script defer src="/js/1-config.js?v=142"></script>
+    <script defer src="/js/2-auth-router.js?v=142"></script>
+    <script defer src="/js/3-ui-progress.js?v=142"></script>
+    <script defer src="/js/4-quiz-engine.js?v=142"></script>
+    <script defer src="/js/5-ai-tutor.js?v=142"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>

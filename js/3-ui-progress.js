@@ -6929,6 +6929,7 @@ function handleLiveSearch() {
                 </button>
                 <div class="web-courses-dropdown-menu" style="min-width:230px;">
                     <div style="font-size:10.5px; font-weight:800; color:#94a3b8; text-transform:uppercase; padding:4px 10px 6px 10px; border-bottom:1px solid rgba(255,255,255,0.07); margin-bottom:4px;">Smart Study Tools</div>
+                    <div class="web-course-drop-item" onclick="window.openChallengeHub()"><span>⚔️ 1v1 Friend Battles</span><span style="font-size:11px; color:#ef4444;">NEW</span></div>
                     <div class="web-course-drop-item" onclick="window.openStudyPlanner()"><span>🍅 Study Planner &amp; Timer</span><span style="font-size:11px; color:#f97316;">Goals</span></div>
                     <div class="web-course-drop-item" onclick="window.openSyllabusTracker()"><span>🗺️ Syllabus Mastery</span><span style="font-size:11px; color:#10b981;">P-A/B/C</span></div>
                     <div class="web-course-drop-item" onclick="window.openFormulaHub()"><span>📐 Formula &amp; Cheat-Sheets</span><span style="font-size:11px; color:#38bdf8;">3m Skim</span></div>
@@ -10433,6 +10434,9 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                                 🃏 3D Flashcards
                             </button>
                         </div>
+                        <button type="button" onclick="window.openChallengeHub()" style="width:100%; margin-top:8px; background:linear-gradient(135deg, rgba(239,68,68,0.22), rgba(249,115,22,0.18)); color:#fca5a5; border:1px solid rgba(239,68,68,0.5); padding:10px; border-radius:10px; font-size:12px; font-weight:900; cursor:pointer;">
+                            ⚔️ Challenge a Friend (1v1 10-MCQ Battle) &rarr;
+                        </button>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
                             <button type="button" onclick="window.openStudyPlanner()" style="background:rgba(249,115,22,0.18); color:#fb923c; border:1px solid rgba(249,115,22,0.48); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
                                 🍅 Focus Planner
@@ -12999,6 +13003,7 @@ renderSaAppCustomMockCard();
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRevisionHub('flashcards')"><span>🃏 3D NCERT Flashcards</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openOfflineHub('offline')"><span>📥 Offline &amp; Push Alerts</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>🏆 All-India Leaderboards</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" style="color:#dc2626;" onclick="toggleMobileWebDrawer(false); window.openChallengeHub()"><span>⚔️ 1v1 Friend Battles</span><span style="color:#dc2626;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openStudyPlanner()"><span>🍅 Study Planner &amp; Timer</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openSyllabusTracker()"><span>🗺️ Syllabus Mastery</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openFormulaHub()"><span>📐 Formula &amp; Cheat-Sheets</span><span style="color:#94a3b8;">›</span></div>
