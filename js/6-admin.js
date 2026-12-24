@@ -1,7 +1,25 @@
 // ==========================================
 // 10. SMART ADMIN PANEL, BULK CREATOR, PDF MANAGER, SIDEBAR & CUSTOM PRACTICE
 // ==========================================
-let adminCurrentTab = 'upload';
+let adminCurrentTab = 'mission';
+
+let _adminOsLoadPromise = null;
+function ensureAdminOsLoaded() {
+    if (window.McqsAdminOS && typeof window.McqsAdminOS.renderShellOpening === 'function') {
+        return Promise.resolve(true);
+    }
+    if (_adminOsLoadPromise) return _adminOsLoadPromise;
+    _adminOsLoadPromise = new Promise((resolve) => {
+        const s = document.createElement('script');
+        const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '145';
+        s.src = `/js/18-admin-os.js?v=${encodeURIComponent(ver)}`;
+        s.async = true;
+        s.onload = () => resolve(true);
+        s.onerror = () => { _adminOsLoadPromise = null; resolve(false); };
+        document.body.appendChild(s);
+    });
+    return _adminOsLoadPromise;
+}
 let adminNewTopicPath = [];
 let adminMultiTargetChildren = [];
 let adminSelectedPath = [];
@@ -446,35 +464,15 @@ async function _renderAdminPanel() {
     const mc = document.getElementById('dynamic-content');
     if (!mc) return;
 
-    mc.innerHTML = adminStyles + `
-        <div class="page-transition">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:10px;">
-                <h2 style="color: white; margin:0; font-size: 24px;">⚙️ Admin Workspace</h2>
-                <div style="display:flex; gap:10px;">
-                    <button class="btn-exam" onclick="goHome()" style="background:#1c1c24; border:1px solid #333; padding:8px 14px; font-size:12px;">🏠 View Live Site</button>
-                    <button class="btn-exam" onclick="logoutAdmin()" style="background:rgba(239,68,68,0.15); color:var(--wrong-red); border:1px solid rgba(239,68,68,0.3); padding:8px 14px; font-size:12px;">🔒 Lock Admin</button>
-                </div>
-            </div>
-            
-            <div class="admin-nav-pills">
-                <div class="admin-pill ${adminCurrentTab === 'upload' ? 'active' : ''}" onclick="switchAdminTab('upload')">➕ Rapid Upload</div>
-                <div class="admin-pill ${adminCurrentTab === 'topics' ? 'active' : ''}" onclick="switchAdminTab('topics')">📁 Create Topic</div>
-                <div class="admin-pill ${adminCurrentTab === 'edit-topics' ? 'active' : ''}" onclick="switchAdminTab('edit-topics')">🗂️ Edit / Delete Topics</div>
-                <div class="admin-pill ${adminCurrentTab === 'subtopic-search' ? 'active' : ''}" onclick="switchAdminTab('subtopic-search')">🔍 Subtopic Search Bars</div>
-                <div class="admin-pill ${adminCurrentTab === 'sidebar-links' ? 'active' : ''}" onclick="switchAdminTab('sidebar-links')">🔗 Quick Links & Essential</div>
-                <div class="admin-pill ${adminCurrentTab === 'custom-practice' ? 'active' : ''}" onclick="switchAdminTab('custom-practice')">🎯 Custom Practice</div>
-                <div class="admin-pill ${adminCurrentTab === 'syllabus-priority' ? 'active' : ''}" onclick="switchAdminTab('syllabus-priority')">🗺️ Syllabus Priority</div>
-                <div class="admin-pill ${adminCurrentTab === 'formula-sheets' ? 'active' : ''}" onclick="switchAdminTab('formula-sheets')">📐 Formula Sheets</div>
-                <div class="admin-pill ${adminCurrentTab === 'live-aits' ? 'active' : ''}" onclick="switchAdminTab('live-aits')">🔴 Live AITS</div>
-                <div class="admin-pill ${adminCurrentTab === 'flashcards' ? 'active' : ''}" onclick="switchAdminTab('flashcards')">🃏 Flashcards</div>
-                <div class="admin-pill ${adminCurrentTab === 'health' ? 'active' : ''}" onclick="switchAdminTab('health')">🛡️ Health &amp; Backups</div>
-                <div class="admin-pill ${adminCurrentTab === 'broadcasts' ? 'active' : ''}" onclick="switchAdminTab('broadcasts')">📢 Broadcasts</div>
-                <div class="admin-pill ${adminCurrentTab === 'manage' ? 'active' : ''}" onclick="switchAdminTab('manage')">📋 Edit MCQs / PDFs</div>
-                <div class="admin-pill ${adminCurrentTab === 'reports' ? 'active' : ''}" onclick="switchAdminTab('reports')">🚨 Reports</div>
-                <div class="admin-pill ${adminCurrentTab === 'users' ? 'active' : ''}" onclick="switchAdminTab('users')">👥 Users</div>
-                <div class="admin-pill ${adminCurrentTab === 'doubts' ? 'active' : ''}" onclick="switchAdminTab('doubts')">🚩 Doubts</div>
-                <div class="admin-pill ${adminCurrentTab === 'settings' ? 'active' : ''}" onclick="switchAdminTab('settings')">🛠️ Settings</div>
-            </div>
+    await ensureAdminOsLoaded();
+    const aosOpen = (window.McqsAdminOS && typeof window.McqsAdminOS.renderShellOpening === 'function')
+        ? window.McqsAdminOS.renderShellOpening(adminCurrentTab)
+        : `<div class="page-transition">`;
+    const aosClose = (window.McqsAdminOS && typeof window.McqsAdminOS.renderShellClosing === 'function')
+        ? window.McqsAdminOS.renderShellClosing()
+        : `</div>`;
+
+    mc.innerHTML = adminStyles + aosOpen + `
             
            <!-- 1. UPLOAD TAB -->
             <div id="admin-upload-view" style="display:${adminCurrentTab === 'upload' ? 'block' : 'none'};">
@@ -1543,9 +1541,12 @@ async function _renderAdminPanel() {
                         <button id="btnMigrateKeys" class="btn-exam btn-green-glow" onclick="runRandomKeyMigration()" style="width:100%;">Run Index Migration</button>
                     </div>
                 </div>
-            </div>
-        </div>`;
-        
+            </div>` + aosClose;
+
+    if (window.McqsAdminOS && typeof window.McqsAdminOS.onAdminPanelRendered === 'function') {
+        window.McqsAdminOS.onAdminPanelRendered(adminCurrentTab);
+    }
+
     if (adminCurrentTab === 'upload') { _buildAdminSelectors(); }
     else if (adminCurrentTab === 'topics') { _buildAdminNewTopicSelectors(); updateLiveAutoIconPreview(); }
     else if (adminCurrentTab === 'edit-topics') { _buildAdminTopicFilterSelectors(); loadAdminTopicsList(); }
@@ -5937,6 +5938,7 @@ async function loadAdminReports() {
 async function resolveReport(id) {
     await db.collection('reported_mistakes').doc(id).update({ status: 'resolved', seenByStudent: false });
     loadAdminReports();
+    if (window.McqsAdminOS && typeof window.McqsAdminOS.renderMissionControl === 'function') window.McqsAdminOS.onAdminPanelRendered(adminCurrentTab);
     showNotification('✅ Resolved!');
 }
 
