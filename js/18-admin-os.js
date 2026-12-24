@@ -23,17 +23,15 @@
             label: 'CONTENT ENGINE',
             items: [
                 { id: 'upload', icon: '➕', label: 'Rapid Upload', hint: 'Single, Bulk & Auto-Mix' },
-                { id: 'manage', icon: '📋', label: 'Edit MCQs / PDFs', hint: 'Browse, Edit & Delete Content' }
+                { id: 'manage', icon: '⚡', label: 'Content Power-Table', hint: 'Audit Filters, Dedupe & Bulk Ops' },
+                { id: 'triage', icon: '📥', label: 'Triage Inbox', hint: 'Reports + Doubts 1-Click Fix', badgeKey: 'triage' }
             ]
         },
         {
             label: 'SYLLABUS ARCHITECT',
             items: [
-                { id: 'topics', icon: '📁', label: 'Create Topic', hint: 'Batch Folder Creator' },
-                { id: 'edit-topics', icon: '🗂️', label: 'Edit / Delete Topics', hint: 'Hierarchy & Bulk Tools' },
-                { id: 'syllabus-priority', icon: '🗺️', label: 'Syllabus Priority', hint: 'Priority A / B / C Matrix' },
-                { id: 'subtopic-search', icon: '🔍', label: 'Subtopic Search', hint: 'Scoped Search Bars' },
-                { id: 'sidebar-links', icon: '🔗', label: 'Quick Links', hint: 'Home Sidebar Shortcuts' },
+                { id: 'architect', icon: '🌳', label: 'Syllabus Architect', hint: 'Visual Tree, Priority, Search & Pins' },
+                { id: 'topics', icon: '📁', label: 'Batch Topic Creator', hint: 'Multi-Target Folder Generator' },
                 { id: 'custom-practice', icon: '🎯', label: 'Custom Practice', hint: 'Exam & Subject Config' }
             ]
         },
@@ -49,8 +47,6 @@
             items: [
                 { id: 'live-aits', icon: '🔴', label: 'Live AITS', hint: 'Sunday All-India CBT Scheduler' },
                 { id: 'broadcasts', icon: '📢', label: 'Broadcasts', hint: 'In-App Bell Announcements' },
-                { id: 'reports', icon: '🚨', label: 'Reports', hint: 'Student Mistake Reports', badgeKey: 'reports' },
-                { id: 'doubts', icon: '🚩', label: 'Doubts', hint: 'Flagged Student Doubts', badgeKey: 'doubts' },
                 { id: 'users', icon: '👥', label: 'Users & Traffic', hint: 'Visitors, Installs & Students' },
                 { id: 'health', icon: '🛡️', label: 'Health & Backups', hint: 'Crashes & JSON Snapshots', badgeKey: 'crashes' },
                 { id: 'settings', icon: '🛠️', label: 'Settings & SEO', hint: 'Pack Sync, Sitemap & Security' }
@@ -126,12 +122,28 @@
         const st = document.createElement('style');
         st.id = 'mcqs-admin-os-2050-css';
         st.textContent = `
-            /* Full-Width Precision Admin Viewport (Scoped Strictly to Admin Mode) */
+            /* True Full-Screen Admin OS: Hide Redundant Student Navbar, Search, Subnav & Floating Dock */
+            html body.admin-mode,
+            html.is-standalone-pwa body.admin-mode {
+                padding-top: 0 !important;
+            }
+            html body.admin-mode .navbar,
+            html.is-standalone-pwa body.admin-mode .navbar,
+            body.admin-mode .mobile-web-subnav,
+            body.admin-mode #mcqsWebCenterNavPills,
+            body.admin-mode #breadcrumb-text,
+            body.admin-mode #dynamic-back-container,
+            body.admin-mode #ai-floating-btn,
+            body.admin-mode #mobileAppDock {
+                display: none !important;
+                visibility: hidden !important;
+                opacity: 0 !important;
+                pointer-events: none !important;
+            }
             body.admin-mode .container {
                 max-width: 1580px !important;
                 padding: 14px 18px 80px 18px !important;
             }
-            body.admin-mode #breadcrumb-text { display: none !important; }
 
             .aos-shell {
                 display: grid;
@@ -512,7 +524,8 @@
     }
 
     function _refreshRailBadgesDom() {
-        ['reports', 'doubts', 'crashes'].forEach(key => {
+        _st.badges.triage = (Number(_st.badges.reports) || 0) + (Number(_st.badges.doubts) || 0);
+        ['triage', 'reports', 'doubts', 'crashes'].forEach(key => {
             const btn = document.querySelector(`.aos-rail-item[data-badge-key="${key}"]`);
             if (!btn) return;
             const existing = btn.querySelector('.aos-rail-badge');
@@ -604,6 +617,10 @@
 
                     <!-- 0. MISSION CONTROL EXECUTIVE COCKPIT -->
                     <div id="admin-mission-view" style="display:${activeTab === 'mission' ? 'block' : 'none'};"></div>
+                    <!-- 0B. UNIFIED SYLLABUS ARCHITECT (MILESTONE 2) -->
+                    <div id="admin-architect-view" style="display:${activeTab === 'architect' ? 'block' : 'none'};"></div>
+                    <!-- 0C. SPLIT-SCREEN STUDENT TRIAGE INBOX (MILESTONE 2) -->
+                    <div id="admin-triage-view" style="display:${activeTab === 'triage' ? 'block' : 'none'};"></div>
         `;
     }
 
@@ -748,10 +765,10 @@
             alerts.push({ col: '#ef4444', txt: `🛡️ <b>${t.unresolvedCrashes} unresolved JS crash${t.unresolvedCrashes === 1 ? '' : 'es'}</b> detected in telemetry`, btn: 'Inspect', fn: "window.McqsAdminOS.selectTab('health')" });
         }
         if (t.pendingReports > 0) {
-            alerts.push({ col: '#ef4444', txt: `🚨 <b>${t.pendingReports} student mistake report${t.pendingReports === 1 ? '' : 's'}</b> waiting for review`, btn: 'Review', fn: "window.McqsAdminOS.selectTab('reports')" });
+            alerts.push({ col: '#ef4444', txt: `🚨 <b>${t.pendingReports} student mistake report${t.pendingReports === 1 ? '' : 's'}</b> waiting for review`, btn: 'Fix Now', fn: "window.McqsAdminOS.selectTab('triage')" });
         }
         if (t.pendingDoubts > 0) {
-            alerts.push({ col: '#fdb813', txt: `🚩 <b>${t.pendingDoubts} flagged doubt${t.pendingDoubts === 1 ? '' : 's'}</b> waiting for faculty check`, btn: 'Open', fn: "window.McqsAdminOS.selectTab('doubts')" });
+            alerts.push({ col: '#fdb813', txt: `🚩 <b>${t.pendingDoubts} flagged doubt${t.pendingDoubts === 1 ? '' : 's'}</b> waiting for faculty check`, btn: 'Triage', fn: "window.McqsAdminOS.selectTab('triage')" });
         }
         if (backupOldDays >= 7) {
             alerts.push({ col: '#38bdf8', txt: `💾 <b>Database Backup:</b> Last snapshot was <b>${_ageLabel(lastBackupMs)}</b>`, btn: 'Backup Now', fn: "window.McqsAdminOS.runQuickBackup()" });
@@ -1206,13 +1223,32 @@
         }
     }
 
+    if (!window._mcqsAosModeGuardBound) {
+        window._mcqsAosModeGuardBound = true;
+        const syncAdminBodyClass = () => {
+            const isAdm = window.McqsRouter
+                ? (window.McqsRouter.getRoute().type === 'admin-panel')
+                : (window.location.hash === '#/admin-panel' || window.location.pathname === '/admin-panel');
+            if (!isAdm) document.body.classList.remove('admin-mode');
+        };
+        window.addEventListener('mcqs:routechange', syncAdminBodyClass);
+        window.addEventListener('popstate', syncAdminBodyClass);
+        window.addEventListener('hashchange', syncAdminBodyClass);
+    }
+
     function onAdminPanelRendered(activeTab) {
+        document.body.classList.add('admin-mode');
         installNonDestructiveAdminHooks();
         _refreshTopDriftPill();
         if (activeTab === 'mission') {
             renderMissionControl(false);
         } else {
             fetchTelemetry(false); // Silently keeps rail badges fresh
+        }
+        if (activeTab === 'architect' && window.McqsAdminOSPro) {
+            window.McqsAdminOSPro.renderSyllabusArchitect();
+        } else if (activeTab === 'triage' && window.McqsAdminOSPro) {
+            window.McqsAdminOSPro.renderTriageInbox('pending');
         }
     }
 

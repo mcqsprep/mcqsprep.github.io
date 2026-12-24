@@ -5,19 +5,23 @@ let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && typeof window.McqsAdminOS.renderShellOpening === 'function') {
+    if (window.McqsAdminOS && window.McqsAdminOSPro) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    _adminOsLoadPromise = new Promise((resolve) => {
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '146';
+    const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
-        const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '145';
-        s.src = `/js/18-admin-os.js?v=${encodeURIComponent(ver)}`;
+        s.src = `${src}?v=${encodeURIComponent(ver)}`;
         s.async = true;
         s.onload = () => resolve(true);
-        s.onerror = () => { _adminOsLoadPromise = null; resolve(false); };
+        s.onerror = () => resolve(false);
         document.body.appendChild(s);
     });
+    _adminOsLoadPromise = Promise.all([
+        window.McqsAdminOS ? Promise.resolve(true) : loadOne('/js/18-admin-os.js'),
+        window.McqsAdminOSPro ? Promise.resolve(true) : loadOne('/js/19-admin-os-pro.js')
+    ]).then(() => true);
     return _adminOsLoadPromise;
 }
 let adminNewTopicPath = [];
@@ -1559,7 +1563,13 @@ async function _renderAdminPanel() {
     else if (adminCurrentTab === 'flashcards') { initAdminFlashcardsTab(); }
     else if (adminCurrentTab === 'health') { initAdminHealthTab(); }
     else if (adminCurrentTab === 'broadcasts') { initAdminBroadcastsTab(); }
-    else if (adminCurrentTab === 'manage') { _buildManageSelectors(); loadContentForManagement(false); }
+    else if (adminCurrentTab === 'manage') {
+        if (window.McqsAdminOSPro && typeof window.McqsAdminOSPro.renderPowerTable === 'function') {
+            window.McqsAdminOSPro.renderPowerTable();
+        } else {
+            _buildManageSelectors(); loadContentForManagement(false);
+        }
+    }
     else if (adminCurrentTab === 'reports') loadAdminReports();
     else if (adminCurrentTab === 'users') loadAdminUsers();
     else if (adminCurrentTab === 'doubts') loadAdminDoubts();
