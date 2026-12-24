@@ -5,11 +5,11 @@ let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '148';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '149';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -22,7 +22,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminOS ? Promise.resolve(true) : loadOne('/js/18-admin-os.js'),
         window.McqsAdminOSPro ? Promise.resolve(true) : loadOne('/js/19-admin-os-pro.js'),
         window.McqsAdminOSTurbo ? Promise.resolve(true) : loadOne('/js/20-admin-os-turbo.js'),
-        window.McqsAdminOSIntel ? Promise.resolve(true) : loadOne('/js/21-admin-os-intel.js')
+        window.McqsAdminOSIntel ? Promise.resolve(true) : loadOne('/js/21-admin-os-intel.js'),
+        window.McqsAdminStudio2050 ? Promise.resolve(true) : loadOne('/js/22-admin-studio-2050.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }

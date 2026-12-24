@@ -1,9 +1,9 @@
 // ==========================================
-// MCQsPrep Service Worker — Phase 5.2 (v148)
+// MCQsPrep Service Worker — Phase 5.2 (v149)
 // Supports: Offline Shell, Persistent Offline Diagram Media, KaTeX Offline Fonts,
 //           Safe Response Fallbacks & Unified Background FCM / Web Push
 // ==========================================
-const CACHE_NAME = 'mcqsprep-cache-v148';
+const CACHE_NAME = 'mcqsprep-cache-v149';
 const OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 const CDN_STATIC_CACHE = 'mcqsprep-cdn-static-v1';
 
@@ -14,12 +14,12 @@ const ASSETS = [
     '/manifest.json',
     '/icon-192.png',
     '/icon-512.png',
-    '/js/1-config.js?v=148',
-    '/js/2-auth-router.js?v=148',
-    '/js/3-ui-progress.js?v=148',
-    '/js/4-quiz-engine.js?v=148',
-    '/js/5-ai-tutor.js?v=148',
-    '/js/9-offline-reminders.js?v=148'
+    '/js/1-config.js?v=149',
+    '/js/2-auth-router.js?v=149',
+    '/js/3-ui-progress.js?v=149',
+    '/js/4-quiz-engine.js?v=149',
+    '/js/5-ai-tutor.js?v=149',
+    '/js/9-offline-reminders.js?v=149'
 ];
 
 self.addEventListener('message', (event) => {
