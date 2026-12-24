@@ -16,7 +16,8 @@
         {
             label: 'OVERVIEW',
             items: [
-                { id: 'mission', icon: '⚡', label: 'Mission Control', hint: 'Executive Cockpit & Health' }
+                { id: 'mission', icon: '⚡', label: 'Mission Control', hint: 'Executive Cockpit & Health' },
+                { id: 'intel', icon: '📡', label: 'Content Intelligence', hint: 'Gap Radar & Coverage Heatmap' }
             ]
         },
         {
@@ -621,6 +622,8 @@
                     <div id="admin-architect-view" style="display:${activeTab === 'architect' ? 'block' : 'none'};"></div>
                     <!-- 0C. SPLIT-SCREEN STUDENT TRIAGE INBOX (MILESTONE 2) -->
                     <div id="admin-triage-view" style="display:${activeTab === 'triage' ? 'block' : 'none'};"></div>
+                    <!-- 0D. CONTENT GAP RADAR & COVERAGE HEATMAP (MILESTONE 4) -->
+                    <div id="admin-intel-view" style="display:${activeTab === 'intel' ? 'block' : 'none'};"></div>
         `;
     }
 
@@ -1252,6 +1255,9 @@
         }
         if (window.McqsAdminOSTurbo && typeof window.McqsAdminOSTurbo.mountForTab === 'function') {
             window.McqsAdminOSTurbo.mountForTab(activeTab);
+        }
+        if (window.McqsAdminOSIntel && typeof window.McqsAdminOSIntel.mountForTab === 'function') {
+            window.McqsAdminOSIntel.mountForTab(activeTab);
         }
     }
 
