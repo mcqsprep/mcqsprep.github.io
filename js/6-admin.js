@@ -5,11 +5,11 @@ let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '146';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '147';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -20,7 +20,8 @@ function ensureAdminOsLoaded() {
     });
     _adminOsLoadPromise = Promise.all([
         window.McqsAdminOS ? Promise.resolve(true) : loadOne('/js/18-admin-os.js'),
-        window.McqsAdminOSPro ? Promise.resolve(true) : loadOne('/js/19-admin-os-pro.js')
+        window.McqsAdminOSPro ? Promise.resolve(true) : loadOne('/js/19-admin-os-pro.js'),
+        window.McqsAdminOSTurbo ? Promise.resolve(true) : loadOne('/js/20-admin-os-turbo.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }

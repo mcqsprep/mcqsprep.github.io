@@ -1250,6 +1250,9 @@
         } else if (activeTab === 'triage' && window.McqsAdminOSPro) {
             window.McqsAdminOSPro.renderTriageInbox('pending');
         }
+        if (window.McqsAdminOSTurbo && typeof window.McqsAdminOSTurbo.mountForTab === 'function') {
+            window.McqsAdminOSTurbo.mountForTab(activeTab);
+        }
     }
 
     window.McqsAdminOS = {
