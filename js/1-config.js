@@ -5611,5 +5611,203 @@ window.McqsShareCards = (function initMcqsShareCardsV1() {
         _openPreviewModal(canvas, `mcqsprep-battle-${opts.code || 'result'}.png`, cap);
     }
 
-    return { shareQuizScorecard, shareStreakCard, shareBattleCard, _triggerNativeShare, _triggerDownload };
+    function shareAitsCertificate(opts = {}) {
+        const { canvas, ctx } = _drawBaseCanvas('#fdb813', '#10b981');
+
+        // Double gold certificate inner border
+        _rr(ctx, 64, 64, 952, 1222, 32);
+        ctx.strokeStyle = 'rgba(253,184,19,0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fdb813';
+        ctx.font = '900 28px system-ui, sans-serif';
+        ctx.fillText('OFFICIAL ALL-INDIA LIVE TEST CERTIFICATE', 540, 265);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 26px system-ui, sans-serif';
+        ctx.fillText('THIS CERTIFIES THAT', 540, 345);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 58px system-ui, sans-serif';
+        ctx.fillText(String(opts.studentName || 'Aspirant').slice(0, 22), 540, 428);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 26px system-ui, sans-serif';
+        ctx.fillText('successfully competed in', 540, 488);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '900 38px system-ui, sans-serif';
+        _drawWrappedTitle(ctx, opts.eventTitle || 'All-India Sunday Live Mock', 540, 548, 860, 46, 2);
+
+        // Hero AIR & Percentile Shield
+        _rr(ctx, 110, 640, 860, 250, 30);
+        ctx.fillStyle = 'rgba(253,184,19,0.1)';
+        ctx.fill();
+        ctx.strokeStyle = '#fdb813';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fdb813';
+        ctx.font = '900 84px system-ui, sans-serif';
+        ctx.fillText(`AIR #${opts.rank || 1}`, 335, 755);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '800 22px system-ui, sans-serif';
+        ctx.fillText(`OUT OF ${opts.totalStudents || 1} STUDENTS`, 335, 815);
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(540, 680); ctx.lineTo(540, 850); ctx.stroke();
+
+        ctx.fillStyle = '#10b981';
+        ctx.font = '900 80px system-ui, sans-serif';
+        ctx.fillText(`${opts.percentile || '100.00'}%`, 745, 755);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '800 22px system-ui, sans-serif';
+        ctx.fillText('OFFICIAL PERCENTILE', 745, 815);
+
+        // Score & Accuracy Row
+        _rr(ctx, 110, 930, 860, 120, 22);
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 34px system-ui, sans-serif';
+        ctx.fillText(`Score: ${opts.score ?? 0}/${opts.maxMarks || 720}   •   Accuracy: ${opts.accuracy ?? 0}%`, 540, 1002);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.fillText(`Awarded on ${opts.dateStr || ''}  •  Verified by MCQsPrep AITS`, 540, 1118);
+
+        const cap = `🎓 Earned AIR #${opts.rank} (${opts.percentile}%ile) in "${opts.eventTitle}" on MCQsPrep! Join the next All-India Live Sunday Test free at https://mcqsprep.web.app/live`;
+        _openPreviewModal(canvas, 'mcqsprep-aits-certificate.png', cap);
+    }
+
+    return { shareQuizScorecard, shareStreakCard, shareBattleCard, shareAitsCertificate, _triggerNativeShare, _triggerDownload };
+})();
+
+// ==========================================
+// PHASE 8.2: HOME PRE-REGISTER / LIVE AITS BANNER WATCHER (MAX 1 READ / 10 MIN)
+// ==========================================
+window.McqsLiveAitsBanner = (function initMcqsLiveAitsBanner() {
+    const CACHE_KEY = 'mcqs_live_aits_banner_v1';
+    const TTL_MS = 10 * 60 * 1000;
+    let _activeEvent = null;
+    let _loadedOnce = false;
+
+    async function fetchFeaturedEvent(force = false) {
+        if (!force) {
+            try {
+                const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
+                if (cached && cached.savedAt && (Date.now() - cached.savedAt) < TTL_MS) {
+                    _activeEvent = cached.event || null;
+                    _loadedOnce = true;
+                    return _activeEvent;
+                }
+            } catch (e) {}
+        }
+        if (typeof db === 'undefined' || navigator.onLine === false) return _activeEvent;
+
+        try {
+            const now = Date.now();
+            const snap = await db.collection('live_events')
+                .where('endTimeMs', '>', now)
+                .orderBy('endTimeMs', 'asc')
+                .limit(5)
+                .get();
+            let chosen = null;
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (!chosen && d && d.status !== 'cancelled') {
+                    chosen = {
+                        id: doc.id,
+                        title: d.title || 'All-India Live Mock Test',
+                        examLabel: d.examLabel || d.examKey || 'NEET/JEE',
+                        startTimeMs: Number(d.startTimeMs) || 0,
+                        endTimeMs: Number(d.endTimeMs) || 0,
+                        totalQuestions: Number(d.totalQuestions) || 0,
+                        durationMin: Number(d.durationMin) || 180
+                    };
+                }
+            });
+            _activeEvent = chosen;
+            _loadedOnce = true;
+            try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ event: chosen, savedAt: Date.now() })); } catch (e) {}
+        } catch (e) {
+            _loadedOnce = true;
+        }
+        return _activeEvent;
+    }
+
+    function mountOnHome() {
+        const isHome = window.McqsRouter && typeof window.McqsRouter.isHome === 'function'
+            ? window.McqsRouter.isHome()
+            : (window.location.pathname === '/' || window.location.pathname === '/index.html');
+        if (!isHome) return;
+        if (document.body.classList.contains('admin-mode') || document.body.classList.contains('mcqs-quiz-screen-active')) return;
+        const mc = document.getElementById('dynamic-content');
+        if (!mc || !mc.children.length) return;
+
+        document.getElementById('mcqsLiveAitsHomeBanner')?.remove();
+        const ev = _activeEvent;
+        if (!ev || Date.now() >= ev.endTimeMs) return;
+
+        const isLive = Date.now() >= ev.startTimeMs;
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light' || document.body.classList.contains('mcqs-mobile-web-mode');
+        const bg = isLive
+            ? (isLight ? 'linear-gradient(135deg,#fef2f2,#ffffff)' : 'linear-gradient(135deg, rgba(239,68,68,0.22), rgba(13,21,39,0.96))')
+            : (isLight ? 'linear-gradient(135deg,#fffbeb,#ffffff)' : 'linear-gradient(135deg, rgba(253,184,19,0.16), rgba(13,21,39,0.96))');
+        const border = isLive ? 'rgba(239,68,68,0.65)' : 'rgba(253,184,19,0.55)';
+        const txtCol = isLight ? '#0f172a' : '#ffffff';
+        const subCol = isLight ? '#475569' : '#cbd5e1';
+        const timeStr = new Date(isLive ? ev.endTimeMs : ev.startTimeMs).toLocaleString('en-IN', {
+            weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true
+        });
+        const escId = String(ev.id).replace(/'/g, "\\'");
+
+        const html = `
+            <section id="mcqsLiveAitsHomeBanner" style="width:100%; max-width:1220px; margin:0 auto 12px auto; box-sizing:border-box; background:${bg}; border:1.5px solid ${border}; border-radius:14px; padding:11px 16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; color:${txtCol};">
+                <div style="min-width:210px; flex:1;">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                        <span style="background:${isLive ? '#ef4444' : '#f59e0b'}; color:${isLive ? '#fff' : '#000'}; padding:2px 9px; border-radius:999px; font-size:10px; font-weight:900;">${isLive ? '🔴 LIVE NOW' : '📅 SUNDAY LIVE AITS'}</span>
+                        <span style="font-size:13.5px; font-weight:900;">${window.escapeHtml ? window.escapeHtml(ev.title) : ev.title}</span>
+                    </div>
+                    <div style="font-size:11.5px; color:${subCol}; margin-top:3px;">${window.escapeHtml ? window.escapeHtml(ev.examLabel) : ev.examLabel} • ${ev.totalQuestions} MCQs (${ev.durationMin}m) • ${isLive ? 'Window closes' : 'Starts'} ${timeStr}</div>
+                </div>
+                <button type="button" onclick="if(typeof window.openLiveAits==='function') window.openLiveAits('${escId}');" style="border:none; border-radius:9px; padding:8px 15px; font-size:12px; font-weight:900; cursor:pointer; font-family:inherit; background:${isLive ? 'linear-gradient(135deg,#ef4444,#dc2626)' : 'linear-gradient(135deg,#fdb813,#f59e0b)'}; color:${isLive ? '#fff' : '#000'}; white-space:nowrap;">
+                    ${isLive ? '🚀 Enter Live Exam →' : '🔔 Pre-Register Free →'}
+                </button>
+            </section>
+        `;
+
+        const anchor = document.getElementById('mcqsDailyGoalStrip') || document.getElementById('mcqsGoalCountdownBanner');
+        if (anchor) anchor.insertAdjacentHTML('afterend', html);
+        else mc.insertAdjacentHTML('afterbegin', html);
+    }
+
+    function _init() {
+        if (!window._mcqsLiveBannerBound && window.McqsViewDispatcher && typeof window.McqsViewDispatcher.register === 'function') {
+            window._mcqsLiveBannerBound = true;
+            window.McqsViewDispatcher.register({
+                afterRender: (ctx) => {
+                    if (ctx && ctx.isRootHome) {
+                        if (_loadedOnce) setTimeout(mountOnHome, 60);
+                        else fetchFeaturedEvent(false).then(() => setTimeout(mountOnHome, 60));
+                    }
+                }
+            });
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', _init);
+    window.addEventListener('load', () => { _init(); fetchFeaturedEvent(false).then(() => setTimeout(mountOnHome, 360)); });
+
+    return {
+        refresh: async () => {
+            sessionStorage.removeItem(CACHE_KEY);
+            await fetchFeaturedEvent(true);
+            mountOnHome();
+        },
+        mountOnHome
+    };
 })();

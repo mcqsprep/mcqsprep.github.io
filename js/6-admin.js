@@ -465,6 +465,7 @@ async function _renderAdminPanel() {
                 <div class="admin-pill ${adminCurrentTab === 'custom-practice' ? 'active' : ''}" onclick="switchAdminTab('custom-practice')">🎯 Custom Practice</div>
                 <div class="admin-pill ${adminCurrentTab === 'syllabus-priority' ? 'active' : ''}" onclick="switchAdminTab('syllabus-priority')">🗺️ Syllabus Priority</div>
                 <div class="admin-pill ${adminCurrentTab === 'formula-sheets' ? 'active' : ''}" onclick="switchAdminTab('formula-sheets')">📐 Formula Sheets</div>
+                <div class="admin-pill ${adminCurrentTab === 'live-aits' ? 'active' : ''}" onclick="switchAdminTab('live-aits')">🔴 Live AITS</div>
                 <div class="admin-pill ${adminCurrentTab === 'flashcards' ? 'active' : ''}" onclick="switchAdminTab('flashcards')">🃏 Flashcards</div>
                 <div class="admin-pill ${adminCurrentTab === 'health' ? 'active' : ''}" onclick="switchAdminTab('health')">🛡️ Health &amp; Backups</div>
                 <div class="admin-pill ${adminCurrentTab === 'broadcasts' ? 'active' : ''}" onclick="switchAdminTab('broadcasts')">📢 Broadcasts</div>
@@ -1412,6 +1413,70 @@ async function _renderAdminPanel() {
                 </div>
             </div>
 
+            <!-- 10F. ADMIN ALL-INDIA LIVE SUNDAY CBT SCHEDULER (PHASE 8.2) -->
+            <div id="admin-live-aits-view" style="display:${adminCurrentTab === 'live-aits' ? 'block' : 'none'};">
+                <div class="admin-panel-card" style="border-color:rgba(239,68,68,0.45); background:linear-gradient(145deg, rgba(239,68,68,0.07), rgba(23,23,30,0.98));">
+                    <div style="border-bottom:1px solid rgba(239,68,68,0.22); padding-bottom:13px; margin-bottom:16px;">
+                        <h3 style="margin:0; font-size:18px; color:#f87171;">🔴 Schedule All-India Live CBT Mock Test (AITS)</h3>
+                        <span style="font-size:12px; color:var(--text-muted);">Auto-assembles a locked national paper, triggers the Home <b>Pre-Register ("Notify Me")</b> banner, enforces the synchronized test window, and releases Official Live Ranks + Percentile Certificates automatically when the window ends.</span>
+                    </div>
+
+                    <div class="admin-grid-2" style="margin-bottom:10px;">
+                        <div>
+                            <label class="admin-label">Event Title *</label>
+                            <input type="text" id="admAitsTitle" class="input-field" placeholder="e.g. All-India Sunday NEET-UG Live Mock #1" style="margin:0;">
+                        </div>
+                        <div>
+                            <label class="admin-label">Target Exam Category *</label>
+                            <select id="admAitsExam" class="input-field" onchange="syncAdminAitsPatternDefaults()" style="margin:0;"></select>
+                        </div>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:12px;">
+                        <div>
+                            <label class="admin-label">Start Date &amp; Time (Local/IST) *</label>
+                            <input type="datetime-local" id="admAitsStartDt" class="input-field" style="margin:0;">
+                        </div>
+                        <div>
+                            <label class="admin-label">Questions Count</label>
+                            <select id="admAitsQCount" class="input-field" style="margin:0;">
+                                <option value="180">180 Qs (NEET Full)</option>
+                                <option value="75">75 Qs (JEE Full)</option>
+                                <option value="90">90 Qs (Half-Length)</option>
+                                <option value="60">60 Qs (Sprint AITS)</option>
+                                <option value="45">45 Qs (Mini AITS)</option>
+                                <option value="30">30 Qs (Rapid Live)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="admin-label">Exam Duration (Min)</label>
+                            <input type="number" id="admAitsDuration" class="input-field" value="180" min="10" max="240" style="margin:0;">
+                        </div>
+                        <div>
+                            <label class="admin-label">Late-Entry Buffer (Min)</label>
+                            <input type="number" id="admAitsBuffer" class="input-field" value="20" min="0" max="180" style="margin:0;" title="e.g. 180m + 20m buffer = 2:00 PM to 5:20 PM window">
+                        </div>
+                        <div>
+                            <label class="admin-label">Marking Scheme</label>
+                            <select id="admAitsMarking" class="input-field" style="margin:0;">
+                                <option value="4_1">+4 Correct / −1 Wrong (NEET/JEE)</option>
+                                <option value="1_0">+1 Correct / 0 Wrong (GK/Boards)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="button" id="btnPublishLiveAits" class="btn-exam btn-yellow-glow" onclick="publishAdminLiveAitsEvent()" style="padding:11px 22px; font-size:13.5px;">🚀 Assemble Paper &amp; Schedule Live Event</button>
+                </div>
+
+                <div class="admin-panel-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h3 style="margin:0; font-size:16.5px;">📋 Scheduled &amp; Completed Live Events</h3>
+                        <button type="button" class="btn-exam" onclick="loadAdminLiveAitsList()" style="padding:6px 12px; font-size:12px;">🔄 Refresh</button>
+                    </div>
+                    <div id="admin-live-aits-list"></div>
+                </div>
+            </div>
+
             <!-- 11. SETTINGS TAB -->
             <div id="admin-settings-view" style="display:${adminCurrentTab === 'settings' ? 'block' : 'none'};">
                 <div class="admin-panel-card" style="border-color: rgba(16, 185, 129, 0.45); background: linear-gradient(145deg, rgba(16,185,129,0.06), rgba(23,23,30,0.98));">
@@ -1489,6 +1554,7 @@ async function _renderAdminPanel() {
     else if (adminCurrentTab === 'custom-practice') { initAdminCustomPracticeTab(); }
     else if (adminCurrentTab === 'syllabus-priority') { initAdminSyllabusPriorityTab(); }
     else if (adminCurrentTab === 'formula-sheets') { initAdminFormulaSheetsTab(); }
+    else if (adminCurrentTab === 'live-aits') { initAdminLiveAitsTab(); }
     else if (adminCurrentTab === 'flashcards') { initAdminFlashcardsTab(); }
     else if (adminCurrentTab === 'health') { initAdminHealthTab(); }
     else if (adminCurrentTab === 'broadcasts') { initAdminBroadcastsTab(); }
@@ -7622,6 +7688,7 @@ async function runAdminSeoStudioExport(fileType = 'sitemap', action = 'download'
         addEntry('/flashcards', 'weekly', '0.85', 'core');
         addEntry('/formulas', 'weekly', '0.88', 'core');
         addEntry('/challenge', 'weekly', '0.85', 'core');
+        addEntry('/live', 'daily', '0.90', 'core');
         addEntry('/leaderboard', 'daily', '0.75', 'core');
         addEntry('/about', 'monthly', '0.60', 'trust');
         addEntry('/privacy-policy', 'monthly', '0.40', 'trust');
@@ -8209,5 +8276,249 @@ async function saveAdminCurrentFormulaSheet() {
         showNotification('❌ Save Error: ' + e.message);
     } finally {
         if (btn) { btn.disabled = false; btn.innerText = '💾 Save Chapter Sheet Live'; }
+    }
+}
+
+// ==========================================
+// PHASE 8.2: ADMIN ALL-INDIA LIVE SUNDAY CBT SCHEDULER LOGIC
+// ==========================================
+function _getNextSunday2PmLocalIso() {
+    const d = new Date();
+    const daysToSun = (7 - d.getDay()) % 7 || 7;
+    d.setDate(d.getDate() + daysToSun);
+    d.setHours(14, 0, 0, 0);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function initAdminLiveAitsTab() {
+    const exSel = document.getElementById('admAitsExam');
+    const exams = getMergedChildKeysAtPath([]);
+    if (exSel) {
+        exSel.innerHTML = exams.map(k => `<option value="${k.replace(/"/g, '&quot;')}">${k.replace(/^\d+\.\s*/, '')}</option>`).join('');
+    }
+    const dtInp = document.getElementById('admAitsStartDt');
+    if (dtInp && !dtInp.value) dtInp.value = _getNextSunday2PmLocalIso();
+    syncAdminAitsPatternDefaults();
+    loadAdminLiveAitsList();
+}
+
+function syncAdminAitsPatternDefaults() {
+    const ex = String(document.getElementById('admAitsExam')?.value || '').toLowerCase();
+    const qSel = document.getElementById('admAitsQCount');
+    const durInp = document.getElementById('admAitsDuration');
+    const markSel = document.getElementById('admAitsMarking');
+    if (!qSel || !durInp || !markSel) return;
+    if (ex.includes('neet')) {
+        qSel.value = '180'; durInp.value = '180'; markSel.value = '4_1';
+    } else if (ex.includes('jee')) {
+        qSel.value = '75'; durInp.value = '180'; markSel.value = '4_1';
+    } else {
+        qSel.value = '60'; durInp.value = '60'; markSel.value = '1_0';
+    }
+}
+
+async function publishAdminLiveAitsEvent() {
+    const title = String(document.getElementById('admAitsTitle')?.value || '').trim();
+    const examKey = String(document.getElementById('admAitsExam')?.value || '').trim();
+    const startIso = String(document.getElementById('admAitsStartDt')?.value || '').trim();
+    const targetQ = Math.max(5, parseInt(document.getElementById('admAitsQCount')?.value || '60', 10));
+    const durationMin = Math.max(10, parseInt(document.getElementById('admAitsDuration')?.value || '180', 10));
+    const bufferMin = Math.max(0, parseInt(document.getElementById('admAitsBuffer')?.value || '20', 10));
+    const markingVal = String(document.getElementById('admAitsMarking')?.value || '4_1');
+    const [posMark, negMark] = markingVal.split('_').map(Number);
+
+    if (!title) return showNotification('⚠️ Enter an Event Title first.');
+    if (!examKey) return showNotification('⚠️ Select an Exam Category.');
+    const startTimeMs = new Date(startIso).getTime();
+    if (!Number.isFinite(startTimeMs)) return showNotification('⚠️ Pick a valid Start Date & Time.');
+    const endTimeMs = startTimeMs + (durationMin + bufferMin) * 60 * 1000;
+
+    const btn = document.getElementById('btnPublishLiveAits');
+    if (btn) { btn.disabled = true; btn.innerText = '⏳ Assembling National Paper...'; }
+
+    try {
+        let pool = typeof window.getFastExamPoolForTools === 'function'
+            ? await window.getFastExamPoolForTools(examKey, 800)
+            : [];
+        if (!pool.length) {
+            const snap = await db.collection('content')
+                .where('path', '>=', examKey)
+                .where('path', '<=', examKey + '\uf8ff')
+                .limit(800)
+                .get();
+            snap.forEach(doc => {
+                const d = doc.data();
+                const isNum = d.questionType === 'numerical' && d.numericalAnswer !== undefined && String(d.numericalAnswer).trim() !== '';
+                const hasOpts = Boolean(d.options && d.options.A && d.options.B);
+                if ((!d.type || d.type === 'mcq') && !d.fileUrl && (d.question || d.imageUrl) && (hasOpts || isNum)) {
+                    pool.push({ id: doc.id, ...d });
+                }
+            });
+        }
+
+        // Deduplicate & assign clean subject section
+        const seen = new Set();
+        const unique = [];
+        const wrappers = new Set(['mcqs practice', 'mcq practice', 'mock test', 'practice paper', 'pyqs', 'pyq']);
+        const diffs = new Set(['easy', 'medium', 'hard', 'mixed']);
+
+        pool.forEach(q => {
+            const sig = String(q.rawQuestionText || q.question || q.id).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
+            if (seen.has(sig)) return;
+            seen.add(sig);
+            const parts = String(q.path || '').split(' > ').map(s => s.replace(/^\d+\.\s*/, '').trim()).filter(Boolean);
+            let sec = 'General';
+            for (let i = 1; i < parts.length; i++) {
+                if (!wrappers.has(parts[i].toLowerCase()) && !diffs.has(parts[i].toLowerCase())) {
+                    sec = parts[i];
+                    break;
+                }
+            }
+            unique.push({ ...q, __sec: sec });
+        });
+
+        if (!unique.length) throw new Error(`No MCQs found under "${examKey}" yet.`);
+
+        // Group by section and pick round-robin shuffled for balanced subject weightage
+        const bySec = {};
+        unique.forEach(q => {
+            if (!bySec[q.__sec]) bySec[q.__sec] = [];
+            bySec[q.__sec].push(q);
+        });
+        Object.keys(bySec).forEach(k => { bySec[k] = shuffleArrayNonSerial(bySec[k]); });
+
+        const secKeys = Object.keys(bySec).sort();
+        const picked = [];
+        while (picked.length < targetQ) {
+            let added = false;
+            for (const sk of secKeys) {
+                if (bySec[sk].length > 0 && picked.length < targetQ) {
+                    picked.push(bySec[sk].pop());
+                    added = true;
+                }
+            }
+            if (!added) break;
+        }
+
+        // Sort picked by section so NTA section tabs stay organized
+        picked.sort((a, b) => a.__sec.localeCompare(b.__sec));
+
+        const compactQuestions = picked.map(q => ({
+            id: q.id,
+            section: q.__sec,
+            path: q.path || examKey,
+            questionType: q.questionType || 'mcq',
+            question: String(q.question || '').slice(0, 1500),
+            options: q.questionType === 'numerical' ? {} : {
+                A: String(q.options?.A || '').slice(0, 380),
+                B: String(q.options?.B || '').slice(0, 380),
+                C: String(q.options?.C || '').slice(0, 380),
+                D: String(q.options?.D || '').slice(0, 380)
+            },
+            correctAnswers: Array.isArray(q.correctAnswers) && q.correctAnswers.length ? q.correctAnswers : (q.correctAnswer ? [q.correctAnswer] : ['A']),
+            numericalAnswer: q.numericalAnswer ?? null,
+            numericalTolerance: Number(q.numericalTolerance) || 0,
+            explanation: String(q.explanation || '').slice(0, 900),
+            imageUrl: q.imageUrl || null,
+            pyqTag: q.pyqTag || '',
+            ncertRef: q.ncertRef || ''
+        }));
+
+        const examLabel = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([examKey], examKey) : examKey.replace(/^\d+\.\s*/, '');
+        const eventId = 'aits_' + Date.now().toString(36);
+
+        await db.collection('live_events').doc(eventId).set({
+            id: eventId,
+            title,
+            examKey,
+            examLabel,
+            startTimeMs,
+            endTimeMs,
+            durationMin,
+            bufferMin,
+            posMark,
+            negMark,
+            totalQuestions: compactQuestions.length,
+            status: 'scheduled',
+            questions: compactQuestions,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        document.getElementById('admAitsTitle').value = '';
+        if (window.McqsLiveAitsBanner && typeof window.McqsLiveAitsBanner.refresh === 'function') {
+            await window.McqsLiveAitsBanner.refresh();
+        }
+        showNotification(`🔴 Scheduled "${title}" (${compactQuestions.length} Qs) — Pre-Register Banner is LIVE!`);
+        loadAdminLiveAitsList();
+    } catch (e) {
+        showNotification('❌ AITS Error: ' + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '🚀 Assemble Paper & Schedule Live Event'; }
+    }
+}
+
+async function loadAdminLiveAitsList() {
+    const mount = document.getElementById('admin-live-aits-list');
+    if (!mount) return;
+    mount.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:14px;">Loading scheduled events...</p>`;
+    try {
+        const snap = await db.collection('live_events').orderBy('startTimeMs', 'desc').limit(25).get();
+        if (snap.empty) {
+            mount.innerHTML = `<div style="text-align:center; padding:24px; color:#888; border:1px dashed #334155; border-radius:10px;">No live events scheduled yet. Create your first Sunday All-India Test above!</div>`;
+            return;
+        }
+
+        const now = Date.now();
+        const rows = [];
+        for (const doc of snap.docs) {
+            const d = doc.data();
+            const [regSnap, subSnap] = await Promise.all([
+                doc.ref.collection('registrations').limit(500).get().catch(() => ({ size: 0 })),
+                doc.ref.collection('submissions').limit(500).get().catch(() => ({ size: 0 }))
+            ]);
+            rows.push({ id: doc.id, ...d, regCount: regSnap.size || 0, subCount: subSnap.size || 0 });
+        }
+
+        mount.innerHTML = rows.map(r => {
+            const st = r.status === 'cancelled' ? 'CANCELLED' : (now < r.startTimeMs ? 'UPCOMING' : (now < r.endTimeMs ? 'LIVE NOW' : 'COMPLETED'));
+            const col = st === 'LIVE NOW' ? '#ef4444' : (st === 'UPCOMING' ? '#fdb813' : (st === 'COMPLETED' ? '#10b981' : '#64748b'));
+            const escId = r.id.replace(/'/g, "\\'");
+            return `
+                <div style="background:#141824; border:1px solid #263147; border-left:4px solid ${col}; border-radius:10px; padding:12px 14px; margin-bottom:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:5px;">
+                        <div>
+                            <span style="font-size:10.5px; font-weight:900; color:${col}; margin-right:6px;">● ${st}</span>
+                            <b style="color:#fff; font-size:14.5px;">${window.escapeHtml(r.title)}</b>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" onclick="window.openLiveAits('${escId}')" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:#38bdf8; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800; cursor:pointer;">👁️ Open</button>
+                            <button type="button" onclick="deleteAdminLiveAitsEvent('${escId}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#f87171; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800; cursor:pointer;">🗑️ Delete</button>
+                        </div>
+                    </div>
+                    <div style="font-size:12px; color:#94a3b8;">
+                        ${window.escapeHtml(r.examLabel || r.examKey)} • <b>${r.totalQuestions} Qs</b> (${r.durationMin}m) •
+                        🗓️ ${new Date(r.startTimeMs).toLocaleString()} → ${new Date(r.endTimeMs).toLocaleTimeString()} •
+                        🔔 <b style="color:#fdb813;">${r.regCount}</b> Registered • 📝 <b style="color:#10b981;">${r.subCount}</b> Submitted
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        mount.innerHTML = `<p style="color:var(--wrong-red);">Error: ${window.escapeHtml(e.message)}</p>`;
+    }
+}
+
+async function deleteAdminLiveAitsEvent(eventId) {
+    if (!confirm('Delete this Live AITS event from the schedule?')) return;
+    try {
+        await db.collection('live_events').doc(eventId).delete();
+        if (window.McqsLiveAitsBanner && typeof window.McqsLiveAitsBanner.refresh === 'function') {
+            await window.McqsLiveAitsBanner.refresh();
+        }
+        showNotification('🗑️ Live event deleted.');
+        loadAdminLiveAitsList();
+    } catch (e) {
+        showNotification('❌ ' + e.message);
     }
 }

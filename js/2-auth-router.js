@@ -767,7 +767,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard',
-        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'formulas', 'challenge', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'formulas', 'challenge', 'live', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
@@ -930,6 +930,7 @@ window.McqsRouter = (function() {
         if (head === 'planner') return '/planner';
         if (head === 'formulas') return '/formulas';
         if (head === 'challenge') return parts[1] ? ('/challenge/' + encodeURIComponent(parts[1].toUpperCase())) : '/challenge';
+        if (head === 'live') return parts[1] ? ('/live/' + encodeURIComponent(parts[1])) : '/live';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
@@ -1003,6 +1004,10 @@ window.McqsRouter = (function() {
         if (head === 'challenge') {
             const code = segs[1] ? String(segs[1]).trim().toUpperCase() : '';
             return { type: 'challenge', code, key: code ? ('challenge/' + code) : 'challenge', segments: segs };
+        }
+        if (head === 'live') {
+            const eventId = segs[1] ? decodeURIComponent(segs[1]) : '';
+            return { type: 'live', eventId, key: eventId ? ('live/' + encodeURIComponent(eventId)) : 'live', segments: segs };
         }
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
@@ -1186,6 +1191,12 @@ window.McqsRouter = (function() {
             canonicalPath = route.code ? ('/challenge/' + route.code) : '/challenge';
             robots = route.code ? 'noindex, follow' : 'index, follow';
             if (!route.code) crumbs.push({ name: '1v1 Battles', url: SITE_ORIGIN + '/challenge' });
+        } else if (route.type === 'live') {
+            title = 'All-India Live Sunday CBT Mock Tests (AITS) — NEET & JEE | MCQsPrep';
+            desc = 'Pre-register and compete nationwide in scheduled All-India Live Sunday CBT Mock Tests (AITS) for NEET-UG & JEE Main with official All-India Rank Lists and Percentile Certificates.';
+            canonicalPath = route.eventId ? ('/live/' + encodeURIComponent(route.eventId)) : '/live';
+            robots = 'index, follow';
+            crumbs.push({ name: 'All-India Live Tests', url: SITE_ORIGIN + '/live' });
         } else if (route.type === 'quiz') {
             title = 'Live MCQ Practice Session | MCQsPrep';
             canonicalPath = '/quiz';
@@ -1997,6 +2008,53 @@ async function openChallengeRoute(code = '') {
     }
 }
 
+// ==========================================
+// PHASE 8.2: ON-DEMAND LAZY LOADER FOR ALL-INDIA LIVE AITS (/live)
+// ==========================================
+window.__mcqsLiveAitsLoadPromise = null;
+
+window.loadLiveAitsModule = function() {
+    if (window.McqsLiveAits && typeof window.McqsLiveAits.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsLiveAitsLoadPromise) return window.__mcqsLiveAitsLoadPromise;
+    window.__mcqsLiveAitsLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/16-live-aits.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsLiveAitsLoadPromise = null;
+            reject(new Error('Failed to load All-India Live AITS module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsLiveAitsLoadPromise;
+};
+
+window.openLiveAits = function(eventId = '') {
+    const url = eventId ? ('/live/' + encodeURIComponent(eventId)) : '/live';
+    if (window.McqsRouter) window.McqsRouter.navigate(url);
+    else window.location.hash = '#' + url;
+};
+
+async function openLiveAitsRoute(eventId = '') {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsLiveAits && typeof window.McqsLiveAits.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">🔴 Opening All-India Live CBT Arena...</p>
+        </div>`;
+    }
+    try {
+        await window.loadLiveAitsModule();
+        const r = window.McqsRouter.getRoute();
+        if (r.type !== 'live') return;
+        window.McqsLiveAits.mountRoute(eventId || r.eventId || '');
+    } catch (err) {
+        if (mc) mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Live Arena</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -2090,6 +2148,8 @@ function handleRouting() {
             openFormulaHubRoute();
         } else if (route.type === 'challenge') {
             openChallengeRoute(route.code);
+        } else if (route.type === 'live') {
+            openLiveAitsRoute(route.eventId);
         } else if (route.type === 'admin') {
             openAdminRoute('login');
         } else if (route.type === 'admin-panel') {
