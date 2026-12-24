@@ -6937,6 +6937,7 @@ function handleLiveSearch() {
                     <div class="web-course-drop-item" onclick="window.openRevisionHub('srs')"><span>🧠 SRS Revision Queue</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
                     <div class="web-course-drop-item" onclick="window.openRevisionHub('flashcards')"><span>🃏 3D Flashcards</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
                     <div class="web-course-drop-item" onclick="window.openMistakeNotebook()"><span>📓 Mistake Notebook</span><span style="font-size:11px; opacity:0.75;">&rarr;</span></div>
+                    <div class="web-course-drop-item" style="border-top:1px solid rgba(255,255,255,0.08); margin-top:4px; color:#10b981;" onclick="window.openRankPredictor('neet')"><span>🎯 NEET / JEE Predictors</span><span style="font-size:11px;">Free</span></div>
                 </div>
             </div>
             <button type="button" class="web-nav-pill-btn" onclick="window.location.hash='#/progress'">📊 Analytics</button>
@@ -10452,6 +10453,14 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
                             </button>
                         </div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+                            <button type="button" onclick="window.openRankPredictor('neet')" style="background:rgba(16,185,129,0.14); color:#34d399; border:1px solid rgba(16,185,129,0.42); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                🩺 NEET Rank Predictor
+                            </button>
+                            <button type="button" onclick="window.openRankPredictor('jee')" style="background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.42); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
+                                🚀 JEE %ile Predictor
+                            </button>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
                             <button type="button" onclick="window.openSyllabusTracker()" style="background:rgba(16,185,129,0.16); color:#34d399; border:1px solid rgba(16,185,129,0.45); padding:9px 8px; border-radius:10px; font-size:11.5px; font-weight:900; cursor:pointer;">
                                 🗺️ Syllabus Matrix
                             </button>
@@ -13014,6 +13023,8 @@ renderSaAppCustomMockCard();
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openStudyPlanner()"><span>🍅 Study Planner &amp; Timer</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openSyllabusTracker()"><span>🗺️ Syllabus Mastery</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openFormulaHub()"><span>📐 Formula &amp; Cheat-Sheets</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('neet')"><span>🩺 NEET Rank Predictor</span><span style="color:#94a3b8;">›</span></div>
+                <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('jee')"><span>🚀 JEE Percentile Predictor</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>📊 Track Progress</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openMistakeNotebook()"><span>📓 Mistake Notebook</span><span style="color:#94a3b8;">›</span></div>
                 <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/bookmarks'"><span>🔖 Saved Bookmarks</span><span style="color:#94a3b8;">›</span></div>
@@ -13417,6 +13428,9 @@ renderSaAppCustomMockCard();
                         <span class="mw-footer-link" onclick="showLeaderboardOptions()">Leaderboards</span>
                         <span class="mw-footer-link" onclick="window.location.hash='#/progress'">Track Progress</span>
                         <span class="mw-footer-link" onclick="window.location.hash='#/bookmarks'">Saved Bookmarks</span>
+                        <span class="mw-footer-link" onclick="window.openRankPredictor('neet')">NEET Rank Predictor</span>
+                        <span class="mw-footer-link" onclick="window.openRankPredictor('jee')">JEE %ile Predictor</span>
+                        <span class="mw-footer-link" onclick="window.openLiveAits()">All-India Live AITS</span>
                         <span class="mw-footer-link" onclick="openFeedbackModal()">Rate Platform</span>
                         <span class="mw-footer-link" style="color:#2563eb; grid-column: 1 / -1;" onclick="handleMobileWebUniversalInstall()">📲 Install Free App (Daily Quiz, Streaks &amp; AI Tutor)</span>
                     </div>

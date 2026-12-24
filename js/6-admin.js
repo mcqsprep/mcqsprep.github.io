@@ -7689,6 +7689,8 @@ async function runAdminSeoStudioExport(fileType = 'sitemap', action = 'download'
         addEntry('/formulas', 'weekly', '0.88', 'core');
         addEntry('/challenge', 'weekly', '0.85', 'core');
         addEntry('/live', 'daily', '0.90', 'core');
+        addEntry('/neet-rank-predictor', 'weekly', '0.95', 'core');
+        addEntry('/jee-percentile-predictor', 'weekly', '0.95', 'core');
         addEntry('/leaderboard', 'daily', '0.75', 'core');
         addEntry('/about', 'monthly', '0.60', 'trust');
         addEntry('/privacy-policy', 'monthly', '0.40', 'trust');

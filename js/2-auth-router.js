@@ -767,7 +767,7 @@ window.McqsRouter = (function() {
 
     const RESERVED_ROOTS = new Set([
         'home', 'index.html', 'custom-setup', 'leaderboard',
-        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'formulas', 'challenge', 'live', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
+        'progress', 'bookmarks', 'diary', 'mistakes', 'syllabus', 'planner', 'formulas', 'challenge', 'live', 'neet-rank-predictor', 'jee-percentile-predictor', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders',
         'about', 'privacy-policy', 'terms', 'contact', 'admin', 'admin-panel', 'path'
     ]);
 
@@ -931,6 +931,8 @@ window.McqsRouter = (function() {
         if (head === 'formulas') return '/formulas';
         if (head === 'challenge') return parts[1] ? ('/challenge/' + encodeURIComponent(parts[1].toUpperCase())) : '/challenge';
         if (head === 'live') return parts[1] ? ('/live/' + encodeURIComponent(parts[1])) : '/live';
+        if (head === 'neet-rank-predictor') return '/neet-rank-predictor';
+        if (head === 'jee-percentile-predictor') return '/jee-percentile-predictor';
         if (head === 'quiz') return '/quiz';
         if (head === 'cbt') return '/cbt';
         if (head === 'revision') return '/revision';
@@ -1009,6 +1011,8 @@ window.McqsRouter = (function() {
             const eventId = segs[1] ? decodeURIComponent(segs[1]) : '';
             return { type: 'live', eventId, key: eventId ? ('live/' + encodeURIComponent(eventId)) : 'live', segments: segs };
         }
+        if (head === 'neet-rank-predictor') return { type: 'predictor', tool: 'neet', key: 'neet-rank-predictor', segments: segs };
+        if (head === 'jee-percentile-predictor') return { type: 'predictor', tool: 'jee', key: 'jee-percentile-predictor', segments: segs };
         if (head === 'quiz') return { type: 'quiz', key: 'quiz', segments: segs };
         if (head === 'cbt') return { type: 'cbt', key: 'cbt', segments: segs };
         if (head === 'revision') return { type: 'revision', key: 'revision', segments: segs };
@@ -1197,6 +1201,17 @@ window.McqsRouter = (function() {
             canonicalPath = route.eventId ? ('/live/' + encodeURIComponent(route.eventId)) : '/live';
             robots = 'index, follow';
             crumbs.push({ name: 'All-India Live Tests', url: SITE_ORIGIN + '/live' });
+        } else if (route.type === 'predictor') {
+            const isNeet = route.tool !== 'jee';
+            title = isNeet
+                ? 'NEET-UG Rank Predictor & Government MBBS Cutoff Estimator (Free) | MCQsPrep'
+                : 'JEE Main Percentile Predictor, CRL Rank & NIT/IIIT Branch Estimator | MCQsPrep';
+            desc = isNeet
+                ? 'Free NEET-UG Marks vs Rank Predictor: estimate your expected All-India Rank, Percentile, and AIQ / State Quota Government MBBS cutoff chances instantly without login.'
+                : 'Free JEE Main Marks vs Percentile Predictor: check your expected NTA Percentile, CRL Rank, JEE Advanced cutoff & NIT/IIIT CSE/ECE branches by shift difficulty.';
+            canonicalPath = isNeet ? '/neet-rank-predictor' : '/jee-percentile-predictor';
+            robots = 'index, follow';
+            crumbs.push({ name: isNeet ? 'NEET Rank Predictor' : 'JEE Percentile Predictor', url: SITE_ORIGIN + canonicalPath });
         } else if (route.type === 'quiz') {
             title = 'Live MCQ Practice Session | MCQsPrep';
             canonicalPath = '/quiz';
@@ -2055,6 +2070,53 @@ async function openLiveAitsRoute(eventId = '') {
     }
 }
 
+// ==========================================
+// PHASE 8.3: ON-DEMAND LAZY LOADER FOR PUBLIC SEO RANK & PERCENTILE PREDICTORS
+// ==========================================
+window.__mcqsPredictorsLoadPromise = null;
+
+window.loadSeoPredictorsModule = function() {
+    if (window.McqsSeoPredictors && typeof window.McqsSeoPredictors.mountRoute === 'function') {
+        return Promise.resolve(true);
+    }
+    if (window.__mcqsPredictorsLoadPromise) return window.__mcqsPredictorsLoadPromise;
+    window.__mcqsPredictorsLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `/js/17-seo-predictors.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            window.__mcqsPredictorsLoadPromise = null;
+            reject(new Error('Failed to load Rank Predictor module.'));
+        };
+        document.body.appendChild(script);
+    });
+    return window.__mcqsPredictorsLoadPromise;
+};
+
+window.openRankPredictor = function(tool = 'neet') {
+    const url = tool === 'jee' ? '/jee-percentile-predictor' : '/neet-rank-predictor';
+    if (window.McqsRouter) window.McqsRouter.navigate(url);
+    else window.location.hash = '#' + url;
+};
+
+async function openPredictorRoute(tool = 'neet') {
+    const mc = document.getElementById('dynamic-content');
+    if (mc && !(window.McqsSeoPredictors && typeof window.McqsSeoPredictors.mountRoute === 'function')) {
+        mc.innerHTML = `<div class="card page-transition" style="max-width:460px; margin:45px auto; text-align:center; padding:32px 20px;">
+            <p style="color:var(--primary-yellow); font-weight:800; margin:0;">🎯 Loading Free Rank &amp; College Predictor...</p>
+        </div>`;
+    }
+    try {
+        await window.loadSeoPredictorsModule();
+        const r = window.McqsRouter.getRoute();
+        if (r.type !== 'predictor') return;
+        window.McqsSeoPredictors.mountRoute(tool || r.tool || 'neet');
+    } catch (err) {
+        if (mc) mc.innerHTML = `<div class="card" style="text-align:center; padding:32px;"><h3>Could Not Load Predictor</h3><p style="color:var(--wrong-red);">${window.escapeHtml ? window.escapeHtml(err.message) : err.message}</p><button class="btn-exam" onclick="goHome()">🏠 Home</button></div>`;
+    }
+}
+
 function handleRouting() {
     try {
         if (!dataLoaded) return;
@@ -2150,6 +2212,8 @@ function handleRouting() {
             openChallengeRoute(route.code);
         } else if (route.type === 'live') {
             openLiveAitsRoute(route.eventId);
+        } else if (route.type === 'predictor') {
+            openPredictorRoute(route.tool);
         } else if (route.type === 'admin') {
             openAdminRoute('login');
         } else if (route.type === 'admin-panel') {

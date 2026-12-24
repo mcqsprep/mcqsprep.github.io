@@ -319,6 +319,21 @@
             if (head === 'admin' || head === 'admin-panel' || head === 'quiz' || head === 'cbt' || head === 'revision' || head === 'offline' || head === 'reminders' || head === 'bookmarks' || head === 'diary' || head === 'progress') {
                 title = prettySlug(head) + ' | MCQsPrep';
                 robots = 'noindex, nofollow';
+            } else if (head === 'neet-rank-predictor') {
+                title = 'NEET-UG Rank Predictor & Government MBBS Cutoff Estimator (Free) | MCQsPrep';
+                desc = 'Free NEET-UG Marks vs Rank Predictor: estimate your expected All-India Rank, Percentile, and AIQ / State Quota Government MBBS cutoff chances instantly without login.';
+            } else if (head === 'jee-percentile-predictor') {
+                title = 'JEE Main Percentile Predictor, CRL Rank & NIT/IIIT Branch Estimator | MCQsPrep';
+                desc = 'Free JEE Main Marks vs Percentile Predictor: check your expected NTA Percentile, CRL Rank, JEE Advanced cutoff & NIT/IIIT CSE/ECE branches by shift difficulty.';
+            } else if (head === 'formulas') {
+                title = 'NEET, JEE & Boards Formula Sheets & High-Yield Cheat-Sheets | MCQsPrep';
+                desc = 'Skim chapter-wise Physics, Chemistry, Biology & Maths formula sheets, NCERT high-yield lines, reactions, and mnemonics in 3 minutes before starting MCQs on MCQsPrep.';
+            } else if (head === 'live') {
+                title = 'All-India Live Sunday CBT Mock Tests (AITS) — NEET & JEE | MCQsPrep';
+                desc = 'Pre-register and compete nationwide in scheduled All-India Live Sunday CBT Mock Tests (AITS) with official All-India Rank Lists and Percentile Certificates.';
+            } else if (head === 'challenge') {
+                title = '1v1 Friend Challenge Battles — NEET, JEE & Boards | MCQsPrep';
+                desc = 'Challenge a friend to solve the exact same 10 exam MCQs head-to-head and compare Score, Accuracy & Speed on MCQsPrep.';
             } else if (head === 'flashcards') {
                 title = 'NCERT Formula & High-Yield 3D Flashcards (NEET, JEE & Boards) | MCQsPrep';
                 desc = 'Revise high-yield NEET, JEE & Board formulas, chemical reactions, and NCERT lines in 5 minutes with interactive 3D flip-cards on MCQsPrep.';
@@ -372,9 +387,9 @@
     </script>
 
     <!-- 🚀 Prioritize core app scripts ahead of heavy third-party CDNs for fast mobile & Googlebot render -->
-    <link rel="preload" as="script" href="/js/1-config.js?v=143">
-    <link rel="preload" as="script" href="/js/2-auth-router.js?v=143">
-    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=143">
+    <link rel="preload" as="script" href="/js/1-config.js?v=144">
+    <link rel="preload" as="script" href="/js/2-auth-router.js?v=144">
+    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=144">
 
     <link rel="stylesheet" href="/style.css?v=32">
 
@@ -519,6 +534,7 @@
 <div class="profile-menu-item" onclick="toggleProfileMenu(); window.openFormulaHub();">📐 Formula &amp; Cheat-Sheets</div>
 <div class="profile-menu-item" onclick="toggleProfileMenu(); window.openLiveAits();">🔴 Live Sunday Tests (AITS)</div>
 <div class="profile-menu-item" onclick="toggleProfileMenu(); window.openChallengeHub();">⚔️ 1v1 Friend Battles</div>
+<div class="profile-menu-item" onclick="toggleProfileMenu(); window.openRankPredictor('neet');">🎯 NEET / JEE Predictors</div>
                     <div class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline'); toggleProfileMenu();">📥 Offline Chapters</div>
                     <div class="profile-menu-item" onclick="if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal(); toggleProfileMenu();">🎯 My Exam Goal</div>
                     <div class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('reminders'); toggleProfileMenu();">🔔 Push Reminders</div>
@@ -582,7 +598,20 @@
                     { href: '/leaderboard', label: 'All-India Leaderboards' }
                 ];
 
-                if (['about', 'privacy-policy', 'terms', 'contact'].indexOf(head) !== -1) {
+                if (head === 'neet-rank-predictor' || head === 'jee-percentile-predictor') {
+                    var isN = head === 'neet-rank-predictor';
+                    title = isN ? 'NEET-UG Rank &amp; Government MBBS Cutoff Predictor (Free)' : 'JEE Main Percentile, CRL Rank &amp; NIT/IIIT Branch Predictor (Free)';
+                    desc = isN
+                        ? 'Enter your expected NEET-UG score out of 720 to predict your All-India Rank, Percentile, and AIQ / State Quota Government MBBS admission chances.'
+                        : 'Enter your expected JEE Main marks out of 300 and shift difficulty to predict your NTA Percentile, CRL Rank, JEE Advanced cutoff, and NIT/IIIT branches.';
+                    links = [
+                        { href: '/neet-rank-predictor', label: 'NEET-UG Rank Predictor' },
+                        { href: '/jee-percentile-predictor', label: 'JEE Main Percentile Predictor' },
+                        { href: '/live', label: 'All-India Live Sunday CBT Tests' },
+                        { href: '/formulas', label: 'Formula &amp; High-Yield Cheat-Sheets' },
+                        { href: '/', label: 'Back to MCQsPrep Home' }
+                    ];
+                } else if (['about', 'privacy-policy', 'terms', 'contact'].indexOf(head) !== -1) {
                     var trustTitles = {
                         'about': 'About MCQsPrep — Free NEET, JEE &amp; Boards Exam Platform',
                         'privacy-policy': 'MCQsPrep Privacy Policy',
@@ -784,11 +813,11 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="/js/1-config.js?v=143"></script>
-    <script defer src="/js/2-auth-router.js?v=143"></script>
-    <script defer src="/js/3-ui-progress.js?v=143"></script>
-    <script defer src="/js/4-quiz-engine.js?v=143"></script>
-    <script defer src="/js/5-ai-tutor.js?v=143"></script>
+    <script defer src="/js/1-config.js?v=144"></script>
+    <script defer src="/js/2-auth-router.js?v=144"></script>
+    <script defer src="/js/3-ui-progress.js?v=144"></script>
+    <script defer src="/js/4-quiz-engine.js?v=144"></script>
+    <script defer src="/js/5-ai-tutor.js?v=144"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
