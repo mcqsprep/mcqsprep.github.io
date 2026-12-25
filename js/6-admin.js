@@ -4,12 +4,34 @@
 let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
+async function resolveAdminWorkspaceRole() {
+    if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
+        window.__mcqsAdminRole = 'admin';
+        return 'admin';
+    }
+    const u = (typeof auth !== 'undefined' && auth.currentUser) || null;
+    if (!u) {
+        window.__mcqsAdminRole = 'none';
+        return 'none';
+    }
+    try {
+        const snap = await db.collection('settings').doc('contributor_roles').get();
+        const uids = (snap.exists && Array.isArray(snap.data()?.uids)) ? snap.data().uids : [];
+        if (uids.includes(u.uid)) {
+            window.__mcqsAdminRole = 'contributor';
+            return 'contributor';
+        }
+    } catch (e) {}
+    window.__mcqsAdminRole = 'none';
+    return 'none';
+}
+
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint && window.McqsAdminLifecycle) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '152';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '153';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -26,7 +48,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminStudio2050 ? Promise.resolve(true) : loadOne('/js/22-admin-studio-2050.js'),
         window.McqsAdminIngestion ? Promise.resolve(true) : loadOne('/js/23-admin-ingestion.js'),
         window.McqsAdminArchetypes ? Promise.resolve(true) : loadOne('/js/24-admin-archetypes.js'),
-        window.McqsAdminBlueprint ? Promise.resolve(true) : loadOne('/js/25-admin-blueprint.js')
+        window.McqsAdminBlueprint ? Promise.resolve(true) : loadOne('/js/25-admin-blueprint.js'),
+        window.McqsAdminLifecycle ? Promise.resolve(true) : loadOne('/js/26-admin-lifecycle.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }
@@ -172,10 +195,12 @@ async function _renderAdminLogin() {
 
     if (typeof auth !== 'undefined' && !auth.currentUser) {
         await waitForFirebaseAuthUser(1800);
-        if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
-            window.location.hash = '#/admin-panel';
-            return;
-        }
+    }
+    const roleCheck = await resolveAdminWorkspaceRole();
+    if (roleCheck === 'admin' || roleCheck === 'contributor') {
+        if (roleCheck === 'contributor') adminCurrentTab = 'upload';
+        window.location.hash = '#/admin-panel';
+        return;
     }
 
     const activeUser = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
@@ -223,9 +248,11 @@ async function verifyAdmin() {
             return;
         }
         await user.getIdToken(true).catch(() => {});
-        if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) {
+        const verifiedRole = await resolveAdminWorkspaceRole();
+        if (verifiedRole === 'admin' || verifiedRole === 'contributor') {
+            if (verifiedRole === 'contributor') adminCurrentTab = 'upload';
             window.location.hash = '#/admin-panel';
-            showNotification("✅ Verified Admin Access Granted");
+            showNotification(verifiedRole === 'admin' ? "✅ Verified Admin Access Granted" : "🎓 Faculty Contributor Access Granted (Drafts Mode)");
         } else {
             showNotification("⛔ Access Denied: This Google account is not an Admin.");
             _renderAdminLogin();
@@ -459,15 +486,20 @@ function parseQuickPasteMCQ() {
 
 async function _renderAdminPanel() {
     const mcCheck = document.getElementById('dynamic-content');
-    if (typeof window.isCurrentUserAdmin !== 'function' || !window.isCurrentUserAdmin()) {
+    let activeRole = await resolveAdminWorkspaceRole();
+    if (activeRole === 'none') {
         if (mcCheck) {
-            mcCheck.innerHTML = `<div class="card" style="text-align:center; padding:45px;"><p style="color:var(--primary-yellow); font-weight:700;">🔐 Verifying Admin Credentials...</p></div>`;
+            mcCheck.innerHTML = `<div class="card" style="text-align:center; padding:45px;"><p style="color:var(--primary-yellow); font-weight:700;">🔐 Verifying Admin / Faculty Credentials...</p></div>`;
         }
         await waitForFirebaseAuthUser(2500);
-        if (typeof window.isCurrentUserAdmin !== 'function' || !window.isCurrentUserAdmin()) {
+        activeRole = await resolveAdminWorkspaceRole();
+        if (activeRole === 'none') {
             window.location.hash = '#/admin';
             return;
         }
+    }
+    if (activeRole === 'contributor' && !['upload', 'formula-sheets', 'flashcards', 'flash-verify'].includes(adminCurrentTab)) {
+        adminCurrentTab = 'upload';
     }
     document.getElementById('breadcrumb-text').innerText = "Admin Workspace";
     
@@ -4966,8 +4998,12 @@ async function uploadAllBulkStagedMCQs() {
             if (['Easy', 'Medium', 'Hard', 'Mixed'].includes(leaf) && level === 'Mixed') level = leaf;
 
             const isNumBulk = item.questionType === 'numerical';
+            const lcBulkStatus = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getUploadStatus() : 'published';
+            const lcBulkAuthor = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getAuthorMeta() : { createdBy: auth.currentUser?.uid || 'admin', createdByName: auth.currentUser?.displayName || 'Admin' };
             preparedDocs.push({
                 type: 'mcq',
+                lifecycleStatus: lcBulkStatus,
+                ...lcBulkAuthor,
                 questionType: isNumBulk ? 'numerical' : 'mcq',
                 numericalAnswer: isNumBulk ? String(item.numericalAnswer ?? '').trim() : null,
                 numericalTolerance: isNumBulk ? (Number.isFinite(Number(item.numericalTolerance)) ? Number(item.numericalTolerance) : 0) : 0,
@@ -5008,11 +5044,16 @@ async function uploadAllBulkStagedMCQs() {
             await batch.commit();
         }
 
-        await markTargetPathAsMcqTopic(targetPath);
-        if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+        const wasDraftBatch = (window.McqsAdminLifecycle && window.McqsAdminLifecycle.getUploadStatus() === 'draft');
+        if (window.__mcqsAdminRole !== 'contributor') {
+            await markTargetPathAsMcqTopic(targetPath);
+            if (!wasDraftBatch && typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+        }
         document.getElementById('admSmartPasteInput').value = '';
         clearBulkStagedQueue();
-        showNotification(`🎉 Successfully uploaded all ${preparedDocs.length} questions in 1 click!`);
+        showNotification(wasDraftBatch
+            ? `📝 Staged all ${preparedDocs.length} questions safely as Drafts in Flash-Verify QC!`
+            : `🎉 Successfully published all ${preparedDocs.length} questions live!`);
         refreshAutoMixAvailableCounts();
     } catch (err) {
         alert('⚠️ Bulk Upload Error: ' + err.message);
@@ -5369,6 +5410,7 @@ async function fetchSubtopicDifficultyPools(baseSubtopicPath) {
     snap.forEach(doc => {
         const d = doc.data();
         if (d.type && d.type !== 'mcq') return;
+        if (d.lifecycleStatus === 'draft' || d.lifecycleStatus === 'verified') return;
         const p = (d.path || '').trim();
         const leaf = p.split(' > ').pop().replace(/^\d+\.\s*/, '').trim().toLowerCase();
         const lvl = (d.level || '').trim().toLowerCase();
@@ -5671,8 +5713,12 @@ async function processAdminUpload() {
                 finalExplanationHtml = finalExplanationHtml ? `${finalExplanationHtml}${expImgBlock}` : expImgBlock;
             }
 
+            const lcStatus = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getUploadStatus() : 'published';
+            const lcAuthor = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getAuthorMeta() : { createdBy: auth.currentUser?.uid || 'admin', createdByName: auth.currentUser?.displayName || 'Admin' };
             await db.collection('content').add({
                 type: 'mcq',
+                lifecycleStatus: lcStatus,
+                ...lcAuthor,
                 path: targetPath,
                 level,
                 question: finalQuestionHtml,
@@ -5695,10 +5741,12 @@ async function processAdminUpload() {
                 timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
 
-            await markTargetPathAsMcqTopic(targetPath);
-            if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+            if (window.__mcqsAdminRole !== 'contributor') {
+                await markTargetPathAsMcqTopic(targetPath);
+                if (lcStatus === 'published' && typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+            }
             clearAdminUploadForm(true);
-            showNotification('✅ MCQ Uploaded Successfully!');
+            showNotification(lcStatus === 'draft' ? '📝 Saved safely as Draft in Flash-Verify QC Queue!' : '✅ MCQ Published Live Successfully!');
             refreshAutoMixAvailableCounts();
         } else {
             const customTitle = document.getElementById('admPdfTitle').value.trim();
@@ -6649,7 +6697,7 @@ async function syncAllPhase2Caches() {
             const isNumQ = d.questionType === 'numerical' && d.numericalAnswer !== undefined && String(d.numericalAnswer).trim() !== '';
             const hasOpts = Boolean(d.options && d.options.A && d.options.B);
             const isValidMcq = (!d.type || d.type === 'mcq') && !d.fileUrl && (d.question || d.imageUrl) && (hasOpts || isNumQ);
-            if (!isValidMcq) return;
+            if (!isValidMcq || d.lifecycleStatus === 'draft' || d.lifecycleStatus === 'verified') return;
 
             totalMcqs++;
             const fullPath = String(d.path || '').trim();
@@ -6783,6 +6831,7 @@ async function syncAllPhase2Caches() {
             };
             fcSnap.forEach(doc => {
                 const f = { id: doc.id, ...doc.data() };
+                if (f.lifecycleStatus === 'draft' || f.lifecycleStatus === 'verified') return;
                 delete f.timestamp;
                 const b = encoder.encode(JSON.stringify(f)).length + 12;
                 if (fcChunk.length > 0 && (fcBytes + b) > MAX_CHUNK_BYTES) flushFc();
@@ -7033,7 +7082,11 @@ async function saveAdminSingleFlashcard() {
             if (btn) btn.innerText = '☁️ Uploading Diagram...';
             imageUrl = await uploadFileToCloudinary(adminFcPendingImageBlob);
         }
+        const fcLc = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getUploadStatus() : 'published';
+        const fcAuth = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getAuthorMeta() : { createdBy: auth.currentUser?.uid || 'admin', createdByName: 'Admin' };
         await db.collection('flashcards').add({
+            lifecycleStatus: fcLc,
+            ...fcAuth,
             path: targetPath,
             front: formatMultilineTextToHtml(front),
             back: formatMultilineTextToHtml(back),
@@ -7083,10 +7136,12 @@ async function saveAdminBulkFlashcards() {
     const btn = document.getElementById('btnSaveBulkFc');
     if (btn) { btn.disabled = true; btn.innerText = 'Uploading...'; }
     try {
+        const fcBulkLc = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getUploadStatus() : 'published';
+        const fcBulkAuth = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getAuthorMeta() : { createdBy: auth.currentUser?.uid || 'admin', createdByName: 'Admin' };
         for (let i = 0; i < items.length; i += 400) {
             const batch = db.batch();
             items.slice(i, i + 400).forEach(it => {
-                batch.set(db.collection('flashcards').doc(), { ...it, timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+                batch.set(db.collection('flashcards').doc(), { ...it, lifecycleStatus: fcBulkLc, ...fcBulkAuth, timestamp: firebase.firestore.FieldValue.serverTimestamp() });
             });
             await batch.commit();
         }

@@ -390,7 +390,7 @@ window.launchFolderAsTimedCbt = async function(optionalPathStr) {
             const fetched = [];
             snap.forEach(doc => {
                 const d = doc.data();
-                if (!d.type || d.type === 'mcq') fetched.push({ id: doc.id, ...d });
+                if ((!d.type || d.type === 'mcq') && d.lifecycleStatus !== 'draft' && d.lifecycleStatus !== 'verified') fetched.push({ id: doc.id, ...d });
             });
             fetched.forEach(item => {
                 const p = String(item.path || '').trim();
@@ -853,7 +853,7 @@ async function _initiateQuizEngine(optionalPathString) {
                     const d = doc.data();
                     const docPath = String(d.path || "").trim();
                     const belongsToExam = (docPath === dailyExamKey) || docPath.startsWith(dailyExamKey + " > ");
-                    const isValidMcq = (!d.type || d.type === "mcq") && !d.fileUrl && (d.question || d.imageUrl) && d.options && d.options.A && d.options.B;
+                    const isValidMcq = (!d.type || d.type === "mcq") && d.lifecycleStatus !== 'draft' && d.lifecycleStatus !== 'verified' && !d.fileUrl && (d.question || d.imageUrl) && d.options && d.options.A && d.options.B;
                     if (belongsToExam && isValidMcq) {
                         loadedItems.push({ id: doc.id, ...d });
                     }
@@ -1160,6 +1160,7 @@ async function _initiateQuizEngine(optionalPathString) {
             const child = [];
             (itemsList || []).forEach(item => {
                 if (!item || (item.type && item.type !== 'mcq')) return;
+                if (item.lifecycleStatus === 'draft' || item.lifecycleStatus === 'verified') return;
                 const p = String(item.path || '').trim();
                 if (p === targetPath) exact.push(item);
                 else if (p.startsWith(targetPath + ' > ')) child.push(item);

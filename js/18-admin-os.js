@@ -24,7 +24,8 @@
             label: 'CONTENT ENGINE',
             items: [
                 { id: 'upload', icon: '➕', label: 'Rapid Upload', hint: 'Single, Bulk & Auto-Mix' },
-                { id: 'manage', icon: '⚡', label: 'Content Power-Table', hint: 'Audit Filters, Dedupe & Bulk Ops' },
+                { id: 'flash-verify', icon: '⚡', label: 'Flash-Verify QC', hint: 'Draft → Verify → Publish & Team', badgeKey: 'drafts' },
+                { id: 'manage', icon: '📋', label: 'Content Power-Table', hint: 'Audit Filters, Dedupe & Bulk Ops' },
                 { id: 'triage', icon: '📥', label: 'Triage Inbox', hint: 'Reports + Doubts 1-Click Fix', badgeKey: 'triage' }
             ]
         },
@@ -527,7 +528,7 @@
 
     function _refreshRailBadgesDom() {
         _st.badges.triage = (Number(_st.badges.reports) || 0) + (Number(_st.badges.doubts) || 0);
-        ['triage', 'reports', 'doubts', 'crashes'].forEach(key => {
+        ['drafts', 'triage', 'reports', 'doubts', 'crashes'].forEach(key => {
             const btn = document.querySelector(`.aos-rail-item[data-badge-key="${key}"]`);
             if (!btn) return;
             const existing = btn.querySelector('.aos-rail-badge');
@@ -558,22 +559,29 @@
         const curTabMeta = ALL_TABS.find(t => t.id === activeTab) || ALL_TABS[0];
         const drift = _getDriftCount();
 
-        const groupsHtml = WORKSPACE_GROUPS.map(g => `
+        const isContrib = window.__mcqsAdminRole === 'contributor';
+        const contribAllowed = new Set(['upload', 'flash-verify', 'formula-sheets', 'flashcards']);
+        const groupsHtml = WORKSPACE_GROUPS.map(g => {
+            const visibleItems = isContrib ? g.items.filter(it => contribAllowed.has(it.id)) : g.items;
+            if (!visibleItems.length) return '';
+            return `
             <div class="aos-rail-group-title">${g.label}</div>
-            ${g.items.map(it => `
+            ${visibleItems.map(it => {
+                const lbl = (isContrib && it.id === 'flash-verify') ? 'My Submitted Drafts' : it.label;
+                return `
                 <button type="button"
                     class="aos-rail-item ${activeTab === it.id ? 'active' : ''}"
-                    ${it.badgeKey ? `data-badge-key="${it.badgeKey}"` : ''}
-                    title="${_esc(it.label + ' — ' + it.hint)}"
+                    ${(!isContrib && it.badgeKey) ? `data-badge-key="${it.badgeKey}"` : ''}
+                    title="${_esc(lbl + ' — ' + it.hint)}"
                     onclick="window.McqsAdminOS.selectTab('${it.id}')">
                     <span class="aos-rail-item-left">
                         <span style="font-size:15px; flex-shrink:0;">${it.icon}</span>
-                        <span class="aos-rail-label" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${_esc(it.label)}</span>
+                        <span class="aos-rail-label" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${_esc(lbl)}</span>
                     </span>
-                    ${_renderBadgeHtml(it.badgeKey)}
-                </button>
-            `).join('')}
-        `).join('');
+                    ${!isContrib ? _renderBadgeHtml(it.badgeKey) : ''}
+                </button>`;
+            }).join('')}`;
+        }).join('');
 
         return `
             <div id="aosShellRoot" class="aos-shell ${_st.railCollapsed ? 'rail-collapsed' : ''} ${_st.mobDrawerOpen ? 'mob-drawer-open' : ''}">
@@ -627,6 +635,8 @@
                     <div id="admin-intel-view" style="display:${activeTab === 'intel' ? 'block' : 'none'};"></div>
                     <!-- 0E. OFFICIAL EXAM BLUEPRINT MANAGER (MILESTONE A1) -->
                     <div id="admin-blueprint-view" style="display:${activeTab === 'blueprint' ? 'block' : 'none'};"></div>
+                    <!-- 0F. FLASH-VERIFY QC & FACULTY CONTRIBUTOR HUB (MILESTONE A4) -->
+                    <div id="admin-flash-verify-view" style="display:${activeTab === 'flash-verify' ? 'block' : 'none'};"></div>
         `;
     }
 
@@ -652,14 +662,15 @@
                 ? getLocalYMDForAnalytics()
                 : new Date().toISOString().slice(0, 10);
 
-            const [cacheSnap, todaySnap, overallSnap, repSnap, dbtSnap, errSnap, aitsSnap] = await Promise.all([
+            const [cacheSnap, todaySnap, overallSnap, repSnap, dbtSnap, errSnap, aitsSnap, draftSnap] = await Promise.all([
                 db.collection('settings').doc('cache_versions').get().catch(() => null),
                 db.collection('site_analytics').doc('day_' + todayYmd).get().catch(() => null),
                 db.collection('site_analytics').doc('overall').get().catch(() => null),
                 db.collection('reported_mistakes').where('status', '==', 'pending').limit(100).get().catch(() => ({ size: 0 })),
                 db.collection('flagged_doubts').where('status', '==', 'pending').limit(100).get().catch(() => ({ size: 0 })),
                 db.collection('error_logs').limit(100).get().catch(() => null),
-                db.collection('live_events').where('endTimeMs', '>', Date.now()).orderBy('endTimeMs', 'asc').limit(3).get().catch(() => null)
+                db.collection('live_events').where('endTimeMs', '>', Date.now()).orderBy('endTimeMs', 'asc').limit(3).get().catch(() => null),
+                db.collection('content').where('lifecycleStatus', 'in', ['draft', 'verified']).limit(100).get().catch(() => ({ size: 0 }))
             ]);
 
             let unresolvedCrashes = 0;
@@ -680,6 +691,7 @@
             const ovData = (overallSnap && overallSnap.exists) ? overallSnap.data() : {};
 
             _st.badges = {
+                drafts: draftSnap ? (draftSnap.size || 0) : 0,
                 reports: repSnap ? (repSnap.size || 0) : 0,
                 doubts: dbtSnap ? (dbtSnap.size || 0) : 0,
                 crashes: unresolvedCrashes
@@ -1273,6 +1285,9 @@
         }
         if (window.McqsAdminBlueprint && typeof window.McqsAdminBlueprint.mountForTab === 'function') {
             window.McqsAdminBlueprint.mountForTab(activeTab);
+        }
+        if (window.McqsAdminLifecycle && typeof window.McqsAdminLifecycle.mountForTab === 'function') {
+            window.McqsAdminLifecycle.mountForTab(activeTab);
         }
     }
 

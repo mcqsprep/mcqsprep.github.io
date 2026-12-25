@@ -505,6 +505,7 @@
             if (_pt.filterChip === 'no_pyq' && (it.isPdf || String(it.pyqTag || '').trim())) return false;
             if (_pt.filterChip === 'no_ncert' && (it.isPdf || String(it.ncertRef || '').trim())) return false;
             if (_pt.filterChip === 'numerical' && it.questionType !== 'numerical') return false;
+            if (_pt.filterChip === 'drafts' && it.lifecycleStatus !== 'draft' && it.lifecycleStatus !== 'verified') return false;
             if (_pt.filterChip === 'dupes' && !_pt.dupeIds.has(it.id)) return false;
 
             if (q) {
@@ -580,6 +581,7 @@
                 { id: 'no_pyq', lbl: `🏆 No PYQ (${counts.no_pyq})` },
                 { id: 'no_ncert', lbl: `📖 No NCERT (${counts.no_ncert})` },
                 { id: 'numerical', lbl: `🔢 Numerical (${counts.numerical})` },
+                { id: 'drafts', lbl: `📝 Drafts (${_pt.items.filter(x => x.lifecycleStatus === 'draft' || x.lifecycleStatus === 'verified').length})` },
                 { id: 'dupes', lbl: `🔁 Duplicates (${counts.dupes})` }
             ];
             chipMount.innerHTML = defs.map(c =>
@@ -600,6 +602,7 @@
                         <button type="button" class="aosp-btn" style="padding:4px 9px; font-size:11px;" onclick="window.McqsAdminOSPro._ptSelectAllShown(false)">Clear</button>
                     </div>
                     <div style="display:flex; gap:7px; flex-wrap:wrap;">
+                        <button type="button" class="aosp-btn aosp-btn-green" onclick="window.McqsAdminOSPro._ptBulkPublish()">🚀 Publish</button>
                         <button type="button" class="aosp-btn" onclick="window.McqsAdminOSPro._ptBulkMove()">📦 Move Folder</button>
                         <select onchange="if(this.value){ window.McqsAdminOSPro._ptBulkDiff(this.value); this.value=''; }" style="padding:6px 9px; border-radius:8px; border:1px solid #334155; background:#0d1322; color:#fff; font-size:11.5px; font-weight:800; margin:0;">
                             <option value="">🎯 Set Difficulty...</option>
@@ -1110,6 +1113,20 @@
             _ptComputeDuplicates();
             _ptRenderRowsAndChips();
             showNotification('🗑️ Item deleted!');
+        },
+        _ptBulkPublish: async () => {
+            const ids = Array.from(_pt.selectedIds);
+            if (!ids.length) return;
+            for (let i = 0; i < ids.length; i += 400) {
+                const b = db.batch();
+                ids.slice(i, i + 400).forEach(id => b.update(db.collection('content').doc(id), { lifecycleStatus: 'published' }));
+                await b.commit();
+            }
+            if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
+            _pt.items.forEach(x => { if (_pt.selectedIds.has(x.id)) x.lifecycleStatus = 'published'; });
+            _pt.selectedIds.clear();
+            _ptRenderRowsAndChips();
+            showNotification(`🚀 Published ${ids.length} item(s) live!`);
         },
         _ptBulkMove: async () => {
             const ids = Array.from(_pt.selectedIds);
