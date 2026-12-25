@@ -5,11 +5,11 @@ let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '151';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '152';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -25,7 +25,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminOSIntel ? Promise.resolve(true) : loadOne('/js/21-admin-os-intel.js'),
         window.McqsAdminStudio2050 ? Promise.resolve(true) : loadOne('/js/22-admin-studio-2050.js'),
         window.McqsAdminIngestion ? Promise.resolve(true) : loadOne('/js/23-admin-ingestion.js'),
-        window.McqsAdminArchetypes ? Promise.resolve(true) : loadOne('/js/24-admin-archetypes.js')
+        window.McqsAdminArchetypes ? Promise.resolve(true) : loadOne('/js/24-admin-archetypes.js'),
+        window.McqsAdminBlueprint ? Promise.resolve(true) : loadOne('/js/25-admin-blueprint.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }
@@ -6671,6 +6672,7 @@ async function syncAllPhase2Caches() {
                 sourceDifficulty: d.sourceDifficulty || '',
                 pyqTag: d.pyqTag || '',
                 ncertRef: d.ncertRef || '',
+                outOfSyllabus: Boolean(d.outOfSyllabus),
                 level: d.level || ''
             });
 

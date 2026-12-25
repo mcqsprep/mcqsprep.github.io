@@ -31,6 +31,7 @@
         {
             label: 'SYLLABUS ARCHITECT',
             items: [
+                { id: 'blueprint', icon: '🏛️', label: 'Exam Blueprints', hint: 'Official Syllabus & Completeness' },
                 { id: 'architect', icon: '🌳', label: 'Syllabus Architect', hint: 'Visual Tree, Priority, Search & Pins' },
                 { id: 'topics', icon: '📁', label: 'Batch Topic Creator', hint: 'Multi-Target Folder Generator' },
                 { id: 'custom-practice', icon: '🎯', label: 'Custom Practice', hint: 'Exam & Subject Config' }
@@ -624,6 +625,8 @@
                     <div id="admin-triage-view" style="display:${activeTab === 'triage' ? 'block' : 'none'};"></div>
                     <!-- 0D. CONTENT GAP RADAR & COVERAGE HEATMAP (MILESTONE 4) -->
                     <div id="admin-intel-view" style="display:${activeTab === 'intel' ? 'block' : 'none'};"></div>
+                    <!-- 0E. OFFICIAL EXAM BLUEPRINT MANAGER (MILESTONE A1) -->
+                    <div id="admin-blueprint-view" style="display:${activeTab === 'blueprint' ? 'block' : 'none'};"></div>
         `;
     }
 
@@ -1267,6 +1270,9 @@
         }
         if (window.McqsAdminArchetypes && typeof window.McqsAdminArchetypes.mountForTab === 'function') {
             window.McqsAdminArchetypes.mountForTab(activeTab);
+        }
+        if (window.McqsAdminBlueprint && typeof window.McqsAdminBlueprint.mountForTab === 'function') {
+            window.McqsAdminBlueprint.mountForTab(activeTab);
         }
     }
 

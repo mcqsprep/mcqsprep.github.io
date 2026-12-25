@@ -5811,3 +5811,59 @@ window.McqsLiveAitsBanner = (function initMcqsLiveAitsBanner() {
         mountOnHome
     };
 })();
+
+// ==========================================
+// MILESTONE A1: RATIONALIZED / OUT-OF-CURRENT-NTA-SYLLABUS ENGINE (0 EXTRA READS)
+// Uses topicOverrides.outOfSyllabusPaths + per-question q.outOfSyllabus flag
+// ==========================================
+window.McqsSyllabusRationalizer = (function initMcqsSyllabusRationalizerV1() {
+    function _norm(p) {
+        return String(p || '')
+            .split(' > ')
+            .map(s => s.replace(/^\d+\.\s*/, '').trim().toLowerCase())
+            .filter(Boolean)
+            .join(' > ');
+    }
+
+    function isPathOutOfSyllabus(pathStr) {
+        const list = (typeof topicOverrides !== 'undefined' && Array.isArray(topicOverrides?.outOfSyllabusPaths))
+            ? topicOverrides.outOfSyllabusPaths : [];
+        if (!list.length || !pathStr) return false;
+        const target = _norm(pathStr);
+        return list.some(p => {
+            const np = _norm(p);
+            return np && (target === np || target.startsWith(np + ' > '));
+        });
+    }
+
+    function isQuestionOutOfSyllabus(qObj) {
+        if (!qObj) return false;
+        if (qObj.outOfSyllabus === true) return true;
+        return isPathOutOfSyllabus(qObj.path || '');
+    }
+
+    function renderBadgeHtml(compact = false) {
+        return `<span style="display:inline-flex; align-items:center; gap:4px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.48); padding:${compact ? '1px 7px' : '3px 9px'}; border-radius:999px; font-size:${compact ? '10px' : '11px'}; font-weight:900; white-space:nowrap;">⚠️ Out of Current NTA Syllabus</span>`;
+    }
+
+    // Non-destructively attach badge to renderMcqsTrustBadgesHtml so it renders across Quiz, CBT, Review, SRS & Bookmarks!
+    function _wrapTrustBadges() {
+        if (typeof window.renderMcqsTrustBadgesHtml === 'function' && !window.renderMcqsTrustBadgesHtml.__ratWrapped) {
+            const orig = window.renderMcqsTrustBadgesHtml;
+            const wrapped = function(qObj) {
+                const base = orig.call(this, qObj) || '';
+                if (!isQuestionOutOfSyllabus(qObj)) return base;
+                const b = renderBadgeHtml(false);
+                if (!base) return `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">${b}</div>`;
+                return base.replace(/<\/div>\s*$/, `${b}</div>`);
+            };
+            wrapped.__ratWrapped = true;
+            window.renderMcqsTrustBadgesHtml = wrapped;
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', _wrapTrustBadges);
+    _wrapTrustBadges();
+
+    return { isPathOutOfSyllabus, isQuestionOutOfSyllabus, renderBadgeHtml };
+})();

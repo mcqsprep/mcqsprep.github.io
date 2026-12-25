@@ -1098,6 +1098,10 @@
                         </div>
                     </div>
 
+                    <label style="display:flex; align-items:center; gap:8px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.38); border-radius:9px; padding:8px 11px; font-size:12px; color:#fde68a; font-weight:800; cursor:pointer;">
+                        <input type="checkbox" id="st25EdOutOfSyl" ${d.outOfSyllabus ? 'checked' : ''} style="accent-color:#f59e0b; width:16px; height:16px;">
+                        <span>⚠️ Mark as Out of Current NTA Syllabus (Historical PYQ — students can filter it out)</span>
+                    </label>
                     <div>
                         <label class="admin-label" style="margin-bottom:4px;">Explanation (NCERT-Aligned, $LaTeX$ Supported)</label>
                         <textarea id="st25EdExp" class="input-field" style="min-height:84px; margin:0; font-size:13px; line-height:1.55;">${_esc(brToNl(d.explanation || ''))}</textarea>
@@ -1182,7 +1186,8 @@
                 explanation: expHtml,
                 level: snap.level,
                 pyqTag: snap.pyqTag,
-                ncertRef: snap.ncertRef
+                ncertRef: snap.ncertRef,
+                outOfSyllabus: Boolean(document.getElementById('st25EdOutOfSyl')?.checked)
             };
             if (snap.questionType === 'numerical') {
                 patch.numericalAnswer = snap.numericalAnswer.trim();

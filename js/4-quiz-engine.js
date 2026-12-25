@@ -1277,7 +1277,8 @@ async function _initiateQuizEngine(optionalPathString) {
             savedSkippedSet,
             selectedMode: (localStorage.getItem('mcqsprep_pref_practice_mode_v1') === 'instant') ? 'instant' : 'timed',
             selectedFilter: 'all',
-            selectedDifficulty: 'all'
+            selectedDifficulty: 'all',
+            hideOutOfSyllabus: false
         };
 
         _renderPracticePreLaunchStudio();
@@ -1328,6 +1329,7 @@ function _qeGetFilteredStudioDocs(st, overrideFilter = null, overrideDiff = null
             if (q.questionType !== 'numerical') return false;
         }
 
+        if (st.hideOutOfSyllabus && window.McqsSyllabusRationalizer && window.McqsSyllabusRationalizer.isQuestionOutOfSyllabus(q)) return false;
         if (diff !== 'all' && _qeDetectQuestionDifficulty(q) !== diff) return false;
         return true;
     });
@@ -1349,6 +1351,12 @@ window._qeSetStudioFilter = function(filterKey) {
 window._qeSetStudioDifficulty = function(diffKey) {
     if (!_qeCurrentStudioData) return;
     _qeCurrentStudioData.selectedDifficulty = diffKey || 'all';
+    _renderPracticePreLaunchStudio();
+};
+
+window._qeToggleHideOutOfSyllabus = function() {
+    if (!_qeCurrentStudioData) return;
+    _qeCurrentStudioData.hideOutOfSyllabus = !_qeCurrentStudioData.hideOutOfSyllabus;
     _renderPracticePreLaunchStudio();
 };
 
@@ -1520,9 +1528,18 @@ function _renderPracticePreLaunchStudio() {
                 </div>
             </div>
 
+            ${(window.McqsSyllabusRationalizer && window.McqsSyllabusRationalizer.isPathOutOfSyllabus(st.targetPath)) ? `
+                <div style="background:var(--status-warning-bg); border:1px solid var(--status-warning-border); border-left:4px solid #f59e0b; border-radius:11px; padding:10px 13px; margin-bottom:12px; font-size:12px; color:var(--text-primary);">
+                    ⚠️ <b style="color:#f59e0b;">Rationalized / Historical Syllabus Notice:</b> This chapter is currently marked <b>Out of Current NTA Syllabus</b>. Kept available for State Boards, Olympiad &amp; Historical PYQ practice.
+                </div>
+            ` : ''}
+
             <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:14px; padding:13px 14px; margin-bottom:16px;">
                 <div style="font-size:11px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px;">2. Smart Question Filter</div>
-                <div class="qe-chip-row">${chipsHtml}</div>
+                <div class="qe-chip-row">
+                    ${chipsHtml}
+                    ${(window.McqsSyllabusRationalizer && st.allDocs.some(q => q.outOfSyllabus === true)) ? `<button type="button" class="qe-filter-chip ${st.hideOutOfSyllabus ? 'active' : ''}" onclick="window._qeToggleHideOutOfSyllabus()">🎯 Current NTA Syllabus Only (Hide ${st.allDocs.filter(q => q.outOfSyllabus === true).length})</button>` : ''}
+                </div>
                 ${diffRowHtml}
             </div>
 
