@@ -1262,6 +1262,9 @@
         if (window.McqsAdminStudio2050 && typeof window.McqsAdminStudio2050.mountForTab === 'function') {
             window.McqsAdminStudio2050.mountForTab(activeTab);
         }
+        if (window.McqsAdminIngestion && typeof window.McqsAdminIngestion.mountForTab === 'function') {
+            window.McqsAdminIngestion.mountForTab(activeTab);
+        }
     }
 
     window.McqsAdminOS = {

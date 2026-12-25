@@ -521,15 +521,20 @@
         const B = pick('b', 'optb', 'optionb', 'option_b', 'option b') || String(optsObj.B || optsObj.b || '').trim();
         const C = pick('c', 'optc', 'optionc', 'option_c', 'option c') || String(optsObj.C || optsObj.c || '').trim();
         const D = pick('d', 'optd', 'optiond', 'option_d', 'option d') || String(optsObj.D || optsObj.d || '').trim();
-        if (!q || !A || !B) return null;
+        const rawAns = pick('answer', 'ans', 'correct', 'correctanswer', 'correct_answer', 'correctanswers', 'key', 'numericalanswer', 'numerical_answer');
+        const qTypeHint = pick('questiontype', 'question_type', 'type', 'format').toLowerCase();
+        const isNumRow = qTypeHint === 'numerical' || (!A && !B && rawAns !== '' && !isNaN(Number(rawAns)));
+        if (!q || (!isNumRow && (!A || !B))) return null;
 
         let corrArr = [];
-        if (Array.isArray(obj.correctAnswers)) {
-            corrArr = obj.correctAnswers.map(x => String(x).trim().toUpperCase()).filter(x => ['A', 'B', 'C', 'D'].includes(x));
-        } else {
-            const rawAns = pick('answer', 'ans', 'correct', 'correctanswer', 'correct_answer', 'correctanswers', 'key');
-            if (typeof extractAnswerLettersFromString === 'function') corrArr = extractAnswerLettersFromString(rawAns);
-            else corrArr = rawAns.toUpperCase().split(/[^A-D]+/).filter(x => ['A', 'B', 'C', 'D'].includes(x));
+        if (!isNumRow) {
+            if (Array.isArray(obj.correctAnswers)) {
+                corrArr = obj.correctAnswers.map(x => String(x).trim().toUpperCase()).filter(x => ['A', 'B', 'C', 'D'].includes(x));
+            } else if (typeof extractAnswerLettersFromString === 'function') {
+                corrArr = extractAnswerLettersFromString(rawAns);
+            } else {
+                corrArr = rawAns.toUpperCase().split(/[^A-D]+/).filter(x => ['A', 'B', 'C', 'D'].includes(x));
+            }
         }
 
         const exp = pick('explanation', 'exp', 'solution', 'sol');
@@ -542,12 +547,16 @@
             ? parseSingleMCQBlockAccurate('', level)
             : { id: 'imp_' + Date.now(), matchTable: { enabled: false, rows: 4, cols: 2, headers: ['Column I', 'Column II'], cells: [] }, diagrams: [] };
 
+        const tolVal = Number(pick('tolerance', 'numericaltolerance', 'numerical_tolerance') || 0);
         return {
             ...base,
             id: 'imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            questionType: isNumRow ? 'numerical' : 'mcq',
+            numericalAnswer: isNumRow ? rawAns : '',
+            numericalTolerance: isNumRow && Number.isFinite(tolVal) ? tolVal : 0,
             question: q,
-            options: { A, B, C, D },
-            correctAnswers: corrArr,
+            options: isNumRow ? { A: '', B: '', C: '', D: '' } : { A, B, C, D },
+            correctAnswers: isNumRow ? [] : corrArr,
             explanation: exp,
             level,
             pyqTag,

@@ -5,11 +5,11 @@ let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '149';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '150';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -23,7 +23,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminOSPro ? Promise.resolve(true) : loadOne('/js/19-admin-os-pro.js'),
         window.McqsAdminOSTurbo ? Promise.resolve(true) : loadOne('/js/20-admin-os-turbo.js'),
         window.McqsAdminOSIntel ? Promise.resolve(true) : loadOne('/js/21-admin-os-intel.js'),
-        window.McqsAdminStudio2050 ? Promise.resolve(true) : loadOne('/js/22-admin-studio-2050.js')
+        window.McqsAdminStudio2050 ? Promise.resolve(true) : loadOne('/js/22-admin-studio-2050.js'),
+        window.McqsAdminIngestion ? Promise.resolve(true) : loadOne('/js/23-admin-ingestion.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }
@@ -4342,6 +4343,10 @@ function isBulkItemReady(item) {
     const diags = getNormalizedItemDiagrams(item);
     const hasAnyDiag = diags.some(d => Boolean(d.blob || d.previewUrl));
     const hasQ = Boolean(item.question.trim() || item.questionImageBlob || hasAnyDiag || (item.matchTable && item.matchTable.enabled));
+    if (item.questionType === 'numerical') {
+        const numVal = String(item.numericalAnswer ?? '').trim();
+        return hasQ && numVal !== '' && !isNaN(Number(numVal));
+    }
     const hasOpts = Boolean(item.options.A.trim() && item.options.B.trim());
     const hasAns = Array.isArray(item.correctAnswers) && item.correctAnswers.length > 0;
     return hasQ && hasOpts && hasAns;
@@ -4956,19 +4961,23 @@ async function uploadAllBulkStagedMCQs() {
             let level = item.level || 'Mixed';
             if (['Easy', 'Medium', 'Hard', 'Mixed'].includes(leaf) && level === 'Mixed') level = leaf;
 
+            const isNumBulk = item.questionType === 'numerical';
             preparedDocs.push({
                 type: 'mcq',
+                questionType: isNumBulk ? 'numerical' : 'mcq',
+                numericalAnswer: isNumBulk ? String(item.numericalAnswer ?? '').trim() : null,
+                numericalTolerance: isNumBulk ? (Number.isFinite(Number(item.numericalTolerance)) ? Number(item.numericalTolerance) : 0) : 0,
                 path: targetPath,
                 level,
                 question: finalQuestionHtml,
                 rawQuestionText: item.question.trim(),
-                options: {
+                options: isNumBulk ? {} : {
                     A: item.options.A.trim(),
                     B: item.options.B.trim(),
                     C: item.options.C.trim(),
                     D: item.options.D.trim()
                 },
-                correctAnswers: item.correctAnswers,
+                correctAnswers: isNumBulk ? [] : item.correctAnswers,
                 explanation: finalExplanationHtml,
                 pyqTag: (item.pyqTag || '').trim(),
                 ncertRef: (item.ncertRef || '').trim(),

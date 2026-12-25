@@ -871,10 +871,11 @@
                 try {
                     const audit = await runAiFactAndMisconceptionAudit({
                         path: pathStr,
-                        questionType: 'mcq',
+                        questionType: item.questionType || 'mcq',
                         question: item.question,
                         options: item.options,
                         correctAnswers: item.correctAnswers,
+                        numericalAnswer: item.numericalAnswer,
                         explanation: item.explanation
                     });
                     _st.bulkVerdicts[item.id] = audit;
@@ -920,7 +921,8 @@
         if (!item) return;
         const a = _st.bulkVerdicts[item.id];
         if (!a) return;
-        if (a.verifiedAnswers && a.verifiedAnswers.length > 0) item.correctAnswers = [...a.verifiedAnswers];
+        if (item.questionType === 'numerical' && a.verifiedAnswerStr) item.numericalAnswer = a.verifiedAnswerStr;
+        else if (a.verifiedAnswers && a.verifiedAnswers.length > 0) item.correctAnswers = [...a.verifiedAnswers];
         if (a.verifiedExplanation) item.explanation = a.verifiedExplanation;
         if (a.difficulty) item.level = a.difficulty;
         if (a.ncertRef) item.ncertRef = a.ncertRef;
