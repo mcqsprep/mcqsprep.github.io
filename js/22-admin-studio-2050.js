@@ -294,12 +294,15 @@
             const numStr = String(qObj.numericalAnswer ?? '').trim();
             if (!numStr || isNaN(Number(numStr))) critical.push('Valid numerical answer is required.');
         } else {
-            if (!String(opts.A || '').trim() || !String(opts.B || '').trim()) critical.push('Option A and Option B are required.');
+            const optImgs = qObj.optImgPreview || {};
+            const hasOpt = (k) => Boolean(String(opts[k] || '').trim() || optImgs[k]);
+            if (!hasOpt('A') || !hasOpt('B')) critical.push('Option A and Option B are required.');
             if (!corr.length) critical.push('No Correct Answer selected.');
 
-            // 2. Duplicate Options Detector
+            // 2. Duplicate Options Detector (skips image-based options)
             const seenOpt = new Map();
             ['A', 'B', 'C', 'D'].forEach(k => {
+                if (optImgs[k]) return;
                 const norm = _stripHtml(opts[k] || '').toLowerCase().trim();
                 if (!norm) return;
                 if (seenOpt.has(norm)) {
@@ -462,11 +465,13 @@
             ? `<div style="background:rgba(16,185,129,0.12); border:1.5px solid #10b981; border-radius:9px; padding:10px 12px; font-size:13.5px; font-weight:900; color:#34d399; margin:8px 0;">🔢 Numerical Answer: ${_esc(qObj.numericalAnswer ?? '—')}${Number(qObj.numericalTolerance) > 0 ? ` (±${qObj.numericalTolerance})` : ''}</div>`
             : ['A', 'B', 'C', 'D'].map(k => {
                 const txt = qObj.options?.[k] || '';
-                if (!txt && (k === 'C' || k === 'D')) return '';
+                const imgSrc = qObj.optImgPreview?.[k] || '';
+                if (!txt && !imgSrc && (k === 'C' || k === 'D')) return '';
                 const ok = corr.includes(k);
+                const imgTag = imgSrc ? `<div class="mcq-opt-img-wrap" style="margin-top:5px;"><img src="${_esc(imgSrc)}" class="mcq-opt-img" style="max-height:95px;"></div>` : '';
                 return `<div class="st25-preview-opt ${ok ? 'is-correct' : ''}">
                     <span class="st25-opt-dot">${k}</span>
-                    <span style="flex:1; word-break:break-word;">${txt ? _san(txt) : `<i style="color:#64748b;">Option ${k} empty...</i>`}</span>
+                    <span style="flex:1; word-break:break-word;">${txt ? _san(txt) : (!imgSrc ? `<i style="color:#64748b;">Option ${k} empty...</i>` : '')}${imgTag}</span>
                     ${ok ? '<span style="color:#10b981; font-weight:900; font-size:11px;">✓</span>' : ''}
                 </div>`;
             }).join('');
@@ -477,6 +482,7 @@
                 <div style="display:flex; gap:5px; flex-wrap:wrap;">${badges}</div>
             </div>
             <div class="st25-student-card">
+                ${qObj.passageHtml || ''}
                 <div style="font-size:14.5px; line-height:1.65; color:#fff; margin-bottom:10px; word-break:break-word;">
                     ${qFormatted || '<i style="color:#64748b;">Start typing your question on the left to see exact student rendering...</i>'}
                 </div>
@@ -576,6 +582,7 @@
             ncertRef: document.getElementById('admNcertRef')?.value || '',
             qImgSrc: qImgSrc && !qImgSrc.endsWith('/') ? qImgSrc : '',
             expImgSrc: expImgSrc && !expImgSrc.endsWith('/') ? expImgSrc : '',
+            ...(window.McqsAdminArchetypes ? window.McqsAdminArchetypes.getSingleExtras() : {}),
             matchTableHtml,
             diagramsHtml,
             hasMedia: Boolean(qImgSrc || diagList.length || matchTableHtml),
@@ -963,6 +970,7 @@
             numericalTolerance: Number(document.getElementById('st25EdNumTol')?.value || 0),
             explanation: document.getElementById('st25EdExp')?.value || '',
             level: document.getElementById('st25EdDiff')?.value || 'Mixed',
+            ...(window.McqsAdminArchetypes ? window.McqsAdminArchetypes.getEditExtras() : {}),
             pyqTag: document.getElementById('st25EdPyq')?.value?.trim() || '',
             ncertRef: document.getElementById('st25EdNcert')?.value?.trim() || '',
             hasMedia: Boolean(loadedItemsCache[_st.editDocId]?.imageUrl || loadedItemsCache[_st.editDocId]?.diagramUrl)
@@ -1127,6 +1135,9 @@
         }
 
         ov.classList.add('open');
+        if (window.McqsAdminArchetypes && typeof window.McqsAdminArchetypes.enhanceSplitEditModal === 'function') {
+            window.McqsAdminArchetypes.enhanceSplitEditModal(docId);
+        }
         _refreshSplitEditRightPane();
     }
 
@@ -1149,8 +1160,20 @@
         if (btn) { btn.disabled = true; btn.innerHTML = '💾 Saving...'; }
 
         try {
-            const qHtml = typeof formatMultilineTextToHtml === 'function' ? formatMultilineTextToHtml(snap.question.trim()) : snap.question.trim();
+            let qHtml = typeof formatMultilineTextToHtml === 'function' ? formatMultilineTextToHtml(snap.question.trim()) : snap.question.trim();
             const expHtml = typeof formatMultilineTextToHtml === 'function' ? formatMultilineTextToHtml(snap.explanation.trim()) : snap.explanation.trim();
+            let composedOpts = {
+                A: snap.options.A.trim(),
+                B: snap.options.B.trim(),
+                C: snap.options.C.trim(),
+                D: snap.options.D.trim()
+            };
+            if (window.McqsAdminArchetypes && typeof window.McqsAdminArchetypes.composeFinalEditFieldsForSave === 'function') {
+                const fin = await window.McqsAdminArchetypes.composeFinalEditFieldsForSave();
+                if (fin.passHtml) qHtml = fin.passHtml + qHtml;
+                if (fin.tblHtml) qHtml = qHtml + fin.tblHtml;
+                if (snap.questionType !== 'numerical') composedOpts = fin.composedOpts;
+            }
             const patch = {
                 path: snap.path || loadedItemsCache[docId]?.path || '',
                 questionType: snap.questionType,
@@ -1167,12 +1190,7 @@
                 patch.options = {};
                 patch.correctAnswers = [];
             } else {
-                patch.options = {
-                    A: snap.options.A.trim(),
-                    B: snap.options.B.trim(),
-                    C: snap.options.C.trim(),
-                    D: snap.options.D.trim()
-                };
+                patch.options = composedOpts;
                 patch.correctAnswers = snap.correctAnswers;
             }
 

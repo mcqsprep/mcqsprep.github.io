@@ -5,11 +5,11 @@ let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '150';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '151';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -24,7 +24,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminOSTurbo ? Promise.resolve(true) : loadOne('/js/20-admin-os-turbo.js'),
         window.McqsAdminOSIntel ? Promise.resolve(true) : loadOne('/js/21-admin-os-intel.js'),
         window.McqsAdminStudio2050 ? Promise.resolve(true) : loadOne('/js/22-admin-studio-2050.js'),
-        window.McqsAdminIngestion ? Promise.resolve(true) : loadOne('/js/23-admin-ingestion.js')
+        window.McqsAdminIngestion ? Promise.resolve(true) : loadOne('/js/23-admin-ingestion.js'),
+        window.McqsAdminArchetypes ? Promise.resolve(true) : loadOne('/js/24-admin-archetypes.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }
@@ -4347,7 +4348,9 @@ function isBulkItemReady(item) {
         const numVal = String(item.numericalAnswer ?? '').trim();
         return hasQ && numVal !== '' && !isNaN(Number(numVal));
     }
-    const hasOpts = Boolean(item.options.A.trim() && item.options.B.trim());
+    const hasOptA = Boolean(item.options.A.trim() || item.optionImages?.A?.blob || item.optionImages?.A?.previewUrl);
+    const hasOptB = Boolean(item.options.B.trim() || item.optionImages?.B?.blob || item.optionImages?.B?.previewUrl);
+    const hasOpts = hasOptA && hasOptB;
     const hasAns = Array.isArray(item.correctAnswers) && item.correctAnswers.length > 0;
     return hasQ && hasOpts && hasAns;
 }

@@ -48,6 +48,45 @@ const QUIZ_MATH_DELIMS = [
             border-radius: 6px;
             cursor: zoom-in;
         }
+        .mcq-opt-img-wrap {
+            margin-top: 6px;
+            background: #ffffff;
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-radius: 9px;
+            padding: 6px 8px;
+            display: inline-block;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+        .mcq-opt-img {
+            max-width: 100%;
+            max-height: 145px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            display: block;
+            border-radius: 5px;
+            cursor: zoom-in;
+        }
+        .mcq-passage-box {
+            background: var(--bg-elevated, #0d1527);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            border-left: 4px solid #38bdf8;
+            border-radius: 11px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            font-size: 13.8px;
+            line-height: 1.65;
+            color: var(--text-primary);
+        }
+        .mcq-passage-title {
+            font-size: 11px;
+            font-weight: 900;
+            color: #38bdf8;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
         .mcq-diagrams-row {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -1787,6 +1826,12 @@ function renderQuizInterface() {
 
     mc.querySelectorAll('.mcq-diagram-card img, .mcq-question-text-img-wrap img, .mcq-explanation-img-wrap img').forEach(img => {
         img.onclick = () => openStudentDiagramLightbox(img.src, img.alt || 'Diagram');
+    });
+    mc.querySelectorAll('.mcq-opt-img').forEach(img => {
+        img.onclick = (e) => {
+            e.stopPropagation();
+            openStudentDiagramLightbox(img.src, img.alt || 'Option Image');
+        };
     });
 
     if (typeof renderMathInElement === 'function') {
