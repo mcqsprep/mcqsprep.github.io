@@ -1199,7 +1199,11 @@
                 patch.correctAnswers = snap.correctAnswers;
             }
 
+            const prevDoc = (typeof loadedItemsCache === 'object' && loadedItemsCache[docId]) ? { ...loadedItemsCache[docId] } : null;
             await db.collection('content').doc(docId).update(patch);
+            if (window.McqsAdminMasterSync && typeof window.McqsAdminMasterSync.propagateEditToLinkedCopies === 'function') {
+                await window.McqsAdminMasterSync.propagateEditToLinkedCopies(docId, patch, prevDoc);
+            }
             if (typeof loadedItemsCache === 'object' && loadedItemsCache[docId]) {
                 loadedItemsCache[docId] = { ...loadedItemsCache[docId], ...patch };
             }

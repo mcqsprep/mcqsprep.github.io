@@ -27,11 +27,11 @@ async function resolveAdminWorkspaceRole() {
 }
 
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint && window.McqsAdminLifecycle && window.McqsAdminPaperAssembler) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint && window.McqsAdminLifecycle && window.McqsAdminPaperAssembler && window.McqsAdminMasterSync) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '154';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '155';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -50,7 +50,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminArchetypes ? Promise.resolve(true) : loadOne('/js/24-admin-archetypes.js'),
         window.McqsAdminBlueprint ? Promise.resolve(true) : loadOne('/js/25-admin-blueprint.js'),
         window.McqsAdminLifecycle ? Promise.resolve(true) : loadOne('/js/26-admin-lifecycle.js'),
-        window.McqsAdminPaperAssembler ? Promise.resolve(true) : loadOne('/js/27-admin-paper-assembler.js')
+        window.McqsAdminPaperAssembler ? Promise.resolve(true) : loadOne('/js/27-admin-paper-assembler.js'),
+        window.McqsAdminMasterSync ? Promise.resolve(true) : loadOne('/js/28-admin-master-sync.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }
@@ -5513,6 +5514,7 @@ async function generateAutoMixedQuestionsForSubtopic() {
                 const newDocRef = db.collection('content').doc();
                 addBatch.set(newDocRef, {
                     type: 'mcq',
+                    sourceDocId: q.sourceDocId || q.id,
                     path: mixedPath,
                     level: 'Mixed',
                     sourceDifficulty: q.sourceLevel || q.level || 'Mixed',
@@ -5970,7 +5972,12 @@ async function saveEditedMCQ() {
 
    const pyqTag = (document.getElementById('editPyqTag')?.value || '').trim();
     const ncertRef = (document.getElementById('editNcertRef')?.value || '').trim();
-    await db.collection('content').doc(docId).update({ question, options, correctAnswers, explanation, level, pyqTag, ncertRef });
+    const prevDoc = (typeof loadedItemsCache === 'object' && loadedItemsCache[docId]) ? { ...loadedItemsCache[docId] } : null;
+    const editPatch = { question, options, correctAnswers, explanation, level, pyqTag, ncertRef };
+    await db.collection('content').doc(docId).update(editPatch);
+    if (window.McqsAdminMasterSync && typeof window.McqsAdminMasterSync.propagateEditToLinkedCopies === 'function') {
+        await window.McqsAdminMasterSync.propagateEditToLinkedCopies(docId, editPatch, prevDoc);
+    }
     if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
     closeEditModal();
     showNotification('✅ Saved!');

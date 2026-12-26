@@ -5867,3 +5867,44 @@ window.McqsSyllabusRationalizer = (function initMcqsSyllabusRationalizerV1() {
 
     return { isPathOutOfSyllabus, isQuestionOutOfSyllabus, renderBadgeHtml };
 })();
+
+// ==========================================
+// MILESTONE A6: ULTRA-LIGHT QUESTION PSYCHOMETRIC TELEMETRY (WRONG-KEY & DIFFICULTY RADAR)
+// Batched silently on Quiz/CBT submit for signed-in users; fails silently if offline/rules locked
+// ==========================================
+window.McqsQuestionTelemetry = (function initMcqsQuestionTelemetryV1() {
+    async function recordBatch(entries = []) {
+        const u = (typeof auth !== 'undefined' && auth.currentUser) || window.currentUser || null;
+        if (!u || typeof db === 'undefined' || navigator.onLine === false) return;
+        if (!Array.isArray(entries) || !entries.length) return;
+
+        try {
+            // Cap at 50 items per batch for zero UI lag & low write footprint
+            const slice = entries.filter(e => e && e.id).slice(0, 50);
+            if (!slice.length) return;
+            const batch = db.batch();
+            slice.forEach(item => {
+                const ref = db.collection('question_stats').doc(String(item.id));
+                const patch = {
+                    attempts: firebase.firestore.FieldValue.increment(1),
+                    correct: firebase.firestore.FieldValue.increment(item.isCorrect ? 1 : 0),
+                    wrong: firebase.firestore.FieldValue.increment(item.isCorrect ? 0 : 1),
+                    totalTimeSec: firebase.firestore.FieldValue.increment(Math.min(600, Math.max(0, Math.round(Number(item.timeSec) || 0)))),
+                    path: String(item.path || '').slice(0, 180),
+                    level: String(item.level || '').slice(0, 20),
+                    lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+                };
+                const pick = String(item.pickedOption || '').trim().toUpperCase();
+                if (['A', 'B', 'C', 'D'].includes(pick)) {
+                    patch['opt' + pick] = firebase.firestore.FieldValue.increment(1);
+                }
+                batch.set(ref, patch, { merge: true });
+            });
+            await batch.commit();
+        } catch (e) {
+            // Silent no-op so student UX is never impacted
+        }
+    }
+
+    return { recordBatch };
+})();

@@ -17,7 +17,8 @@
             label: 'OVERVIEW',
             items: [
                 { id: 'mission', icon: '⚡', label: 'Mission Control', hint: 'Executive Cockpit & Health' },
-                { id: 'intel', icon: '📡', label: 'Content Intelligence', hint: 'Gap Radar & Coverage Heatmap' }
+                { id: 'intel', icon: '📡', label: 'Content Intelligence', hint: 'Gap Radar & Coverage Heatmap' },
+                { id: 'master-sync', icon: '🔄', label: 'Master Sync & Radar', hint: 'Cross-Exam Clone, Link Audit & Wrong-Key Radar' }
             ]
         },
         {
@@ -640,6 +641,8 @@
                     <div id="admin-flash-verify-view" style="display:${activeTab === 'flash-verify' ? 'block' : 'none'};"></div>
                     <!-- 0G. VISUAL PAPER BLUEPRINT ASSEMBLER (MILESTONE A5) -->
                     <div id="admin-paper-assembler-view" style="display:${activeTab === 'paper-assembler' ? 'block' : 'none'};"></div>
+                    <!-- 0H. CROSS-EXAM MASTER SYNC, ASSET SCANNER & EMPIRICAL RADAR (MILESTONE A6) -->
+                    <div id="admin-master-sync-view" style="display:${activeTab === 'master-sync' ? 'block' : 'none'};"></div>
         `;
     }
 
@@ -1294,6 +1297,9 @@
         }
         if (window.McqsAdminPaperAssembler && typeof window.McqsAdminPaperAssembler.mountForTab === 'function') {
             window.McqsAdminPaperAssembler.mountForTab(activeTab);
+        }
+        if (window.McqsAdminMasterSync && typeof window.McqsAdminMasterSync.mountForTab === 'function') {
+            window.McqsAdminMasterSync.mountForTab(activeTab);
         }
     }
 

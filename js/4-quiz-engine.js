@@ -2252,6 +2252,23 @@ async function submitQuiz(skipConfirm = false) {
     const totalFocusSec = Math.round(Object.values(timeSpent || {}).reduce((a, ms) => a + (Number(ms) || 0), 0) / 1000);
     window.McqsStudyPlanner.logTestSession({ items: logItems, correct: correctCount, wrong: wrongCount, focusSec: totalFocusSec });
 }
+if (window.McqsQuestionTelemetry && typeof window.McqsQuestionTelemetry.recordBatch === 'function') {
+    const telEntries = [];
+    (currentQuestions || []).forEach(q => {
+        const ans = userAnswers ? userAnswers[q.id] : undefined;
+        if (ans !== undefined && ans !== null && String(ans).trim() !== '') {
+            telEntries.push({
+                id: q.id,
+                isCorrect: _qeIsAnsweredCorrectly(q, ans),
+                pickedOption: q.questionType === 'numerical' ? '' : String(ans),
+                timeSec: Math.round((Number(timeSpent?.[q.id]) || 0) / 1000),
+                path: q.path || currentQuizPath || '',
+                level: q.level || ''
+            });
+        }
+    });
+    window.McqsQuestionTelemetry.recordBatch(telEntries);
+}
 currentPracticeMode = 'timed';
 instantRevealedMap = {};
 _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown);

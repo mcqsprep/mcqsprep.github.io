@@ -1908,6 +1908,23 @@
             });
             window.McqsStudyPlanner.logTestSession({ items: cbtLogItems, correct: correctCount, wrong: wrongCount, focusSec: totalTimeTaken });
         }
+        if (window.McqsQuestionTelemetry && typeof window.McqsQuestionTelemetry.recordBatch === 'function') {
+            const cbtTel = [];
+            _state.questions.forEach(q => {
+                const ev = evalMap[q.id];
+                if (ev && ev.evaluated) {
+                    cbtTel.push({
+                        id: q.id,
+                        isCorrect: Boolean(ev.isCorrect),
+                        pickedOption: q.questionType === 'numerical' ? '' : String(ev.uAns || ''),
+                        timeSec: Math.round((Number(_state.timeSpent?.[q.id]) || 0) / 1000),
+                        path: q.path || _state.config?.quizPath || '',
+                        level: q.level || ''
+                    });
+                }
+            });
+            window.McqsQuestionTelemetry.recordBatch(cbtTel);
+        }
 
         _renderScorecard();
     }

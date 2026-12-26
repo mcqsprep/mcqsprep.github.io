@@ -1232,6 +1232,9 @@
                     db.collection('content').doc(q.id).update(patch),
                     db.collection(active.col).doc(active.id).update({ status: 'resolved', seenByStudent: false })
                 ]);
+                if (window.McqsAdminMasterSync && typeof window.McqsAdminMasterSync.propagateEditToLinkedCopies === 'function') {
+                    await window.McqsAdminMasterSync.propagateEditToLinkedCopies(q.id, patch, q);
+                }
                 if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
                 active.status = 'resolved';
                 showNotification('✅ MCQ fixed & student ticket resolved!');
