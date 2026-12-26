@@ -2255,6 +2255,49 @@ window.McqsNotifCenter = (function initMcqsNotifCenter() {
 // Change this single line anytime if you create a different support email or custom domain email:
 window.MCQS_SUPPORT_EMAIL = 'mcqsprepsupport@gmail.com';
 
+// PC-Only Left ☰ Drawer Controller + Shared Top Goals Row Helper (v156)
+window.__ensureMcqsTopGoalsRow = function(mc) {
+    if (!mc) return null;
+    let row = document.getElementById('mcqsHomeTopGoalsRow');
+    if (!row || !mc.contains(row)) {
+        if (row) row.remove();
+        row = document.createElement('div');
+        row.id = 'mcqsHomeTopGoalsRow';
+        row.className = 'mcqs-top-goals-row';
+        mc.insertAdjacentElement('afterbegin', row);
+    }
+    return row;
+};
+
+window.togglePcLeftDrawer = function(forceState) {
+    const drawer = document.getElementById('pcLeftDrawer');
+    const backdrop = document.getElementById('pcLeftDrawerBackdrop');
+    if (!drawer || !backdrop) return;
+    const nextOpen = typeof forceState === 'boolean' ? forceState : !drawer.classList.contains('open');
+    drawer.classList.toggle('open', nextOpen);
+    backdrop.classList.toggle('open', nextOpen);
+    if (nextOpen) {
+        const pm = document.getElementById('profileMenu');
+        if (pm) pm.classList.remove('active');
+        if (window.McqsNotifCenter && typeof window.McqsNotifCenter.close === 'function') {
+            window.McqsNotifCenter.close();
+        }
+    }
+};
+
+if (!window._mcqsPcDrawerEscBound) {
+    window._mcqsPcDrawerEscBound = true;
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            const d = document.getElementById('pcLeftDrawer');
+            if (d && d.classList.contains('open')) window.togglePcLeftDrawer(false);
+        }
+    });
+    window.addEventListener('mcqs:routechange', () => window.togglePcLeftDrawer(false));
+}
+
+window.McqsOnboarding = (function initMcqsOnboardingV1() {
+
 window.McqsOnboarding = (function initMcqsOnboardingV1() {
     const GOAL_KEY_PREFIX = 'mcqsprep_study_goal_v1_';
     const GOAL_DISMISSED_KEY = 'mcqsprep_goal_prompt_dismissed_v1';
@@ -2588,20 +2631,20 @@ window.McqsOnboarding = (function initMcqsOnboardingV1() {
 
         return `
             <section id="mcqsGoalCountdownBanner" aria-label="Live Exam Countdown">
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:210px; flex:1;">
-                    <span style="font-size:24px; line-height:1;">${window.escapeHtml(goal.icon || '🎯')}</span>
-                    <div>
+                <div class="goal-banner-left" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:210px; flex:1;">
+                    <span class="goal-banner-icon" style="font-size:24px; line-height:1; flex-shrink:0;">${window.escapeHtml(goal.icon || '🎯')}</span>
+                    <div style="min-width:0; flex:1;">
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span style="font-size:15px; font-weight:900;">${window.escapeHtml(goal.label)}</span>
+                            <span class="goal-banner-title" style="font-size:15px; font-weight:900;">${window.escapeHtml(goal.label)}</span>
                             <span class="goal-days-pill">${countdownText}</span>
                         </div>
-                        <div style="font-size:12px; opacity:0.82; margin-top:2px;">
+                        <div class="goal-banner-sub" style="font-size:12px; opacity:0.82; margin-top:2px;">
                             ${goal.targetScore ? `Target Score: <b>${window.escapeHtml(goal.targetScore)}</b>` : 'Stay consistent with 10+ MCQs daily'}
                             ${goal.targetDate ? ` • Exam Date: ${window.escapeHtml(goal.targetDate)}` : ''}
                         </div>
                     </div>
                 </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <div style="display:flex; gap:7px; flex-wrap:nowrap; align-items:center; flex-shrink:0;">
                     <button type="button" class="goal-cta-btn" onclick="window.McqsOnboarding.launchTargetExam()">🚀 Practice ${window.escapeHtml(goal.shortLabel || 'Exam')}</button>
                     <button type="button" class="goal-edit-btn" onclick="window.McqsOnboarding.openGoalModal()">✏️ Edit Goal</button>
                 </div>
@@ -2645,7 +2688,8 @@ window.McqsOnboarding = (function initMcqsOnboardingV1() {
         if (oldBanner) oldBanner.remove();
         const bannerHtml = _buildCountdownBannerHtml();
         if (bannerHtml) {
-            mc.insertAdjacentHTML('afterbegin', bannerHtml);
+            const topRow = typeof window.__ensureMcqsTopGoalsRow === 'function' ? window.__ensureMcqsTopGoalsRow(mc) : mc;
+            topRow.insertAdjacentHTML('afterbegin', bannerHtml);
         }
 
         // 2. Mount clean SEO Trust Footer at bottom of Home
@@ -4841,7 +4885,7 @@ window.McqsStudyPlanner = (function initMcqsStudyPlannerCoreV1() {
 
         const stripHtml = `
             <section id="mcqsDailyGoalStrip" aria-label="Today's Study Goal" style="width:100%; max-width:1220px; margin:0 auto 12px auto; box-sizing:border-box; background:${bg}; border:1px solid ${border}; border-radius:14px; padding:10px 15px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; color:${txtCol};">
-                <div style="display:flex; align-items:center; gap:11px; flex:1; min-width:210px;">
+                <div class="daily-strip-left" style="display:flex; align-items:center; gap:11px; flex:1; min-width:210px;">
                     <div style="position:relative; width:36px; height:36px; flex-shrink:0;">
                         <svg width="36" height="36" viewBox="0 0 36 36" style="transform:rotate(-90deg);">
                             <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4"/>
@@ -4849,19 +4893,19 @@ window.McqsStudyPlanner = (function initMcqsStudyPlannerCoreV1() {
                         </svg>
                         <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:900;">${pct}%</span>
                     </div>
-                    <div style="min-width:0;">
-                        <div style="font-size:13px; font-weight:900;">Today's Goal: <span style="color:${pct >= 100 ? '#10b981' : '#f97316'};">${today.mcqs}/${st.dailyMcqGoal} MCQs</span> &nbsp;•&nbsp; ⏱️ <span>${today.focusMin}m Focus</span></div>
-                        <div style="font-size:11.5px; color:${subCol};">${pct >= 100 ? '🎉 Daily goal crushed! Keep your streak unstoppable.' : `${Math.max(0, st.dailyMcqGoal - today.mcqs)} more MCQs to hit today's target`}</div>
+                    <div style="min-width:0; flex:1;">
+                        <div class="daily-strip-title" style="font-size:13px; font-weight:900;">Today's Goal: <span style="color:${pct >= 100 ? '#10b981' : '#f97316'};">${today.mcqs}/${st.dailyMcqGoal} MCQs</span> &nbsp;•&nbsp; ⏱️ <span>${today.focusMin}m Focus</span></div>
+                        <div class="daily-strip-sub" style="font-size:11.5px; color:${subCol};">${pct >= 100 ? '🎉 Daily goal crushed! Keep your streak unstoppable.' : `${Math.max(0, st.dailyMcqGoal - today.mcqs)} more MCQs to hit today's target`}</div>
                     </div>
                 </div>
-                <div style="display:flex; gap:7px; flex-wrap:wrap;">
-                    <button type="button" onclick="if(typeof window.openStudyPlanner==='function') window.openStudyPlanner();" style="border:none; border-radius:9px; padding:7px 12px; font-size:12px; font-weight:900; cursor:pointer; font-family:inherit; background:linear-gradient(135deg, #f97316, #ea580c); color:#ffffff;">🍅 Focus Timer &amp; Planner &rarr;</button>
+                <div style="display:flex; gap:7px; flex-wrap:nowrap; flex-shrink:0;">
+                    <button type="button" class="daily-strip-cta" onclick="if(typeof window.openStudyPlanner==='function') window.openStudyPlanner();" style="border:none; border-radius:9px; padding:7px 12px; font-size:12px; font-weight:900; cursor:pointer; font-family:inherit; background:linear-gradient(135deg, #f97316, #ea580c); color:#ffffff;">🍅 Focus Timer &amp; Planner &rarr;</button>
                 </div>
             </section>
         `;
 
-        const goalBanner = document.getElementById('mcqsGoalCountdownBanner');
-        if (goalBanner) goalBanner.insertAdjacentHTML('afterend', stripHtml);
+        const topRow = typeof window.__ensureMcqsTopGoalsRow === 'function' ? window.__ensureMcqsTopGoalsRow(mc) : null;
+        if (topRow) topRow.insertAdjacentHTML('beforeend', stripHtml);
         else mc.insertAdjacentHTML('afterbegin', stripHtml);
     }
 
@@ -5780,7 +5824,7 @@ window.McqsLiveAitsBanner = (function initMcqsLiveAitsBanner() {
             </section>
         `;
 
-        const anchor = document.getElementById('mcqsDailyGoalStrip') || document.getElementById('mcqsGoalCountdownBanner');
+        const anchor = document.getElementById('mcqsHomeTopGoalsRow') || document.getElementById('mcqsDailyGoalStrip') || document.getElementById('mcqsGoalCountdownBanner');
         if (anchor) anchor.insertAdjacentHTML('afterend', html);
         else mc.insertAdjacentHTML('afterbegin', html);
     }
