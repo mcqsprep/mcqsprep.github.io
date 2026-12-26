@@ -2297,8 +2297,6 @@ if (!window._mcqsPcDrawerEscBound) {
 }
 
 window.McqsOnboarding = (function initMcqsOnboardingV1() {
-
-window.McqsOnboarding = (function initMcqsOnboardingV1() {
     const GOAL_KEY_PREFIX = 'mcqsprep_study_goal_v1_';
     const GOAL_DISMISSED_KEY = 'mcqsprep_goal_prompt_dismissed_v1';
 
