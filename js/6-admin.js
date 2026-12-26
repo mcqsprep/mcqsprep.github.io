@@ -27,11 +27,11 @@ async function resolveAdminWorkspaceRole() {
 }
 
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint && window.McqsAdminLifecycle) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint && window.McqsAdminLifecycle && window.McqsAdminPaperAssembler) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
-    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '153';
+    const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '154';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${encodeURIComponent(ver)}`;
@@ -49,7 +49,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminIngestion ? Promise.resolve(true) : loadOne('/js/23-admin-ingestion.js'),
         window.McqsAdminArchetypes ? Promise.resolve(true) : loadOne('/js/24-admin-archetypes.js'),
         window.McqsAdminBlueprint ? Promise.resolve(true) : loadOne('/js/25-admin-blueprint.js'),
-        window.McqsAdminLifecycle ? Promise.resolve(true) : loadOne('/js/26-admin-lifecycle.js')
+        window.McqsAdminLifecycle ? Promise.resolve(true) : loadOne('/js/26-admin-lifecycle.js'),
+        window.McqsAdminPaperAssembler ? Promise.resolve(true) : loadOne('/js/27-admin-paper-assembler.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }

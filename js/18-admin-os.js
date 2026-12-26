@@ -48,6 +48,7 @@
         {
             label: 'LIVE OPS & SYSTEM',
             items: [
+                { id: 'paper-assembler', icon: '🧾', label: 'Paper Assembler', hint: 'Part-Syllabus AITS, Mocks & Printable PDF' },
                 { id: 'live-aits', icon: '🔴', label: 'Live AITS', hint: 'Sunday All-India CBT Scheduler' },
                 { id: 'broadcasts', icon: '📢', label: 'Broadcasts', hint: 'In-App Bell Announcements' },
                 { id: 'users', icon: '👥', label: 'Users & Traffic', hint: 'Visitors, Installs & Students' },
@@ -637,6 +638,8 @@
                     <div id="admin-blueprint-view" style="display:${activeTab === 'blueprint' ? 'block' : 'none'};"></div>
                     <!-- 0F. FLASH-VERIFY QC & FACULTY CONTRIBUTOR HUB (MILESTONE A4) -->
                     <div id="admin-flash-verify-view" style="display:${activeTab === 'flash-verify' ? 'block' : 'none'};"></div>
+                    <!-- 0G. VISUAL PAPER BLUEPRINT ASSEMBLER (MILESTONE A5) -->
+                    <div id="admin-paper-assembler-view" style="display:${activeTab === 'paper-assembler' ? 'block' : 'none'};"></div>
         `;
     }
 
@@ -1288,6 +1291,9 @@
         }
         if (window.McqsAdminLifecycle && typeof window.McqsAdminLifecycle.mountForTab === 'function') {
             window.McqsAdminLifecycle.mountForTab(activeTab);
+        }
+        if (window.McqsAdminPaperAssembler && typeof window.McqsAdminPaperAssembler.mountForTab === 'function') {
+            window.McqsAdminPaperAssembler.mountForTab(activeTab);
         }
     }
 
