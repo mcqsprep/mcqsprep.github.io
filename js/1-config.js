@@ -1121,12 +1121,18 @@ if (!firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
 }
 
-// Milestone P6: Firebase App Check (reCAPTCHA v3)
-// Paste your free reCAPTCHA v3 Site Key from Firebase Console -> App Check when ready to enforce:
-window.MCQS_RECAPTCHA_V3_SITE_KEY = '';
+// Milestone P6: Firebase App Check — Google Cloud Fraud Defense (reCAPTCHA Enterprise)
+window.MCQS_RECAPTCHA_ENTERPRISE_SITE_KEY = '6LeUVVEuAAAAAA1PWU-jGt8KR6ttNT9_3RCL4tOu';
 try {
-    if (window.MCQS_RECAPTCHA_V3_SITE_KEY && typeof firebase.appCheck === 'function') {
-        firebase.appCheck().activate(window.MCQS_RECAPTCHA_V3_SITE_KEY, true);
+    if (
+        window.MCQS_RECAPTCHA_ENTERPRISE_SITE_KEY &&
+        typeof firebase.appCheck === 'function' &&
+        typeof firebase.appCheck.ReCaptchaEnterpriseProvider === 'function'
+    ) {
+        firebase.appCheck().activate(
+            new firebase.appCheck.ReCaptchaEnterpriseProvider(window.MCQS_RECAPTCHA_ENTERPRISE_SITE_KEY),
+            true
+        );
     }
 } catch (appCheckErr) {}
 
