@@ -1119,3 +1119,78 @@
     .cw-multi-grid { grid-template-columns: 1fr; max-height: 250px; }
     .ad-telemetry-hero { grid-template-columns: 1fr; justify-items: center; }
 }
+
+/* ==========================================================================
+   10. UNIFIED LUCIDE SVG ICON SYSTEM (1.75px Stroke + Semantic Status Tints)
+   ========================================================================== */
+.mcqs-ic {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+.mcqs-ic-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+/* Strict Semantic Status Icon Tints */
+.mcqs-ic-accent  { color: var(--accent-primary); }
+.mcqs-ic-success { color: var(--status-success); }
+.mcqs-ic-warning { color: var(--status-warning); }
+.mcqs-ic-danger  { color: var(--status-danger); }
+.mcqs-ic-info    { color: var(--status-info); }
+.mcqs-ic-muted   { color: var(--text-secondary); }
+
+/* Clean Optical Alignment Across Navbars, Drawers, Profile Menu & Badges */
+.logo-container {
+    gap: 7px;
+}
+.rating-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.nav-streak-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.profile-menu-item {
+    gap: 10px;
+}
+.profile-menu-item .mcqs-ic-slot {
+    color: var(--text-secondary);
+    transition: color 0.14s ease;
+}
+.profile-menu-item:hover .mcqs-ic-slot {
+    color: var(--accent-primary);
+}
+.pc-left-drawer-item > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.pc-left-drawer-item .mcqs-ic-slot {
+    color: var(--text-secondary);
+    transition: color 0.14s ease;
+}
+.pc-left-drawer-item:hover .mcqs-ic-slot {
+    color: var(--accent-primary);
+}
+.pc-left-drawer-item .mcqs-ic-danger,
+.profile-menu-item .mcqs-ic-danger {
+    color: var(--status-danger);
+}
+#ai-floating-btn {
+    gap: 7px;
+}
+.mobile-web-subnav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
