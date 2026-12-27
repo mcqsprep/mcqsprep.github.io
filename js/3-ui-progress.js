@@ -1880,7 +1880,9 @@ async function fetchLiveLeaderboard(category) {
         return;
     }
 
-    mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding:40px;"><h2 class="section-title" style="justify-content:center;">🏆 Verifying Eligibility & Loading ${cleanCategory} Ranks...</h2></div>`;
+    mc.innerHTML = window.McqsSkeleton
+        ? window.McqsSkeleton.leaderboard(cleanCategory + ' Leaderboard')
+        : `<div class="card page-transition" style="text-align:center; padding:40px;"><h2 class="section-title" style="justify-content:center;">Loading ${cleanCategory} Ranks...</h2></div>`;
 
     try {
         const CACHE_KEY = `mcqs_lb_cache_v2_${category}`;
@@ -9525,7 +9527,9 @@ function getStudentProgressSummaryForApp(examPrefix = '') {
 
         const mc = document.getElementById('dynamic-content');
         if (!mc) return;
-        mc.innerHTML = `<div class="ad-top-bar page-transition" style="text-align:center; padding:32px;"><h3 style="color:var(--text-primary);">📊 Loading ${displayCategory} Diagnostics...</h3></div>`;
+        mc.innerHTML = window.McqsSkeleton
+            ? window.McqsSkeleton.dashboard(displayCategory + ' Diagnostics')
+            : `<div class="ad-top-bar page-transition" style="text-align:center; padding:32px;"><h3 style="color:var(--text-primary);">Loading ${displayCategory} Diagnostics...</h3></div>`;
 
         try {
             const snap = await db.collection('leaderboards').where('userId', '==', currentUser.uid).get();
@@ -11361,7 +11365,9 @@ renderSaAppCustomMockCard();
             return;
         }
 
-        mc.innerHTML = `<div class="mv-shell page-transition">${headerHtml(`Loading ${savedBookmarks.length} saved question${savedBookmarks.length === 1 ? '' : 's'}...`)}</div>`;
+        mc.innerHTML = window.McqsSkeleton
+            ? window.McqsSkeleton.list('Saved Bookmarks', Math.min(4, savedBookmarks.length))
+            : `<div class="mv-shell page-transition">${headerHtml('Loading saved questions...')}</div>`;
 
         try {
             const allDocs = [];
@@ -11691,9 +11697,12 @@ renderSaAppCustomMockCard();
                 return;
             }
 
-            mc.innerHTML = `<div class="mv-shell page-transition">${head('Loading your saved AI explanations...')}</div>`;
+            mc.innerHTML = window.McqsSkeleton
+                ? window.McqsSkeleton.list('Personal Doubt Diary', 3)
+                : `<div class="mv-shell page-transition">${head('Loading your saved AI explanations...')}</div>`;
 
             try {
+                if (window.McqsPerf) await window.McqsPerf.ensureMarked();
                 const snap = await db.collection('ai_doubt_diary').where('userId', '==', currentUser.uid).limit(50).get();
                 const items = [];
                 snap.forEach(doc => items.push({ id: doc.id, ...doc.data() }));

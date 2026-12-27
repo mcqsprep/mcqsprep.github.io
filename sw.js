@@ -1,25 +1,32 @@
 // ==========================================
-// MCQsPrep Service Worker — Phase 5.2 (v163)
-// Supports: Offline Shell, Persistent Offline Diagram Media, KaTeX Offline Fonts,
-//           Safe Response Fallbacks & Unified Background FCM / Web Push
+// MCQsPrep Service Worker — Milestone P3 (v164)
+// Sub-Second Cache-First Versioned Assets, Modular CSS/JS Precache,
+// Persistent Offline Media, Lazy CDN Caching & Deterministic App Update Toast
 // ==========================================
-const CACHE_NAME = 'mcqsprep-cache-v163';
+const CACHE_NAME = 'mcqsprep-cache-v164';
 const OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 const CDN_STATIC_CACHE = 'mcqsprep-cdn-static-v1';
 
 const ASSETS = [
     '/',
     '/index.html',
-    '/style.css?v=32',
     '/manifest.json',
     '/icon-192.png',
     '/icon-512.png',
-    '/js/1-config.js?v=163',
-    '/js/2-auth-router.js?v=163',
-    '/js/3-ui-progress.js?v=163',
-    '/js/4-quiz-engine.js?v=163',
-    '/js/5-ai-tutor.js?v=163',
-    '/js/9-offline-reminders.js?v=163'
+    '/style.css?v=33',
+    '/css/tokens.css?v=164',
+    '/css/layout.css?v=164',
+    '/css/components.css?v=164',
+    '/css/themes.css?v=164',
+    '/js/0-icons.js?v=164',
+    '/js/0b-native-ux.js?v=164',
+    '/js/0c-perf-engine.js?v=164',
+    '/js/1-config.js?v=164',
+    '/js/2-auth-router.js?v=164',
+    '/js/3-ui-progress.js?v=164',
+    '/js/4-quiz-engine.js?v=164',
+    '/js/5-ai-tutor.js?v=164',
+    '/js/9-offline-reminders.js?v=164'
 ];
 
 self.addEventListener('message', (event) => {
@@ -32,7 +39,7 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
     );
-    self.skipWaiting();
+    // Do NOT force skipWaiting() here so Milestone P4's "New version ready — Tap to Refresh" toast activates cleanly
 });
 
 self.addEventListener('activate', (event) => {
@@ -50,14 +57,17 @@ self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     const url = event.request.url || '';
 
-    // Never intercept non-HTTP(S) extension URLs, live Firebase APIs, Cloudflare Workers, or Google Docs viewer
+    // Never intercept non-HTTP(S) extensions, live Firebase APIs, App Check/reCAPTCHA, Workers, or Google Docs viewer
     if (
         (!url.startsWith('http://') && !url.startsWith('https://')) ||
         url.includes('firestore.googleapis.com') ||
         url.includes('identitytoolkit.googleapis.com') ||
         url.includes('securetoken.googleapis.com') ||
+        url.includes('firebaseappcheck.googleapis.com') ||
         url.includes('fcmregistrations.googleapis.com') ||
         url.includes('firebaseinstallations.googleapis.com') ||
+        url.includes('google.com/recaptcha') ||
+        url.includes('recaptcha.net') ||
         url.includes('.workers.dev') ||
         url.includes('docs.google.com')
     ) {
@@ -86,10 +96,12 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Static CDN assets (KaTeX, DOMPurify, Firebase SDK) — Cache-first
+    // 2. Static CDN assets (Firebase SDK, DOMPurify, Lazy KaTeX, Lazy Marked, Lazy Cropper) — Cache-first
     if (
         url.includes('cdn.jsdelivr.net/npm/katex') ||
+        url.includes('cdn.jsdelivr.net/npm/marked') ||
         url.includes('cdn.jsdelivr.net/npm/dompurify') ||
+        url.includes('cdnjs.cloudflare.com/ajax/libs/cropperjs') ||
         url.includes('www.gstatic.com/firebasejs/')
     ) {
         event.respondWith(
@@ -110,7 +122,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 3. Page Navigations — Network-first with guaranteed Response fallback
+    // 3. Page Navigations — Network-first with guaranteed offline shell fallback
     if (event.request.mode === 'navigate') {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
@@ -134,10 +146,12 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 4. Core JS & CSS — Network-first with guaranteed Response fallback
-    if (url.includes('/js/') || url.includes('/style.css') || url.endsWith('/index.html')) {
+    // 4. Versioned Local JS & CSS (?v=...) — Cache-First (0ms repeat boot; version query busts cache cleanly)
+    if (url.includes('/js/') || url.includes('/css/') || url.includes('/style.css')) {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
+                const exactHit = await cache.match(event.request, { ignoreSearch: false });
+                if (exactHit) return exactHit;
                 try {
                     const networkResponse = await fetch(event.request);
                     if (networkResponse && networkResponse.status === 200) {
@@ -145,8 +159,8 @@ self.addEventListener('fetch', (event) => {
                     }
                     return networkResponse;
                 } catch (err) {
-                    const cachedAsset = await cache.match(event.request, { ignoreSearch: true });
-                    return cachedAsset || new Response('', { status: 503 });
+                    const fallback = await cache.match(event.request, { ignoreSearch: true });
+                    return fallback || new Response('', { status: 503 });
                 }
             })
         );

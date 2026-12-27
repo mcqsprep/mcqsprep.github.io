@@ -362,10 +362,9 @@ window.launchFolderAsTimedCbt = async function(optionalPathStr) {
 
     const mc = document.getElementById('dynamic-content');
     if (mc) {
-        mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding:45px 20px;">
-            <h2 class="section-title" style="justify-content:center;">🖥️ Preparing NTA CBT Paper...</h2>
-            <p style="color:var(--text-muted);">Loading questions for ${window.escapeHtml ? window.escapeHtml(targetPath) : targetPath}...</p>
-        </div>`;
+        mc.innerHTML = window.McqsSkeleton
+            ? window.McqsSkeleton.quiz('Preparing NTA CBT Paper...')
+            : `<div class="card page-transition" style="text-align:center; padding:45px 20px;"><p style="color:var(--text-muted);">Preparing NTA CBT Paper...</p></div>`;
     }
 
     try {
@@ -781,10 +780,9 @@ async function _initiateQuizEngine(optionalPathString) {
         ? `${cleanExamName} Daily Quiz`
         : originalPath.replace(/^\d+\.\s*/, '');
 
-    mc.innerHTML = `<div class="card page-transition" style="text-align:center; padding: 50px 20px;">
-        <h2 class="section-title" style="justify-content:center;">⚙️ Preparing Practice Session...</h2>
-        <p style="color:var(--text-muted);">Loading questions for ${window.escapeHtml ? window.escapeHtml(displayLabel) : displayLabel}...</p>
-    </div>`;
+    mc.innerHTML = window.McqsSkeleton
+        ? window.McqsSkeleton.quiz('Preparing ' + displayLabel)
+        : `<div class="card page-transition" style="text-align:center; padding: 50px 20px;"><p style="color:var(--text-muted);">Loading questions...</p></div>`;
 
     try {
         const shuffleInPlace = (arr) => {
@@ -1889,15 +1887,34 @@ function selectOption(opt) {
         return;
     }
 
-    if (userAnswers[q.id] === opt) {
+    const nextChoice = (userAnswers[q.id] === opt) ? null : opt;
+    if (nextChoice === null) {
         delete userAnswers[q.id];
     } else {
-        userAnswers[q.id] = opt;
+        userAnswers[q.id] = nextChoice;
     }
     if (typeof window.saveLiveQuizSessionProgress === 'function') {
         window.saveLiveQuizSessionProgress();
     }
-    renderQuizInterface();
+
+    // Milestone P3: Targeted DOM diffing (updates only option highlight + counters in <2ms, no KaTeX/HTML rebuild)
+    ['A', 'B', 'C', 'D'].forEach(letter => {
+        const el = document.getElementById('quizOpt_' + letter);
+        if (el) el.classList.toggle('selected', letter === nextChoice);
+    });
+
+    const total = currentQuestions.length;
+    let attemptedCount = 0;
+    for (let i = 0; i < total; i++) {
+        const v = userAnswers[currentQuestions[i].id];
+        if (v !== undefined && v !== null && String(v).trim() !== '') attemptedCount++;
+    }
+    const pill = document.getElementById('quizAttemptedPill');
+    if (pill) pill.textContent = `${attemptedCount}/${total} Answered`;
+    const palPill = document.querySelector('#mcqsPaletteShell .mcqs-palette-pill');
+    if (palPill) palPill.textContent = `${attemptedCount} / ${total} Answered`;
+    const subBtn = document.getElementById('btnAnytimeSubmit');
+    if (subBtn) subBtn.textContent = `✅ Submit (${attemptedCount}/${total})`;
 }
 
 function selectNumericalAnswer(val) {
@@ -1987,6 +2004,14 @@ if (!window._mcqsQuizShortcutsBound) {
         const q = currentQuestions[currentIndex];
         if (!q) return;
 
+        if (e.key === 'Enter' && currentPracticeMode === 'instant' && instantRevealedMap[q.id]) {
+            e.preventDefault();
+            if (currentIndex < currentQuestions.length - 1) nextQuestion();
+            return;
+        }
+        // When Milestone P4's McqsNativeUX is active, it handles 1-4 / A-D / N / P / Arrows / Bookmark cleanly without duplicates
+        if (window.McqsNativeUX) return;
+
         const keyMap = { '1': 'A', '2': 'B', '3': 'C', '4': 'D', 'a': 'A', 'b': 'B', 'c': 'C', 'd': 'D' };
         const mapped = keyMap[String(e.key || '').toLowerCase()];
         if (mapped && q.questionType !== 'numerical' && q.options && q.options[mapped]) {
@@ -2000,9 +2025,6 @@ if (!window._mcqsQuizShortcutsBound) {
         } else if (e.key === 'ArrowLeft') {
             e.preventDefault();
             prevQuestion();
-        } else if (e.key === 'Enter' && currentPracticeMode === 'instant' && instantRevealedMap[q.id]) {
-            e.preventDefault();
-            if (currentIndex < currentQuestions.length - 1) nextQuestion();
         }
     });
 }

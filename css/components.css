@@ -1358,3 +1358,37 @@ body.mcqs-is-installed-mobile-pwa .mcqs-update-toast {
 @media (max-width: 860px) {
     .mcqs-kbd-hint-bar { display: none !important; }
 }
+
+/* ==========================================================================
+   12. MILESTONE P3: EXACT-LAYOUT SHIMMER SKELETONS (CLS < 0.02)
+   ========================================================================== */
+.mcqs-skel-row {
+    display: flex;
+    align-items: center;
+}
+.mcqs-skel-bar,
+.mcqs-skel-block {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sub);
+}
+.mcqs-skel-bar::after,
+.mcqs-skel-block::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(148, 163, 184, 0.14) 50%, transparent 100%);
+    animation: mcqsShimmerSlide 1.25s ease-in-out infinite;
+}
+@keyframes mcqsShimmerSlide {
+    100% { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mcqs-skel-bar::after,
+    .mcqs-skel-block::after {
+        animation: none;
+    }
+}

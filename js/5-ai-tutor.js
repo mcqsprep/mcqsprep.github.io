@@ -92,10 +92,11 @@ function autoExpandTextarea(field) {
 
 function toggleAttachMenu() {
     const menu = document.getElementById('ai-attach-menu');
-    const fuzzyBox = document.getElementById('ai-fuzzy-box');
+    const fuzzyBox = document.getElementById('ai-fuzzy-box')
     if (!menu) return;
     const isOpening = window.getComputedStyle(menu).display === 'none';
     if (isOpening) {
+        if (window.McqsPerf) window.McqsPerf.ensureCropper();
         if (fuzzyBox) fuzzyBox.style.display = 'none';
         menu.style.zIndex = '60';
         menu.style.bottom = 'calc(100% + 12px)';
@@ -125,7 +126,7 @@ function handleAIPaste(e) {
             e.preventDefault(); 
             
             const reader = new FileReader();
-            reader.onload = function(event) {
+            reader.onload = async function(event) {
                 document.getElementById('ai-idle-view').style.display = 'none';
                 Array.from(document.getElementById('gemini-chat-history').children).forEach(child => {
                     if (child.id !== 'ai-idle-view' && child.id !== 'ai-cropper-view') {
@@ -136,8 +137,11 @@ function handleAIPaste(e) {
                 
                 const imgNode = document.getElementById('aiCropperImage'); 
                 imgNode.src = event.target.result;
-                if(cropper) cropper.destroy(); 
-                if(typeof Cropper !== 'undefined') {
+                if (cropper) { cropper.destroy(); cropper = null; }
+                if (typeof Cropper === 'undefined' && window.McqsPerf) {
+                    await window.McqsPerf.ensureCropper();
+                }
+                if (typeof Cropper !== 'undefined') {
                     cropper = new Cropper(imgNode, { viewMode: 1, autoCropArea: 0.85, background: false });
                 }
             };
@@ -148,6 +152,7 @@ function handleAIPaste(e) {
 }
 
 function openAIModal() {
+    if (window.McqsPerf) window.McqsPerf.ensureMarked();
     document.body.classList.add('hide-bottom-bar');
     document.getElementById('aiModal').style.display = 'flex'; 
     document.getElementById('ai-idle-view').style.display = 'flex';
@@ -220,7 +225,7 @@ function insertAISuggestion(text) {
 function handleAIImageUpload(e) {
     const file = e.target.files[0]; if(!file) return;
     const reader = new FileReader();
-    reader.onload = function(event) {
+    reader.onload = async function(event) {
         document.getElementById('ai-idle-view').style.display = 'none';
         
         Array.from(document.getElementById('gemini-chat-history').children).forEach(child => {
@@ -232,7 +237,10 @@ function handleAIImageUpload(e) {
         
         const imgNode = document.getElementById('aiCropperImage'); 
         imgNode.src = event.target.result;
-        if(cropper) cropper.destroy(); 
+        if (cropper) { cropper.destroy(); cropper = null; }
+        if (typeof Cropper === 'undefined' && window.McqsPerf) {
+            await window.McqsPerf.ensureCropper();
+        }
         if (typeof Cropper !== 'undefined') {
             cropper = new Cropper(imgNode, { viewMode: 1, autoCropArea: 0.85, background: false });
         }
@@ -468,6 +476,7 @@ async function callAIWorker(payload, retries = 3, originalUserText = "") {
                 window.chatDoubts = window.chatDoubts || {};
                 window.chatDoubts[bubbleId] = { q: originalUserText, a: data.reply };
 
+                if (window.McqsPerf) await window.McqsPerf.ensureMarked();
                 let parsedHTML = formatTextWithMath(data.reply);
                 let saveBtnHTML = `<div style="margin-top:12px;"><button onclick="saveChatDoubt('${bubbleId}', this)" style="background:rgba(253, 184, 19, 0.1); color:var(--primary-yellow); padding: 7px 14px; border: 1px solid rgba(253,184,19,0.4); border-radius:20px; cursor:pointer; font-size:12px;">📔 Save Explanation to Diary</button></div>`;
 
@@ -513,6 +522,7 @@ async function renderAISolution(data, isCached = false) {
     let solutionMarkdown = `**Extracted Question:** ${data.extractedQuestion}\n\n**Core Concept:** ${data.solution.keyConcept}\n\n**Step-by-Step Explanation:**\n${data.solution.stepByStep}\n\n**Final Conclusion & Answer:** ${data.solution.finalAnswer}`;
     aiChatHistory.push({ role: 'model', text: solutionMarkdown }); 
     
+    if (window.McqsPerf) await window.McqsPerf.ensureMarked();
     let parsedHTML = formatTextWithMath(solutionMarkdown);
     html += `<div style="margin-bottom: 12px;">${parsedHTML}</div>`;
     html += `<button onclick="saveToDoubtDiary()" style="background:rgba(253, 184, 19, 0.1); color:var(--primary-yellow); padding: 7px 14px; border: 1px solid rgba(253,184,19,0.4); border-radius:20px; cursor:pointer; font-size:12px;">📔 Save Explanation to Doubt Diary</button>`;
@@ -591,6 +601,7 @@ async function _renderDoubtDiary() {
             return; 
         }
         
+        if (window.McqsPerf) await window.McqsPerf.ensureMarked();
         let html = `<div class="card page-transition"><h2 style="color:var(--primary-yellow);">📔 Your Saved Explanations</h2><p style="color:var(--text-muted); margin-bottom:18px;">Review your previously solved doubts here.</p>`;
         items.forEach(d => {
             let dateStr = d.timestamp ? new Date(d.timestamp.toMillis()).toLocaleDateString() : '';
