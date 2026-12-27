@@ -2816,7 +2816,7 @@ function syncUserRatingUI(rating, feedbackText = "") {
 
     updateStarUI(r);
 
-    const rateBtn = document.querySelector('.nav-rating-badge button');
+    const rateBtn = document.querySelector('.nav-rating-badge .nav-rate-pill, .nav-rating-badge button');
     if (rateBtn) {
         rateBtn.innerText = `Rated ${r}★`;
     }

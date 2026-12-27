@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     
     <!-- 🔍 PRIMARY SEO TITLE & SITE NAME SIGNALS FOR GOOGLE SEARCH -->
     <title>MCQsPrep — Free NEET, JEE, Boards & GK Mock Test Platform</title>
@@ -387,16 +387,17 @@
     </script>
 
     <!-- 🚀 Prioritize core app scripts ahead of heavy third-party CDNs for fast mobile & Googlebot render -->
-    <link rel="preload" as="script" href="/js/0-icons.js?v=162">
-    <link rel="preload" as="script" href="/js/1-config.js?v=162">
-    <link rel="preload" as="script" href="/js/2-auth-router.js?v=162">
-    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=162">
+    <link rel="preload" as="script" href="/js/0-icons.js?v=163">
+    <link rel="preload" as="script" href="/js/0b-native-ux.js?v=163">
+    <link rel="preload" as="script" href="/js/1-config.js?v=163">
+    <link rel="preload" as="script" href="/js/2-auth-router.js?v=163">
+    <link rel="preload" as="script" href="/js/3-ui-progress.js?v=163">
 
     <link rel="stylesheet" href="/style.css?v=33">
-    <link rel="stylesheet" href="/css/tokens.css?v=162">
-    <link rel="stylesheet" href="/css/layout.css?v=162">
-    <link rel="stylesheet" href="/css/components.css?v=162">
-    <link rel="stylesheet" href="/css/themes.css?v=162">
+    <link rel="stylesheet" href="/css/tokens.css?v=163">
+    <link rel="stylesheet" href="/css/layout.css?v=163">
+    <link rel="stylesheet" href="/css/components.css?v=163">
+    <link rel="stylesheet" href="/css/themes.css?v=163">
 
     <!-- Non-blocking external stylesheets -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" media="print" onload="this.media='all'">
@@ -483,22 +484,23 @@
         })();
     </script>
 
-    <nav class="navbar">
+    <a href="#dynamic-content" class="skip-to-main">Skip to main content</a>
+    <nav class="navbar" aria-label="Primary Navigation">
         <div class="nav-left">
-            <button type="button" id="pcLeftMenuBtn" class="pc-left-menu-btn" onclick="if(typeof window.togglePcLeftDrawer==='function') window.togglePcLeftDrawer();" title="Open Study Tools Menu" aria-label="Open Study Tools Menu">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            <button type="button" id="pcLeftMenuBtn" class="pc-left-menu-btn" onclick="if(typeof window.togglePcLeftDrawer==='function') window.togglePcLeftDrawer();" title="Open Study Tools Menu" aria-label="Open Study Tools Menu" aria-expanded="false" aria-controls="pcLeftDrawer">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </button>
-            <button class="pc-back-btn hide-on-mobile" onclick="if(typeof goBack==='function') goBack(); else window.history.back();" title="Go Back">❮</button>
+            <button type="button" class="pc-back-btn hide-on-mobile" onclick="if(typeof goBack==='function') goBack(); else window.history.back();" title="Go Back" aria-label="Go Back">❮</button>
             
-            <div class="logo-container" onclick="goHome()"><span class="mcqs-ic-slot mcqs-ic-accent" data-mcqs-ic="stethoscope" data-ic-size="20"></span>MCQsPrep<span class="compact-hide">.</span></div>
+            <button type="button" class="logo-container" onclick="goHome()" aria-label="MCQsPrep Home"><span class="mcqs-ic-slot mcqs-ic-accent" data-mcqs-ic="stethoscope" data-ic-size="20"></span>MCQsPrep<span class="compact-hide">.</span></button>
             <div class="nav-badges-group">
-                <div class="nav-rating-badge" onclick="openFeedbackModal()">
+                <button type="button" class="nav-rating-badge" onclick="openFeedbackModal()" aria-label="Rate MCQsPrep Platform">
                     <span class="rating-text"><span class="mcqs-ic-slot mcqs-ic-warning" data-mcqs-ic="star" data-ic-size="14" data-ic-fill="1"></span><span id="global-rating-display">5.0</span></span>
-                    <button class="compact-hide" style="margin-left: 5px;">Rate</button>
-                </div>
-                <div class="nav-streak-badge" title="Daily Practice Streak" onclick="openStreakModal()">
+                    <span class="nav-rate-pill compact-hide" style="margin-left: 5px;">Rate</span>
+                </button>
+                <button type="button" class="nav-streak-badge" title="Daily Practice Streak" aria-label="View Daily Practice Streak" onclick="openStreakModal()">
                     <span class="mcqs-ic-slot mcqs-ic-warning" data-mcqs-ic="flame" data-ic-size="14"></span><span id="nav-streak-display">0</span>
-                </div>
+                </button>
             </div>
         </div>
 
@@ -523,33 +525,33 @@
                 </button>
                 <div id="mcqsNotifPanel" class="notif-center-panel" style="display:none;"></div>
             </div>
-            <div id="loginNavBtn" class="user-badge" onclick="showAuthModal()" style="display:none; background: white; color: #000; border: none; padding:6px 16px;">
-                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="G"><span class="compact-hide">Sign In</span>
-            </div>
+            <button type="button" id="loginNavBtn" class="user-badge" onclick="showAuthModal()" aria-label="Sign in with Google" style="display:none; background: white; color: #000; border: none; padding:6px 16px;">
+                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" aria-hidden="true"><span class="compact-hide">Sign In</span>
+            </button>
             
             <div class="profile-wrapper">
-                <div id="userBadge" class="user-badge" onclick="toggleProfileMenu()">
-                    <img id="userPhotoDisplay" src="" alt="👤" style="display:none;">
+                <button type="button" id="userBadge" class="user-badge" onclick="toggleProfileMenu()" aria-label="Open Student Profile Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profileMenu">
+                    <img id="userPhotoDisplay" src="" alt="Student Profile" style="display:none;">
                     <span id="userNameDisplay" class="compact-hide">Student</span>
                     <div id="profileNotifDot" class="notification-dot"></div>
-                </div>
-                <div id="profileMenu" class="profile-menu">
-                    <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/progress'); else window.location.hash='#/progress'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bar-chart-2" data-ic-size="16"></span>Track Progress</div>
-                    <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bookmark" data-ic-size="16"></span>My Bookmarks</div>
-                    <div class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/diary'); else window.location.hash='#/diary'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="book-open" data-ic-size="16"></span>Doubt Diary</div>
-                    <div class="profile-menu-item" onclick="toggleProfileMenu(); window.openMistakeNotebook();"><span class="mcqs-ic-slot" data-mcqs-ic="notebook-pen" data-ic-size="16"></span>Mistake Notebook</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openSyllabusTracker();"><span class="mcqs-ic-slot" data-mcqs-ic="map" data-ic-size="16"></span>Syllabus Mastery</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openStudyPlanner();"><span class="mcqs-ic-slot" data-mcqs-ic="timer" data-ic-size="16"></span>Study Planner &amp; Timer</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openFormulaHub();"><span class="mcqs-ic-slot" data-mcqs-ic="sigma" data-ic-size="16"></span>Formula &amp; Cheat-Sheets</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openLiveAits();"><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="radio" data-ic-size="16"></span>Live Sunday Tests (AITS)</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openChallengeHub();"><span class="mcqs-ic-slot" data-mcqs-ic="swords" data-ic-size="16"></span>1v1 Friend Battles</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openRankPredictor('neet');"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>NEET / JEE Predictors</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="cloud-download" data-ic-size="16"></span>Offline Chapters</div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal(); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>My Exam Goal</div>
-                    <div class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('reminders'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bell" data-ic-size="16"></span>Push Reminders</div>
-                    <div class="profile-menu-item" onclick="openUserReportsModal(); toggleProfileMenu();"><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="flag" data-ic-size="16"></span>My Reports <span id="reportMenuDot" style="display:none; color:var(--wrong-red); margin-left:auto;">●</span></div>
-                    <div class="profile-menu-item pc-moved-to-drawer" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/about'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="info" data-ic-size="16"></span>About &amp; Legal</div>
-                    <div class="profile-menu-item" onclick="signOut(); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="log-out" data-ic-size="16"></span>Sign Out</div>
+                </button>
+                <div id="profileMenu" class="profile-menu" role="menu" aria-label="Student Account Menu">
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/progress'); else window.location.hash='#/progress'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bar-chart-2" data-ic-size="16"></span>Track Progress</button>
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bookmark" data-ic-size="16"></span>My Bookmarks</button>
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/diary'); else window.location.hash='#/diary'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="book-open" data-ic-size="16"></span>Doubt Diary</button>
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="toggleProfileMenu(); window.openMistakeNotebook();"><span class="mcqs-ic-slot" data-mcqs-ic="notebook-pen" data-ic-size="16"></span>Mistake Notebook</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openSyllabusTracker();"><span class="mcqs-ic-slot" data-mcqs-ic="map" data-ic-size="16"></span>Syllabus Mastery</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openStudyPlanner();"><span class="mcqs-ic-slot" data-mcqs-ic="timer" data-ic-size="16"></span>Study Planner &amp; Timer</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openFormulaHub();"><span class="mcqs-ic-slot" data-mcqs-ic="sigma" data-ic-size="16"></span>Formula &amp; Cheat-Sheets</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openLiveAits();"><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="radio" data-ic-size="16"></span>Live Sunday Tests (AITS)</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openChallengeHub();"><span class="mcqs-ic-slot" data-mcqs-ic="swords" data-ic-size="16"></span>1v1 Friend Battles</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openRankPredictor('neet');"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>NEET / JEE Predictors</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="cloud-download" data-ic-size="16"></span>Offline Chapters</button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal(); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>My Exam Goal</button>
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('reminders'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bell" data-ic-size="16"></span>Push Reminders</button>
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="openUserReportsModal(); toggleProfileMenu();"><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="flag" data-ic-size="16"></span>My Reports <span id="reportMenuDot" style="display:none; color:var(--wrong-red); margin-left:auto;">●</span></button>
+                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/about'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="info" data-ic-size="16"></span>About &amp; Legal</button>
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="signOut(); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="log-out" data-ic-size="16"></span>Sign Out</button>
                 </div>
             </div>
         </div>
@@ -604,7 +606,7 @@
         <button class="container-back-btn" onclick="goBack()" title="Go Back">❮</button>
     </div>
 
-    <div class="container">
+    <main class="container" id="main-workspace">
         <div class="main-content" id="dynamic-content"></div>
         <script>
             (function() {
@@ -731,11 +733,11 @@
         <div class="sidebar" id="main-sidebar" style="display:none;">
             <!-- Dynamically populated by routing engine -->
         </div>
-    </div>
+    </main>
 
-    <div id="notification">Action Triggered!</div>
+    <div id="notification" role="status" aria-live="polite">Action Triggered!</div>
     
-    <div id="ai-floating-btn" class="hide-in-app-mode" onclick="openAIModal()"><span class="mcqs-ic-slot" data-mcqs-ic="sparkles" data-ic-size="16"></span>Ask AI Tutor</div>
+    <button type="button" id="ai-floating-btn" class="hide-in-app-mode" onclick="openAIModal()" aria-label="Open Ask AI Tutor"><span class="mcqs-ic-slot" data-mcqs-ic="sparkles" data-ic-size="16"></span>Ask AI Tutor</button>
 
     <div id="aiModal" class="modal-overlay" style="z-index: 4000; padding: 0; display: none;">
         <div class="modal-content ai-fullscreen-modal" style="display: flex; flex-direction: column;">
@@ -806,40 +808,40 @@
     </div>
 
     <!-- Modals -->
-    <div id="authModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="skipSignIn()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">Welcome to MCQsPrep</h2><p style="color: var(--text-secondary); margin-bottom: 25px;">Sign in securely to track your progress.</p><button class="btn-exam" onclick="signInWithGoogle()" style="width:100%; background:var(--bg-elevated); color:var(--text-primary); display:flex; align-items:center; justify-content:center; gap:10px;"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style="width:20px;">Sign in with Google</button></div></div>
-    <div id="streakModal" class="modal-overlay"><div class="modal-content" style="text-align: center; max-width: 400px;"><button class="close-modal" onclick="closeStreakModal()">✕</button><div style="font-size: 45px; margin-bottom: 8px;">🔥</div><h2 style="color: #FF5722; margin-top: 0; margin-bottom: 15px;">Current Streak: <span id="modalStreakCount">0</span> Days</h2><div style="background: rgba(255, 87, 34, 0.1); border-left: 4px solid #FF5722; padding: 14px; margin-bottom: 16px; border-radius: 6px; text-align: left; font-size: 13px;"><b style="color: #FF5722;">How to unlock your daily streak:</b><br><span style="color: var(--text-light); line-height: 1.5; display: inline-block; margin-top: 6px;">Attempt at least <b>10 questions every day</b> from any section (Chapter MCQs, Custom Mock, Daily Quiz, Mistake Clinic, or 60s Blitz). Missing a full day resets your streak to zero!</span></div><button class="btn-exam" onclick="closeStreakModal(); jumpToSection(['Daily Quiz Challenge'])" style="width: 100%; background: #FF5722; color: white; border: none; font-size: 15px;">Keep Streak Alive 🚀</button><button type="button" class="btn-exam" onclick="closeStreakModal(); if(window.McqsShareCards) window.McqsShareCards.shareStreakCard();" style="width: 100%; margin-top: 8px; background: linear-gradient(135deg,#16a34a,#15803d); color: white; border: none; font-size: 13.5px;">📸 Share Streak Card PNG</button></div></div>
-    <div id="userReportsModal" class="modal-overlay"><div class="modal-content" style="max-width: 600px;"><button class="close-modal" onclick="closeUserReportsModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">🚨 My Reports</h2><div id="user-reports-list" style="max-height: 50vh; overflow-y: auto;"></div></div></div>
-    <div id="reportModal" class="modal-overlay"><div class="modal-content" style="max-width: 450px;"><button class="close-modal" onclick="closeReportModal()">✕</button><h2 style="color: var(--wrong-red); margin-top:0;">🚨 Report Mistake</h2><select id="reportReason" class="input-field"><option value="Wrong Option Provided">Wrong Option</option><option value="Typo">Typo</option><option value="Other">Other</option></select><textarea id="reportDescription" class="input-field" placeholder="Details..."></textarea><button class="btn-exam" onclick="submitReport()" style="width:100%; background:var(--wrong-red); color:white; border:none;">Submit</button></div></div>
-    <div id="feedbackModal" class="modal-overlay"><div class="modal-content" style="text-align: center;"><button class="close-modal" onclick="closeFeedbackModal()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">⭐ Feedback</h2><div style="background: var(--bg-elevated); padding: 22px; border-radius: 12px; border:1px solid var(--border-subtle);"><div style="margin-bottom: 20px;"><button id="star-1" class="star-btn" onclick="updateStarUI(1)">★</button><button id="star-2" class="star-btn" onclick="updateStarUI(2)">★</button><button id="star-3" class="star-btn" onclick="updateStarUI(3)">★</button><button id="star-4" class="star-btn" onclick="updateStarUI(4)">★</button><button id="star-5" class="star-btn" onclick="updateStarUI(5)">★</button></div><textarea id="platformFeedbackText" class="input-field" placeholder="Tell us what you like..."></textarea><button id="submitFeedbackBtn" class="btn-exam btn-yellow-glow" onclick="submitPlatformFeedback()" style="width: 100%; background: var(--primary-yellow); color: #000;">Submit</button></div></div></div>
+    <div id="authModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Sign in to MCQsPrep"><div class="modal-content" style="text-align: center; max-width: 400px;"><button type="button" class="close-modal" aria-label="Close sign-in dialog" onclick="skipSignIn()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">Welcome to MCQsPrep</h2><p style="color: var(--text-secondary); margin-bottom: 25px;">Sign in securely to track your progress.</p><button type="button" class="btn-exam" onclick="signInWithGoogle()" style="width:100%; background:var(--bg-elevated); color:var(--text-primary); display:flex; align-items:center; justify-content:center; gap:10px;"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" aria-hidden="true" style="width:20px;">Sign in with Google</button></div></div>
+    <div id="streakModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Daily Practice Streak"><div class="modal-content" style="text-align: center; max-width: 400px;"><button type="button" class="close-modal" aria-label="Close streak dialog" onclick="closeStreakModal()">✕</button><div style="font-size: 45px; margin-bottom: 8px;" aria-hidden="true">🔥</div><h2 style="color: #FF5722; margin-top: 0; margin-bottom: 15px;">Current Streak: <span id="modalStreakCount">0</span> Days</h2><div style="background: rgba(255, 87, 34, 0.1); border-left: 4px solid #FF5722; padding: 14px; margin-bottom: 16px; border-radius: 6px; text-align: left; font-size: 13px;"><b style="color: #FF5722;">How to unlock your daily streak:</b><br><span style="color: var(--text-light); line-height: 1.5; display: inline-block; margin-top: 6px;">Attempt at least <b>10 questions every day</b> from any section (Chapter MCQs, Custom Mock, Daily Quiz, Mistake Clinic, or 60s Blitz). Missing a full day resets your streak to zero!</span></div><button type="button" class="btn-exam" onclick="closeStreakModal(); jumpToSection(['Daily Quiz Challenge'])" style="width: 100%; background: #FF5722; color: white; border: none; font-size: 15px;">Keep Streak Alive 🚀</button><button type="button" class="btn-exam" onclick="closeStreakModal(); if(window.McqsShareCards) window.McqsShareCards.shareStreakCard();" style="width: 100%; margin-top: 8px; background: linear-gradient(135deg,#16a34a,#15803d); color: white; border: none; font-size: 13.5px;">📸 Share Streak Card PNG</button></div></div>
+    <div id="userReportsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="My Submitted Reports"><div class="modal-content" style="max-width: 600px;"><button type="button" class="close-modal" aria-label="Close reports dialog" onclick="closeUserReportsModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">🚨 My Reports</h2><div id="user-reports-list" style="max-height: 50vh; overflow-y: auto;"></div></div></div>
+    <div id="reportModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Report Question Mistake"><div class="modal-content" style="max-width: 450px;"><button type="button" class="close-modal" aria-label="Close report dialog" onclick="closeReportModal()">✕</button><h2 style="color: var(--wrong-red); margin-top:0;">🚨 Report Mistake</h2><select id="reportReason" class="input-field" aria-label="Mistake reason"><option value="Wrong Option Provided">Wrong Option</option><option value="Typo">Typo</option><option value="Other">Other</option></select><textarea id="reportDescription" class="input-field" aria-label="Mistake details" placeholder="Details..."></textarea><button type="button" class="btn-exam" onclick="submitReport()" style="width:100%; background:var(--wrong-red); color:white; border:none;">Submit</button></div></div>
+    <div id="feedbackModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Platform Feedback and Rating"><div class="modal-content" style="text-align: center;"><button type="button" class="close-modal" aria-label="Close feedback dialog" onclick="closeFeedbackModal()">✕</button><h2 style="color: var(--accent-primary); margin-top:0;">⭐ Feedback</h2><div style="background: var(--bg-elevated); padding: 22px; border-radius: 12px; border:1px solid var(--border-subtle);"><div style="margin-bottom: 20px;"><button type="button" id="star-1" class="star-btn" aria-label="Rate 1 star" onclick="updateStarUI(1)">★</button><button type="button" id="star-2" class="star-btn" aria-label="Rate 2 stars" onclick="updateStarUI(2)">★</button><button type="button" id="star-3" class="star-btn" aria-label="Rate 3 stars" onclick="updateStarUI(3)">★</button><button type="button" id="star-4" class="star-btn" aria-label="Rate 4 stars" onclick="updateStarUI(4)">★</button><button type="button" id="star-5" class="star-btn" aria-label="Rate 5 stars" onclick="updateStarUI(5)">★</button></div><textarea id="platformFeedbackText" class="input-field" aria-label="Feedback message" placeholder="Tell us what you like..."></textarea><button type="button" id="submitFeedbackBtn" class="btn-exam btn-yellow-glow" onclick="submitPlatformFeedback()" style="width: 100%; background: var(--primary-yellow); color: #000;">Submit</button></div></div></div>
     
     <div id="editTopicModal" class="modal-overlay"><div class="modal-content" style="max-width: 450px;"><button class="close-modal" onclick="closeEditTopicModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">✏️ Edit Folder</h2><input type="hidden" id="editTopicId"><input type="text" id="editTopicName" class="input-field"><input type="text" id="editTopicIcon" class="input-field" placeholder="Paste any icon/emoji here, or click Auto / Delete Icon below" maxlength="16"><select id="editTopicType" class="input-field"><option value="both">📂 Parent Category</option><option value="mcq">📝 MCQs Practice</option><option value="pdf">📄 PDF Material</option></select><button class="btn-exam btn-green-glow" onclick="saveEditedTopic()" style="width:100%; background:var(--correct-green);">Save Changes</button></div></div>
     <div id="editModal" class="modal-overlay"><div class="modal-content" style="max-width: 600px;"><button class="close-modal" onclick="closeEditModal()">✕</button><h2 style="color: var(--primary-yellow); margin-top:0;">✏️ Edit MCQ</h2><input type="hidden" id="editDocId"><textarea id="editQuestion" class="input-field" style="min-height:80px;"></textarea><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptA" class="input-field" placeholder="A"><input type="text" id="editOptB" class="input-field" placeholder="B"></div><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editOptC" class="input-field" placeholder="C"><input type="text" id="editOptD" class="input-field" placeholder="D"></div><div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;"><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="A" class="editCorrectCb"> A</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="B" class="editCorrectCb"> B</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="C" class="editCorrectCb"> C</label><label style="background:#090e1a; padding:8px 15px; border-radius:6px; cursor:pointer;"><input type="checkbox" value="D" class="editCorrectCb"> D</label></div><select id="editDifficulty" class="input-field"><option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option><option value="Mixed">Mixed</option></select><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><input type="text" id="editPyqTag" class="input-field" placeholder="PYQ Tag (e.g. NEET 2024)"><input type="text" id="editNcertRef" class="input-field" placeholder="NCERT Ref (e.g. Class 11 • Pg 42)"></div><textarea id="editExplanation" class="input-field" placeholder="Explanation..."></textarea><button class="btn-exam btn-green-glow" onclick="saveEditedMCQ()" style="width:100%; background:var(--correct-green);">Save Changes</button></div></div>
 
     <!-- 📱 FLOATING LIGHT DOCK -->
-    <div class="mobile-app-bottom-bar" id="mobileAppDock">
-        <div class="app-tab active" onclick="goHome()">
-            <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></div>
-            <div class="app-tab-label">Home</div>
-        </div>
-        <div class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/leaderboard'); else window.location.hash='#/leaderboard';">
-            <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0011 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 003.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM7 10.82C5.84 10.4 5 9.3 5 8V7h2v3.82zM19 8c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg></div>
-            <div class="app-tab-label">Rank</div>
-        </div>
+    <nav class="mobile-app-bottom-bar" id="mobileAppDock" aria-label="Mobile App Navigation">
+        <button type="button" class="app-tab active" onclick="goHome()" aria-label="Home">
+            <span class="app-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>
+            <span class="app-tab-label">Home</span>
+        </button>
+        <button type="button" class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/leaderboard'); else window.location.hash='#/leaderboard';" aria-label="Leaderboards">
+            <span class="app-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0011 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 003.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM7 10.82C5.84 10.4 5 9.3 5 8V7h2v3.82zM19 8c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg></span>
+            <span class="app-tab-label">Rank</span>
+        </button>
         
-        <div class="app-tab ai-tab-inner" onclick="openAIModal()">
-            <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg></div>
-            <div class="app-tab-label">Ask AI</div>
-        </div>
+        <button type="button" class="app-tab ai-tab-inner" onclick="openAIModal()" aria-label="Ask AI Tutor">
+            <span class="app-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg></span>
+            <span class="app-tab-label">Ask AI</span>
+        </button>
 
-        <div class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/progress'); else window.location.hash='#/progress';">
-            <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg></div>
-            <div class="app-tab-label">Stats</div>
-        </div>
-        <div class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks';">
-            <div class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg></div>
-            <div class="app-tab-label">Saved</div>
-        </div>
-    </div>
+        <button type="button" class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/progress'); else window.location.hash='#/progress';" aria-label="Progress Analytics">
+            <span class="app-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg></span>
+            <span class="app-tab-label">Stats</span>
+        </button>
+        <button type="button" class="app-tab" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks';" aria-label="Saved Bookmarks">
+            <span class="app-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg></span>
+            <span class="app-tab-label">Saved</span>
+        </button>
+    </nav>
 
     <!-- 🤖 AI CRAWLER & SEARCH ENGINE PLATFORM CAPABILITIES SPECIFICATION -->
     <section aria-label="MCQsPrep Platform Overview and Core Capabilities" style="position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;">
@@ -857,12 +859,13 @@
         <p>Includes an integrated AI Tutor supporting text and image/photo uploads for step-by-step textbook problem solving, alongside a personal Doubt Diary, KaTeX-rendered Bookmarks, and Daily Quiz Challenge streaks.</p>
     </section>
 
-    <script defer src="/js/0-icons.js?v=162"></script>
-    <script defer src="/js/1-config.js?v=162"></script>
-    <script defer src="/js/2-auth-router.js?v=162"></script>
-    <script defer src="/js/3-ui-progress.js?v=162"></script>
-    <script defer src="/js/4-quiz-engine.js?v=162"></script>
-    <script defer src="/js/5-ai-tutor.js?v=162"></script>
+    <script defer src="/js/0-icons.js?v=163"></script>
+    <script defer src="/js/0b-native-ux.js?v=163"></script>
+    <script defer src="/js/1-config.js?v=163"></script>
+    <script defer src="/js/2-auth-router.js?v=163"></script>
+    <script defer src="/js/3-ui-progress.js?v=163"></script>
+    <script defer src="/js/4-quiz-engine.js?v=163"></script>
+    <script defer src="/js/5-ai-tutor.js?v=163"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
