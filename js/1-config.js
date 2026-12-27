@@ -99,6 +99,82 @@ window.sanitizeHtml = function(dirtyHtml) {
     return clean;
 };
 
+// Milestone P6: Centralized Delegated Action Dispatcher (Eliminates inline onclick string interpolation bugs)
+window.McqsActionDeck = (function initMcqsActionDeck() {
+    if (window._mcqsActionDeckBound) return window.McqsActionDeck;
+    window._mcqsActionDeckBound = true;
+
+    function dispatch(el, e) {
+        const action = el.getAttribute('data-mcqs-action');
+        if (!action) return;
+        if (el.getAttribute('data-mcqs-stop') === '1') e.stopPropagation();
+
+        switch (action) {
+            case 'open-pdf': {
+                const url = el.getAttribute('data-url') || '';
+                const title = el.getAttribute('data-title') || 'Study Material';
+                if (typeof openInAppMaterialViewer === 'function') {
+                    openInAppMaterialViewer(encodeURIComponent(url), encodeURIComponent(title));
+                }
+                break;
+            }
+            case 'open-sidebar': {
+                const p = el.getAttribute('data-path') || '';
+                if (typeof openSidebarItem === 'function') openSidebarItem(encodeURIComponent(p));
+                break;
+            }
+            case 'navigate-to': {
+                const key = el.getAttribute('data-key') || '';
+                if (key && typeof navigateTo === 'function') navigateTo(key);
+                break;
+            }
+            case 'jump-path': {
+                const raw = el.getAttribute('data-path-json') || '';
+                try {
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr) && arr.length && typeof jumpToSection === 'function') {
+                        jumpToSection(arr);
+                    }
+                } catch (err) {}
+                break;
+            }
+            case 'select-subtopic': {
+                const full = el.getAttribute('data-path') || '';
+                if (full && typeof selectSubtopicSearchResult === 'function') {
+                    selectSubtopicSearchResult(encodeURIComponent(full));
+                }
+                break;
+            }
+            case 'search-nav': {
+                const raw = el.getAttribute('data-path-json') || '';
+                try {
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr) && arr.length && typeof jumpToSection === 'function') {
+                        jumpToSection(arr);
+                    }
+                } catch (err) {}
+                if (typeof closeSearch === 'function') closeSearch();
+                break;
+            }
+        }
+    }
+
+    document.addEventListener('mousedown', (e) => {
+        const el = e.target && e.target.closest ? e.target.closest('[data-mcqs-action][data-mcqs-trigger="mousedown"]') : null;
+        if (!el) return;
+        e.preventDefault();
+        dispatch(el, e);
+    });
+
+    document.addEventListener('click', (e) => {
+        const el = e.target && e.target.closest ? e.target.closest('[data-mcqs-action]:not([data-mcqs-trigger="mousedown"])') : null;
+        if (!el) return;
+        dispatch(el, e);
+    });
+
+    return { dispatch };
+})();
+
 // Delegated Diagram Zoom Listener (Replaces unsafe inline onclick attributes stripped by DOMPurify)
 if (!window._mcqsDelegatedDiagramZoomBound) {
     window._mcqsDelegatedDiagramZoomBound = true;
@@ -1044,6 +1120,15 @@ const firebaseConfig = {
 if (!firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
 }
+
+// Milestone P6: Firebase App Check (reCAPTCHA v3)
+// Paste your free reCAPTCHA v3 Site Key from Firebase Console -> App Check when ready to enforce:
+window.MCQS_RECAPTCHA_V3_SITE_KEY = '';
+try {
+    if (window.MCQS_RECAPTCHA_V3_SITE_KEY && typeof firebase.appCheck === 'function') {
+        firebase.appCheck().activate(window.MCQS_RECAPTCHA_V3_SITE_KEY, true);
+    }
+} catch (appCheckErr) {}
 
 const db = firebase.firestore();
 try {

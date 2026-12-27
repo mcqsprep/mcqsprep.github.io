@@ -869,7 +869,7 @@ function handleSubtopicLiveSearch() {
                 emptyNotice.style.cssText = 'grid-column: 1 / -1; text-align: center; padding: 26px 16px; color: var(--text-muted); font-size: 13.5px; border: 1px dashed rgba(255,255,255,0.12); border-radius: 12px;';
                 grid.appendChild(emptyNotice);
             }
-            emptyNotice.innerHTML = `No direct folders matching <b style="color:#fff;">"${query}"</b> on this level. Check the live suggestions above for nested subtopics!`;
+            emptyNotice.innerHTML = `No direct folders matching <b style="color:var(--text-primary);">"${window.escapeHtml(query)}"</b> on this level. Check the live suggestions above for nested subtopics!`;
             emptyNotice.style.display = 'block';
         } else if (emptyNotice) {
             emptyNotice.style.display = 'none';
@@ -905,15 +905,14 @@ function handleSubtopicLiveSearch() {
     let usedIcons = new Set();
     dropdown.innerHTML = matches.map((m, idx) => {
         const theme = getAutoTopicTheme(m.label, m.icon, idx, usedColors, "📘", usedIcons, m.fullPath);
-        const encodedFull = encodeURIComponent(m.fullPath);
         const levelBadge = m.isDirectChild ? 'Direct Folder' : 'Nested Subtopic';
         return `
-        <div class="subtopic-sug-item" onmousedown="selectSubtopicSearchResult('${encodedFull}')">
+        <div class="subtopic-sug-item" data-mcqs-action="select-subtopic" data-mcqs-trigger="mousedown" data-path="${window.escapeHtml(m.fullPath)}">
             <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
-                <span style="width:34px; height:34px; border-radius:9px; background:${theme.bg}; border:1px solid${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">${theme.i}</span>
+                <span style="width:34px; height:34px; border-radius:9px; background:${theme.bg}; border:1px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">${theme.i}</span>
                 <div style="min-width:0; flex:1;">
-                    <div style="color:var(--text-primary); font-weight:700; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${m.label}</div>
-                    <div style="color:var(--text-secondary); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${currentFolderClean} › ${m.relativeBreadcrumb}</div>
+                    <div style="color:var(--text-primary); font-weight:700; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${window.escapeHtml(m.label)}</div>
+                    <div style="color:var(--text-secondary); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${window.escapeHtml(currentFolderClean)} › ${window.escapeHtml(m.relativeBreadcrumb)}</div>
                 </div>
             </div>
             <span style="font-size:10.5px; font-weight:700; color:${theme.c}; background:${theme.bg}; border:1px solid ${theme.border}; padding:3px 9px; border-radius:20px; white-space:nowrap;">${levelBadge} &rarr;</span>
@@ -2983,24 +2982,31 @@ function closeReportModal() {
     if (modal) modal.style.display = 'none';
 }
 
+let _lastReportSubmitMs = 0;
 async function submitReport() {
     if (!activeReportPayload.questionId) { closeReportModal(); return; }
-    const reason = document.getElementById('reportReason').value;
-    const description = document.getElementById('reportDescription').value.trim();
+    if (Date.now() - _lastReportSubmitMs < 12000) {
+        showNotification("⏳ Please wait a few seconds before submitting another report.");
+        return;
+    }
+    const reason = String(document.getElementById('reportReason')?.value || 'Other').trim().slice(0, 120);
+    const description = String(document.getElementById('reportDescription')?.value || '').trim().slice(0, 750);
+    const activeAuthUser = (typeof auth !== 'undefined' && auth.currentUser) || currentUser || null;
 
     try {
         await db.collection("reported_mistakes").add({
-            questionId: activeReportPayload.questionId,
-            questionText: activeReportPayload.questionText,
-            path: activeReportPayload.path,
-            reason: reason,
+            questionId: String(activeReportPayload.questionId).slice(0, 128),
+            questionText: String(activeReportPayload.questionText || '').slice(0, 2200),
+            path: String(activeReportPayload.path || '').slice(0, 250),
+            reason: reason || 'Other',
             description: description,
-            studentId: currentUser ? currentUser.uid : 'anonymous',
-            studentName: currentUser ? (currentUser.displayName || currentUser.email) : 'Guest Student',
+            studentId: activeAuthUser ? activeAuthUser.uid : 'anonymous',
+            studentName: activeAuthUser ? String(activeAuthUser.displayName || activeAuthUser.email || 'Student').slice(0, 110) : 'Guest Student',
             status: 'pending',
             seenByStudent: true,
             timestamp: firebase.firestore.FieldValue.serverTimestamp()
         });
+        _lastReportSubmitMs = Date.now();
         showNotification("🚨 Report submitted! Admin will review this question.");
         closeReportModal();
     } catch (e) {
@@ -3053,7 +3059,7 @@ async function openUserReportsModal() {
             return `
             <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:14px; margin-bottom:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <span style="font-size:11px; color:var(--text-secondary);">${r.path || 'General'}</span>
+                    <span style="font-size:11px; color:var(--text-secondary);">${window.escapeHtml(r.path || 'General')}</span>
                     ${statusBadge}
                 </div>
                 <div style="font-size:13px; color:var(--text-primary); font-weight:600; margin-bottom:6px;">${window.sanitizeHtml(r.questionText || 'Reported Question')}</div>
@@ -3317,10 +3323,10 @@ function handleLiveSearch() {
             let leaf = getTopicDisplayName(pathArr);
             let customIcon = getTopicDisplayIcon(pathArr);
             let smartIcon = (customIcon && customIcon !== 'NONE') ? customIcon : getAutomaticIconForName(leaf, null, fullStr);
-            let encodedPath = pathArr.map(encodeURIComponent).join('/');
-            let safeLeaf = window.escapeHtml ? window.escapeHtml(leaf) : leaf;
-            let safeTrail = window.escapeHtml ? window.escapeHtml(getTopicDisplayTrail(pathArr, ' > ')) : getTopicDisplayTrail(pathArr, ' > ');
-            html += `<div class="search-result-item" onmousedown="window.location.hash='#/path/${encodedPath}'; closeSearch();">
+            let safeLeaf = window.escapeHtml(leaf);
+            let safeTrail = window.escapeHtml(getTopicDisplayTrail(pathArr, ' > '));
+            let safeJson = window.escapeHtml(JSON.stringify(pathArr));
+            html += `<div class="search-result-item" data-mcqs-action="search-nav" data-mcqs-trigger="mousedown" data-path-json="${safeJson}">
                 <div style="font-size:13px; color:var(--primary-yellow); font-weight:700; margin-bottom:2px;">${smartIcon} ${safeLeaf}</div>
                 <div style="font-size:11px; color:var(--text-muted);">${safeTrail}</div>
             </div>`;
@@ -6445,10 +6451,10 @@ function handleLiveSearch() {
                     const pills = grandChildren.map(gk => {
                         const cleanG = formatCleanTopicTitle(gk);
                         const dCol = diffColors[cleanG.toLowerCase()] || '#38bdf8';
-                        const safeGk = gk.replace(/'/g, "\\'");
+                        const chipJson = window.escapeHtml(JSON.stringify([...currentPath, key, gk]));
                         return `
-                            <span onclick="event.stopPropagation(); jumpToSection([${currentTrailJs}, '${safeKey}', '${safeGk}'])" style="background:var(--bg-elevated); border:1px solid ${dCol}; color:var(--text-primary); padding:4px 9px; border-radius:7px; font-size:10.5px; font-weight:800; cursor:pointer;">
-                                ${cleanG} &rarr;
+                            <span data-mcqs-action="jump-path" data-mcqs-stop="1" data-path-json="${chipJson}" style="background:var(--bg-elevated); border:1px solid ${dCol}; color:var(--text-primary); padding:4px 9px; border-radius:7px; font-size:10.5px; font-weight:800; cursor:pointer;">
+                                ${window.escapeHtml(cleanG)} &rarr;
                             </span>
                         `;
                     }).join('');
@@ -6459,10 +6465,10 @@ function handleLiveSearch() {
                         const gFull = `${fullChildPath} > ${gk}`;
                         const cleanG = getTopicDisplayName(gFull, gk);
                         const gTheme = getAutoTopicTheme(cleanG, getTopicDisplayIcon(gFull), gIdx, subChipColors, '📘', null, gFull);
-                        const safeGk = gk.replace(/'/g, "\\'");
+                        const chipJson = window.escapeHtml(JSON.stringify([...currentPath, key, gk]));
                         return `
-                            <span class="mcqs-subfolder-chip" style="border-color:${gTheme.border}; background:${gTheme.bg};" onclick="event.stopPropagation(); jumpToSection([${currentTrailJs}, '${safeKey}', '${safeGk}'])">
-                                ${gTheme.i === 'NONE' ? '' : `<span style="color:${gTheme.c};">${gTheme.i}</span>`} <span>${cleanG}</span>
+                            <span class="mcqs-subfolder-chip" style="border-color:${gTheme.border}; background:${gTheme.bg};" data-mcqs-action="jump-path" data-mcqs-stop="1" data-path-json="${chipJson}">
+                                ${gTheme.i === 'NONE' ? '' : `<span style="color:${gTheme.c};">${gTheme.i}</span>`} <span>${window.escapeHtml(cleanG)}</span>
                             </span>
                         `;
                     }).join('');
@@ -6472,7 +6478,7 @@ function handleLiveSearch() {
             }
 
             return `
-                <div class="category-tile mcqs-modern-subtopic-card" data-tile-title="${safeAttrTitle}" style="--topic-color:${iconData.c}; --topic-bg:${iconData.bg}; --topic-border:${iconData.border}; --topic-glow:${iconData.glow};" onclick="navigateTo('${safeKey}')">
+                <div class="category-tile mcqs-modern-subtopic-card" data-tile-title="${safeAttrTitle}" style="--topic-color:${iconData.c}; --topic-bg:${iconData.bg}; --topic-border:${iconData.border}; --topic-glow:${iconData.glow};" data-mcqs-action="navigate-to" data-key="${window.escapeHtml(key)}">
                     <div>
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px;">
                             <div style="display:flex; align-items:center; gap:11px; min-width:0;">
@@ -11253,24 +11259,26 @@ renderSaAppCustomMockCard();
 
             let usedColors = new Set();
             const cardsHtml = items.map((item, idx) => {
+                const rawUrl = String(item.fileUrl || '').trim();
+                if (typeof window.isSafeHttpUrl === 'function' && !window.isSafeHttpUrl(rawUrl)) return '';
                 const th = getAutoTopicTheme(item.title || cleanTitle, '📄', idx, usedColors, '📄', null, checkPath);
-                const encodedUrl = encodeURIComponent(item.fileUrl || '');
-                const encodedTitle = encodeURIComponent(item.title || cleanTitle || 'Study Material');
+                const safeTitleEsc = window.escapeHtml(item.title || cleanTitle || 'Study Material');
+                const safeUrlEsc = window.escapeHtml(rawUrl);
                 const readBtn = typeof openInAppMaterialViewer === 'function'
-                    ? `<button type="button" class="mcqs-btn-gold" onclick="openInAppMaterialViewer('${encodedUrl}', '${encodedTitle}')" style="padding:9px 16px; font-size:12.5px;">📖 Read PDF</button>`
+                    ? `<button type="button" class="mcqs-btn-gold" data-mcqs-action="open-pdf" data-url="${safeUrlEsc}" data-title="${safeTitleEsc}" style="padding:9px 16px; font-size:12.5px;">📖 Read PDF</button>`
                     : '';
                 return `
                     <div class="mv-panel" style="padding:16px 18px; border-color:${th.border}; border-left:5px solid ${th.c}; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
                         <div style="display:flex; align-items:center; gap:13px; min-width:200px; flex:1;">
                             <div style="width:44px; height:44px; border-radius:12px; background:${th.bg}; border:1px solid ${th.border}; color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0;">📄</div>
                             <div style="min-width:0;">
-                                <div style="font-weight:800; font-size:15px; color:var(--text-primary); line-height:1.3;">${item.title || 'Study Material'}</div>
-                                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${cleanTitle} • In-App Reader Ready</div>
+                                <div style="font-weight:800; font-size:15px; color:var(--text-primary); line-height:1.3;">${safeTitleEsc}</div>
+                                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${window.escapeHtml(cleanTitle)} • In-App Reader Ready</div>
                             </div>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
                             ${readBtn}
-                            <a href="${item.fileUrl}" target="_blank" rel="noopener noreferrer" class="mcqs-btn-glass" style="padding:9px 14px; font-size:12.5px; text-decoration:none;">⬇️ Download ↗</a>
+                            <a href="${safeUrlEsc}" target="_blank" rel="noopener noreferrer" class="mcqs-btn-glass" style="padding:9px 14px; font-size:12.5px; text-decoration:none;">⬇️ Download ↗</a>
                         </div>
                     </div>`;
             }).join('');

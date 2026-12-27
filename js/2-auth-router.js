@@ -272,11 +272,15 @@ async function ensureUploadedPdfsVisible(pathArray) {
         if (oldBox) oldBox.remove();
 
         const cardsHtml = materials.map((item, idx) => {
-            let safeTitle = (item.title || `Study Material ${idx + 1}`).replace(/^\d+\.\s*/, '');
-            let encodedUrl = encodeURIComponent(item.fileUrl || '');
-            let encodedTitle = encodeURIComponent(safeTitle);
+            const rawUrl = String(item.fileUrl || '').trim();
+            if (typeof window.isSafeHttpUrl === 'function' && !window.isSafeHttpUrl(rawUrl)) return '';
+            const safeTitleRaw = (item.title || `Study Material ${idx + 1}`).replace(/^\d+\.\s*/, '');
+            const safeTitleEsc = window.escapeHtml(safeTitleRaw);
+            const displayHeadingEsc = window.escapeHtml(item.title || safeTitleRaw);
+            const safeUrlEsc = window.escapeHtml(rawUrl);
+            const leafLabelEsc = window.escapeHtml(typeof getTopicDisplayName === 'function' ? getTopicDisplayName(pathArray) : pathArray[pathArray.length - 1].replace(/^\d+\.\s*/, ''));
             let theme = typeof getAutoTopicTheme === 'function'
-                ? getAutoTopicTheme(safeTitle, '📄', idx)
+                ? getAutoTopicTheme(safeTitleRaw, '📄', idx)
                 : { i: '📄', c: '#fdb813', bg: 'rgba(253,184,19,0.15)', border: 'rgba(253,184,19,0.55)', glow: 'rgba(253,184,19,0.22)' };
 
             return `
@@ -284,13 +288,13 @@ async function ensureUploadedPdfsVisible(pathArray) {
                 <div style="display:flex; align-items:center; gap:14px; min-width:200px; flex:1;">
                     <div style="width:46px; height:46px; border-radius:12px; background:${theme.bg}; border:1px solid ${theme.border}; color:${theme.c}; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">📄</div>
                     <div>
-                        <div style="font-size:16px; font-weight:800; color:var(--text-primary); line-height:1.35;">${item.title || safeTitle}</div>
-                        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">📚 ${typeof getTopicDisplayName === 'function' ? getTopicDisplayName(pathArray) : pathArray[pathArray.length - 1].replace(/^\d+\.\s*/, '')} • PDF / Study Material</div>
+                        <div style="font-size:16px; font-weight:800; color:var(--text-primary); line-height:1.35;">${displayHeadingEsc}</div>
+                        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">📚 ${leafLabelEsc} • PDF / Study Material</div>
                     </div>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                    <button type="button" class="btn-exam btn-yellow-glow" onclick="openInAppMaterialViewer('${encodedUrl}', '${encodedTitle}')" style="background:var(--primary-yellow); color:#000; border:none; padding:9px 18px; font-size:13px; border-radius:10px;">📖 Read PDF</button>
-                    <a href="${item.fileUrl}" target="_blank" rel="noopener noreferrer" class="btn-exam" style="background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:9px 16px; font-size:13px; border-radius:10px; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">⬇️ Download</a>
+                    <button type="button" class="btn-exam btn-yellow-glow" data-mcqs-action="open-pdf" data-url="${safeUrlEsc}" data-title="${safeTitleEsc}" style="background:var(--primary-yellow); color:#000; border:none; padding:9px 18px; font-size:13px; border-radius:10px;">📖 Read PDF</button>
+                    <a href="${safeUrlEsc}" target="_blank" rel="noopener noreferrer" class="btn-exam" style="background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:9px 16px; font-size:13px; border-radius:10px; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">⬇️ Download</a>
                 </div>
             </div>`;
         }).join('');
@@ -1441,15 +1445,14 @@ function updateSidebarLinks() {
 
     quickLinksList.forEach((item, idx) => {
         let displayTitle = (item.title || item.path.split(' > ').pop() || '').replace(/^\d+\.\s*/, '');
-        let encodedPath = encodeURIComponent(item.path);
         let theme = typeof getAutoTopicTheme === 'function'
             ? getAutoTopicTheme(displayTitle, item.icon || null, idx, usedColorsQ)
             : { i: "📚", c: "#a855f7", bg: "rgba(168,85,247,0.16)", border: "rgba(168,85,247,0.6)", glow: "rgba(168,85,247,0.24)" };
 
         quickLinksHtml += `
-            <a class="action-link colored-link" style="--topic-color:${theme.c}; --topic-border:${theme.border}; --topic-glow:${theme.glow}; --topic-bg:${theme.bg};" onclick="openSidebarItem('${encodedPath}')">
+            <a class="action-link colored-link" style="--topic-color:${theme.c}; --topic-border:${theme.border}; --topic-glow:${theme.glow}; --topic-bg:${theme.bg};" data-mcqs-action="open-sidebar" data-path="${window.escapeHtml(item.path || '')}">
                 <span class="link-icon" style="color: ${theme.c};">${theme.i}</span>
-                <span class="link-text">${displayTitle}</span>
+                <span class="link-text">${window.escapeHtml(displayTitle)}</span>
             </a>`;
     });
 
@@ -1457,7 +1460,7 @@ function updateSidebarLinks() {
     let usedColorsE = new Set(["#fdb813"]);
 
     essentialPracticeHtml += `
-        <a class="action-link colored-link" style="--topic-color:#fdb813; --topic-border:rgba(253,184,19,0.65); --topic-glow:rgba(253,184,19,0.28); --topic-bg:rgba(253,184,19,0.16);" onclick="jumpToSection(['Daily Quiz Challenge'])">
+        <a class="action-link colored-link" style="--topic-color:#fdb813; --topic-border:rgba(253,184,19,0.65); --topic-glow:rgba(253,184,19,0.28); --topic-bg:rgba(253,184,19,0.16);" data-mcqs-action="jump-path" data-path-json='["Daily Quiz Challenge"]'>
             <span class="link-icon" style="color: #fdb813;">📅</span>
             <span class="link-text">Daily Quiz Challenge</span>
         </a>`;
@@ -1465,15 +1468,14 @@ function updateSidebarLinks() {
     essentialList.forEach((item, idx) => {
         if (item.path === 'Daily Quiz Challenge') return;
         let displayTitle = (item.title || item.path.split(' > ').pop() || '').replace(/^\d+\.\s*/, '');
-        let encodedPath = encodeURIComponent(item.path);
         let theme = typeof getAutoTopicTheme === 'function'
             ? getAutoTopicTheme(displayTitle, item.icon || null, idx + 4, usedColorsE)
             : { i: "📝", c: "#06b6d4", bg: "rgba(6,182,212,0.16)", border: "rgba(6,182,212,0.6)", glow: "rgba(6,182,212,0.24)" };
 
         essentialPracticeHtml += `
-            <a class="action-link colored-link" style="--topic-color:${theme.c}; --topic-border:${theme.border}; --topic-glow:${theme.glow}; --topic-bg:${theme.bg};" onclick="openSidebarItem('${encodedPath}')">
+            <a class="action-link colored-link" style="--topic-color:${theme.c}; --topic-border:${theme.border}; --topic-glow:${theme.glow}; --topic-bg:${theme.bg};" data-mcqs-action="open-sidebar" data-path="${window.escapeHtml(item.path || '')}">
                 <span class="link-icon" style="color: ${theme.c};">${theme.i}</span>
-                <span class="link-text">${displayTitle}</span>
+                <span class="link-text">${window.escapeHtml(displayTitle)}</span>
             </a>`;
     });
 
