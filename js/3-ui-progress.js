@@ -3,7 +3,7 @@
 // ==========================================
 
 (function injectEmojiVisibilityAndSubSearchStyles() {
-    if (document.getElementById('mcqs-emoji-glow-style')) return;
+    if (window.__mcqsDesignSystem2Active || document.getElementById('mcqs-emoji-glow-style')) return;
     const st = document.createElement('style');
     st.id = 'mcqs-emoji-glow-style';
     st.textContent = `
@@ -3354,7 +3354,7 @@ function handleLiveSearch() {
     window._mcqsCompleteModernSuiteLoadedV10 = true;
 
     function injectCompleteModernSuiteStyles() {
-        if (document.getElementById('mcqs-complete-modern-styles-v10')) return;
+        if (window.__mcqsDesignSystem2Active || document.getElementById('mcqs-complete-modern-styles-v10')) return;
         const st = document.createElement('style');
         st.id = 'mcqs-complete-modern-styles-v10';
         st.textContent = `
@@ -8004,7 +8004,7 @@ function handleLiveSearch() {
     }
 
     function injectStudyMobileAppStyles() {
-        if (document.getElementById('mcqs-study-mobile-app-styles-v6')) return;
+        if (window.__mcqsDesignSystem2Active || document.getElementById('mcqs-study-mobile-app-styles-v6')) return;
         const st = document.createElement('style');
         st.id = 'mcqs-study-mobile-app-styles-v6';
         st.textContent = `
@@ -10614,7 +10614,7 @@ renderSaAppCustomMockCard();
     window._mcqsRemainingViewsModernizerV1 = true;
 
     function injectModernizedRemainingViewsCSS() {
-        if (document.getElementById('mcqs-modern-remaining-views-css')) return;
+        if (window.__mcqsDesignSystem2Active || document.getElementById('mcqs-modern-remaining-views-css')) return;
         const st = document.createElement('style');
         st.id = 'mcqs-modern-remaining-views-css';
         st.textContent = `
@@ -11839,7 +11839,7 @@ renderSaAppCustomMockCard();
     }
 
     function injectMobileWebsiteWhiteThemeCSS() {
-        if (document.getElementById('mcqs-mobile-web-white-theme-css')) return;
+        if (window.__mcqsDesignSystem2Active || document.getElementById('mcqs-mobile-web-white-theme-css')) return;
         const st = document.createElement('style');
         st.id = 'mcqs-mobile-web-white-theme-css';
         st.textContent = `

@@ -1,0 +1,396 @@
+/* ==========================================================================
+   MCQsPrep DESIGN SYSTEM 2.0 — LAYOUT ARCHITECTURE (css/layout.css)
+   Clean Shell, Floating Center Nav, Containers, Grids & Focus Mode Locks
+   ========================================================================== */
+
+/* 1. Core Container & Sidebar Isolation */
+.container {
+    width: 100%;
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 0 24px 96px 24px;
+    display: block;
+}
+.main-content,
+#dynamic-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+#main-sidebar,
+#dynamic-back-container {
+    display: none !important;
+}
+
+/* 2. Quiz / Exam Focus Mode — Hard Visibility Locks */
+body.mcqs-quiz-screen-active .navbar,
+body.mcqs-quiz-screen-active #mcqsWebCenterNavPills,
+body.mcqs-quiz-screen-active #breadcrumb-text,
+body.mcqs-quiz-screen-active .mobile-web-subnav,
+body.mcqs-quiz-screen-active #ai-floating-btn,
+body.mcqs-quiz-screen-active #mobileAppDock {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+body.mcqs-quiz-screen-active .container {
+    padding-top: 14px;
+}
+body.hide-ai-btn #ai-floating-btn,
+body.mcqs-anti-cheat-active #ai-floating-btn {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+body.mcqs-anti-cheat-active .ai-tab-inner {
+    opacity: 0.25;
+    pointer-events: none;
+}
+
+/* 3. Desktop Navbar & Body-Mounted Center Floating Pill Bar (>= 861px) */
+@media (min-width: 861px) {
+    body { padding-top: 0; }
+    .navbar {
+        position: relative;
+        top: auto;
+        z-index: 4000;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        height: 60px;
+        padding: 0 22px;
+        width: 100%;
+        background: var(--bg-nav);
+        border-bottom: 1px solid var(--border-subtle);
+        box-shadow: none;
+    }
+    .nav-left, .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+    }
+    .nav-badges-group {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-shrink: 0;
+    }
+    .nav-right > .nav-link-item {
+        display: none;
+    }
+
+    #mcqsWebCenterNavPills {
+        position: fixed;
+        top: 11px;
+        left: 50%;
+        transform: translateX(-50%);
+        transform-origin: center center;
+        z-index: 4500;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        background: rgba(14, 20, 34, 0.94);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-pill);
+        padding: 4px 6px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+        white-space: nowrap;
+        transition: left 0.14s ease, transform 0.14s ease, opacity 0.16s ease;
+    }
+    body.mcqs-any-modal-open #mcqsWebCenterNavPills,
+    body:not(.mcqs-on-root-home) #mcqsWebCenterNavPills,
+    body.mcqs-search-open #mcqsWebCenterNavPills,
+    body.admin-mode #mcqsWebCenterNavPills,
+    body:has(#searchWrapper.active) #mcqsWebCenterNavPills {
+        display: none !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+    }
+
+    /* Compact 1-Line Exam Countdown + Daily Goal Bar */
+    #mcqsHomeTopGoalsRow {
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        width: 100%;
+        max-width: 1220px;
+        margin: 0 auto 14px auto;
+    }
+    #mcqsHomeTopGoalsRow:empty {
+        display: none;
+        margin: 0;
+    }
+    #mcqsHomeTopGoalsRow #mcqsGoalCountdownBanner {
+        flex: 1.15 1 0;
+        min-width: 0;
+        max-width: none;
+        margin: 0;
+        padding: 10px 14px;
+        border-radius: var(--radius-card);
+        gap: 8px;
+        flex-wrap: nowrap;
+    }
+    #mcqsHomeTopGoalsRow #mcqsDailyGoalStrip {
+        flex: 0.95 1 0;
+        min-width: 0;
+        max-width: none;
+        margin: 0;
+        padding: 10px 14px;
+        border-radius: var(--radius-card);
+        gap: 8px;
+        flex-wrap: nowrap;
+    }
+}
+
+/* 4. Mobile Fixed Navbar & Safe-Area Padding (<= 860px) */
+@media (max-width: 860px) {
+    body:not(.mcqs-quiz-screen-active) {
+        padding-top: calc(56px + env(safe-area-inset-top, 0px));
+    }
+    body.mcqs-quiz-screen-active {
+        padding-top: 0;
+    }
+    .navbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        width: 100vw;
+        max-width: 100vw;
+        height: 56px;
+        padding: 0 12px;
+        gap: 6px;
+        z-index: 9900;
+        background: var(--bg-nav);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-bottom: 1px solid var(--border-subtle);
+        box-shadow: var(--shadow-card);
+    }
+    body.mcqs-any-modal-open .navbar {
+        display: none !important;
+        pointer-events: none !important;
+    }
+    .nav-left { min-width: 0; flex-shrink: 1; gap: 6px; }
+    .nav-right { flex-shrink: 0; gap: 6px; }
+    #mcqsWebCenterNavPills { display: none !important; }
+    .container { padding: 14px 12px 96px 12px; }
+    body.mcqs-quiz-screen-active .container { padding: 12px 12px 36px 12px; }
+    body.mcqs-on-root-home #breadcrumb-text,
+    body.mcqs-on-inner-path #breadcrumb-text { display: none; }
+}
+
+/* 5. Compact Navbar Search Bar (Zero Bleed) */
+#searchWrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0 0 0 auto;
+    width: auto;
+    flex-shrink: 0;
+}
+#searchWrapper.active .search-icon-btn { display: none; }
+#searchWrapper:not(.active) .search-input-container { display: none; }
+#searchWrapper.active .search-input-container {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 230px;
+    height: 36px;
+    background: var(--bg-inset);
+    border: 1.5px solid var(--accent-primary);
+    border-radius: var(--radius-pill);
+    padding: 0 6px 0 14px;
+    box-shadow: var(--shadow-card);
+}
+#searchWrapper.active #searchInput {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 0 6px 0 0;
+    margin: 0;
+}
+#searchWrapper.active .search-close-btn {
+    position: static;
+    background: var(--status-danger-bg);
+    color: var(--status-danger);
+    border: 1px solid var(--status-danger-border);
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 10.5px;
+    padding: 0;
+}
+#searchWrapper.active #searchSuggestions {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    left: auto;
+    width: 340px;
+    max-width: 92vw;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-dropdown);
+    max-height: 350px;
+    overflow-y: auto;
+    z-index: 9999;
+}
+@media (max-width: 860px) {
+    body.mcqs-search-open .navbar .nav-left,
+    body.mcqs-search-open .navbar .nav-right {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+    }
+    #searchWrapper.active {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        width: 100vw;
+        height: 56px;
+        background: var(--bg-nav);
+        padding: 8px 12px;
+        z-index: 99999;
+        border-bottom: 1px solid var(--border-strong);
+    }
+    #searchWrapper.active .search-input-container { width: 100%; height: 40px; }
+    #searchWrapper.active #searchSuggestions {
+        top: 56px;
+        left: 8px;
+        right: 8px;
+        width: calc(100vw - 16px);
+    }
+}
+
+/* 6. Home Master Stack & Responsive Grids */
+.mcqs-home-master-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+}
+.mcqs-tier-hero { order: 1; min-width: 0; width: 100%; }
+.mcqs-tier-workspaces { order: 2; min-width: 0; width: 100%; }
+.mcqs-tier-studios { order: 3; min-width: 0; width: 100%; }
+
+.mcqs-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+    gap: 24px;
+    align-items: stretch;
+}
+.mcqs-hero-left-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+}
+.mcqs-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+}
+.mcqs-diag-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    gap: 10px;
+}
+.mcqs-home-workspace-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.42fr) minmax(0, 0.58fr);
+    gap: 18px;
+    align-items: stretch;
+}
+.mcqs-exam-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+.mcqs-studios-split-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: stretch;
+    margin-bottom: 16px;
+}
+.mcqs-clinic-modes-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+.mcqs-inner-subtopics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+    width: 100%;
+}
+.ad-compact-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 1100px;
+    margin: 0 auto;
+}
+.ad-split-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.mv-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+}
+.mv-compact-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 860px) {
+    .mcqs-home-master-stack { gap: 14px; }
+    .mcqs-tier-workspaces { order: 1; }
+    .mcqs-tier-studios { order: 2; }
+    .mcqs-tier-hero { order: 3; }
+    .mcqs-hero-left-col { display: none; }
+    .mcqs-hero-grid,
+    .mcqs-home-workspace-grid,
+    .mcqs-exam-cards-grid,
+    .mcqs-studios-split-grid,
+    .mcqs-clinic-modes-grid,
+    .mcqs-diag-grid,
+    .mcqs-inner-subtopics-grid,
+    .ad-split-row {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+}

@@ -2,6 +2,9 @@
 // 1. SYSTEM INITIALIZATION, SEAMLESS 3D SPLASH & CONFIGURATION
 // ==========================================
 
+// Milestone P2: Single Source of Truth Modular CSS Active (css/tokens, layout, components, themes)
+window.__mcqsDesignSystem2Active = true;
+
 // Global synchronization gate (preserves the 0ms Promise created in index.html so the splash never stalls)
 if (!window.appContentReadyPromise) {
     let _resolveAppReady;
@@ -927,94 +930,28 @@ styleSheet.innerHTML = `
         opacity: 1 !important;
     }
 
-    /* 🟢 CLEAN, COLORED & GLOWING INSTALL BUTTON (Mobile Web & PC) */
-    @keyframes installPulseGlow {
-        0% { box-shadow: 0 0 10px rgba(16, 185, 129, 0.45), 0 0 20px rgba(6, 182, 212, 0.25); }
-        50% { box-shadow: 0 0 18px rgba(16, 185, 129, 0.85), 0 0 30px rgba(6, 182, 212, 0.5); }
-        100% { box-shadow: 0 0 10px rgba(16, 185, 129, 0.45), 0 0 20px rgba(6, 182, 212, 0.25); }
-    }
-    .install-btn, #installAppBtn, #installAppBtnMobile {
-        background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%) !important;
-        color: #04131a !important;
-        border: 1px solid rgba(167, 243, 208, 0.75) !important;
-        border-radius: 999px !important;
-        padding: 6px 15px !important;
-        font-size: 11.5px !important;
-        font-weight: 800 !important;
-        letter-spacing: 0.4px !important;
-        text-transform: uppercase !important;
-        align-items: center !important;
-        justify-content: center !important;
-        gap: 6px !important;
-        cursor: pointer !important;
-        animation: installPulseGlow 2.4s infinite ease-in-out !important;
-        transition: transform 0.2s ease !important;
-        white-space: nowrap !important;
-    }
-    .install-btn:hover, #installAppBtn:hover, #installAppBtnMobile:hover {
-        transform: translateY(-1px) scale(1.03) !important;
-    }
-    .install-btn:active, #installAppBtn:active, #installAppBtnMobile:active {
-        transform: scale(0.96) !important;
-    }
-
-    /* 🟡 GLOWING CUSTOM PRACTICE HERO CARD (DARK MODE ONLY) */
+    /* Design System 2.0: Calm Fallback Tiles & Links (Zero Neon Outer Glows) */
     :root[data-theme="dark"] .card.setup-hero-card {
-        border: 1.5px solid rgba(253, 184, 19, 0.7) !important;
-        border-left: 5px solid #fdb813 !important;
-        background: linear-gradient(145deg, rgba(253, 184, 19, 0.16) 0%, rgba(13, 21, 39, 0.96) 75%) !important;
-        box-shadow: 0 0 24px rgba(253, 184, 19, 0.24), inset 0 0 24px rgba(253, 184, 19, 0.07) !important;
+        border: 1px solid var(--accent-border);
+        border-left: 3.5px solid var(--accent-primary);
+        background: var(--bg-card);
     }
-
-    /* 🌈 AUTOMATIC COLORED & GLOWING TOPIC BOXES (DARK MODE FALLBACK TILES ONLY) */
-    :root[data-theme="dark"] .category-tile:not(.mcqs-modern-subtopic-card),
-    :root[data-theme="dark"] .category-tile.colored-tile:not(.mcqs-modern-subtopic-card) {
-        background: linear-gradient(155deg, var(--topic-bg, rgba(253,184,19,0.15)) 0%, rgba(12, 19, 34, 0.95) 82%) !important;
-        border: 1.5px solid var(--topic-border, rgba(253,184,19,0.65)) !important;
-        box-shadow: 0 4px 20px var(--topic-glow, rgba(253,184,19,0.25)), inset 0 0 16px var(--topic-bg, rgba(253,184,19,0.1)) !important;
-        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
-        position: relative;
-        overflow: hidden;
+    :root[data-theme="dark"] .category-tile:not(.mcqs-modern-subtopic-card) {
+        background: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-left: 3px solid var(--topic-color, var(--accent-primary));
+        border-radius: var(--radius-card);
     }
-    :root[data-theme="dark"] .category-tile:not(.mcqs-modern-subtopic-card):hover,
-    :root[data-theme="dark"] .category-tile:not(.mcqs-modern-subtopic-card):active,
-    :root[data-theme="dark"] .category-tile.colored-tile:not(.mcqs-modern-subtopic-card):hover,
-    :root[data-theme="dark"] .category-tile.colored-tile:not(.mcqs-modern-subtopic-card):active {
-        border-color: var(--topic-color, #fdb813) !important;
-        box-shadow: 0 6px 28px var(--topic-glow, rgba(253,184,19,0.45)), 0 0 12px var(--topic-border, rgba(253,184,19,0.6)), inset 0 0 22px var(--topic-bg, rgba(253,184,19,0.16)) !important;
-        transform: translateY(-2px) !important;
+    :root[data-theme="dark"] .category-tile:not(.mcqs-modern-subtopic-card):hover {
+        border-color: var(--border-strong);
+        transform: translateY(-2px);
     }
-    :root[data-theme="dark"] .category-tile:not(.mcqs-modern-subtopic-card) .cat-icon,
-    :root[data-theme="dark"] .category-tile.colored-tile:not(.mcqs-modern-subtopic-card) .cat-icon {
-        background: var(--topic-bg, rgba(253,184,19,0.2)) !important;
-        color: var(--topic-color, #fdb813) !important;
-        border: 1px solid var(--topic-border, rgba(253,184,19,0.5)) !important;
-        box-shadow: 0 0 14px var(--topic-glow, rgba(253,184,19,0.32)) !important;
-    }
-    :root[data-theme="dark"] .category-tile:not(.mcqs-modern-subtopic-card) .cat-text,
-    :root[data-theme="dark"] .category-tile.colored-tile:not(.mcqs-modern-subtopic-card) .cat-text {
-        color: #ffffff !important;
-        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65) !important;
-    }
-
-    /* 🌟 COLORED & GLOWING QUICK LINKS / ESSENTIAL PRACTICE CARDS (DARK MODE ONLY) */
-    :root[data-theme="dark"] .action-link,
-    :root[data-theme="dark"] .action-link.colored-link {
-        background: linear-gradient(135deg, var(--topic-bg, rgba(168,85,247,0.16)) 0%, rgba(12, 19, 34, 0.96) 85%) !important;
-        border: 1.5px solid var(--topic-border, rgba(168,85,247,0.6)) !important;
-        border-left: 4px solid var(--topic-color, #a855f7) !important;
-        border-radius: 14px !important;
-        margin-bottom: 12px !important;
-        box-shadow: 0 4px 16px var(--topic-glow, rgba(168,85,247,0.24)), inset 0 0 12px var(--topic-bg, rgba(168,85,247,0.08)) !important;
-        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
-    }
-    :root[data-theme="dark"] .action-link:hover,
-    :root[data-theme="dark"] .action-link:active,
-    :root[data-theme="dark"] .action-link.colored-link:hover,
-    :root[data-theme="dark"] .action-link.colored-link:active {
-        border-color: var(--topic-color, #a855f7) !important;
-        box-shadow: 0 6px 24px var(--topic-glow, rgba(168,85,247,0.42)), 0 0 10px var(--topic-border, rgba(168,85,247,0.5)) !important;
-        transform: translateX(3px) !important;
+    :root[data-theme="dark"] .action-link {
+        background: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-left: 3px solid var(--topic-color, var(--accent-primary));
+        border-radius: var(--radius-sub);
+        margin-bottom: 10px;
     }
     
     #gemini-chat-history::-webkit-scrollbar { width: 6px; }
