@@ -341,7 +341,7 @@
                 <span><kbd>1</kbd>–<kbd>4</kbd> or <kbd>A</kbd>–<kbd>D</kbd> Select Option</span>
                 <span><kbd>N</kbd> / <kbd>→</kbd> Next</span>
                 <span><kbd>P</kbd> / <kbd>←</kbd> Prev</span>
-                <span><kbd>B</kbd> Bookmark</span>
+                <span><kbd>S</kbd> Save / Bookmark</span>
             </div>
         `);
     }
@@ -357,21 +357,10 @@
             const k = (e.key || '').toLowerCase();
             const optIdxMap = { '1': 0, '2': 1, '3': 2, '4': 3, 'a': 0, 'b': 1, 'c': 2, 'd': 3 };
 
-            // 'b' is Bookmark if pressed on quiz without holding shift? Wait: B is also Option B!
-            // Resolve cleanly: 1-4 and A-D select options; Shift+B or 'S' bookmarks; OR if numerical question (no options), 'b' bookmarks!
             const dyn = document.getElementById('dynamic-content');
             const optEls = dyn ? Array.from(dyn.querySelectorAll('.quiz-option, .option-btn, .cbt-option-row, .cbt-opt-btn')).filter(el => el.offsetParent !== null) : [];
 
-            if (k === 'b' && (e.shiftKey || optEls.length === 0)) {
-                const bmBtn = _findActiveQuizControl('bookmark');
-                if (bmBtn) {
-                    e.preventDefault();
-                    bmBtn.click();
-                }
-                return;
-            }
-
-            // Explicit 's' shortcut also saves/bookmarks cleanly on MCQs where 'b' selects Option B
+            // 'S' exclusively triggers Save / Bookmark (zero conflict with A–D option keys)
             if (k === 's') {
                 const bmBtn = _findActiveQuizControl('bookmark');
                 if (bmBtn) {

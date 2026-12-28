@@ -1,9 +1,9 @@
 // ==========================================
-// MCQsPrep Service Worker — Milestone P3 (v164)
+// MCQsPrep Service Worker — Milestone P3 (v165)
 // Sub-Second Cache-First Versioned Assets, Modular CSS/JS Precache,
 // Persistent Offline Media, Lazy CDN Caching & Deterministic App Update Toast
 // ==========================================
-const CACHE_NAME = 'mcqsprep-cache-v164';
+const CACHE_NAME = 'mcqsprep-cache-v165';
 const OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 const CDN_STATIC_CACHE = 'mcqsprep-cdn-static-v1';
 
@@ -14,19 +14,19 @@ const ASSETS = [
     '/icon-192.png',
     '/icon-512.png',
     '/style.css?v=33',
-    '/css/tokens.css?v=164',
-    '/css/layout.css?v=164',
-    '/css/components.css?v=164',
-    '/css/themes.css?v=164',
-    '/js/0-icons.js?v=164',
-    '/js/0b-native-ux.js?v=164',
-    '/js/0c-perf-engine.js?v=164',
-    '/js/1-config.js?v=164',
-    '/js/2-auth-router.js?v=164',
-    '/js/3-ui-progress.js?v=164',
-    '/js/4-quiz-engine.js?v=164',
-    '/js/5-ai-tutor.js?v=164',
-    '/js/9-offline-reminders.js?v=164'
+    '/css/tokens.css?v=165',
+    '/css/layout.css?v=165',
+    '/css/components.css?v=165',
+    '/css/themes.css?v=165',
+    '/js/0-icons.js?v=165',
+    '/js/0b-native-ux.js?v=165',
+    '/js/0c-perf-engine.js?v=165',
+    '/js/1-config.js?v=165',
+    '/js/2-auth-router.js?v=165',
+    '/js/3-ui-progress.js?v=165',
+    '/js/4-quiz-engine.js?v=165',
+    '/js/5-ai-tutor.js?v=165',
+    '/js/9-offline-reminders.js?v=165'
 ];
 
 self.addEventListener('message', (event) => {
@@ -57,9 +57,13 @@ self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     const url = event.request.url || '';
 
-    // Never intercept non-HTTP(S) extensions, live Firebase APIs, App Check/reCAPTCHA, Workers, or Google Docs viewer
+    // Never intercept non-HTTP(S) extensions, Firebase Auth handlers, Google Sign-In scripts, live APIs, App Check/reCAPTCHA, Workers, or Google Docs viewer
     if (
         (!url.startsWith('http://') && !url.startsWith('https://')) ||
+        url.includes('/__/auth/') ||
+        url.includes('/__/firebase/') ||
+        url.includes('apis.google.com') ||
+        url.includes('accounts.google.com') ||
         url.includes('firestore.googleapis.com') ||
         url.includes('identitytoolkit.googleapis.com') ||
         url.includes('securetoken.googleapis.com') ||
