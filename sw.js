@@ -150,8 +150,8 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 4. Versioned Local JS & CSS (?v=...) — Cache-First (0ms repeat boot; version query busts cache cleanly)
-    if (url.includes('/js/') || url.includes('/css/') || url.includes('/style.css')) {
+    // 4. Content-Hashed /assets/ & Versioned Local JS/CSS — Cache-First (0ms repeat boot)
+    if (url.includes('/assets/') || url.includes('/js/') || url.includes('/css/') || url.includes('/style.css')) {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
                 const exactHit = await cache.match(event.request, { ignoreSearch: false });

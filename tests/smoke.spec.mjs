@@ -1,0 +1,144 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { test, expect } from '@playwright/test';
+
+const DIST_DIR = path.resolve(process.cwd(), 'dist');
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8'
+};
+
+let server;
+let baseUrl;
+
+test.beforeAll(async () => {
+  if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+    throw new Error('dist/index.html not found. Run "npm run build" before smoke tests.');
+  }
+
+  server = http.createServer((req, res) => {
+    const reqPath = (req.url || '/').split('?')[0];
+    let filePath = path.join(DIST_DIR, reqPath === '/' ? 'index.html' : reqPath);
+
+    // SPA rewrite fallback (mirrors firebase.json)
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      if (path.extname(reqPath)) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      filePath = path.join(DIST_DIR, 'index.html');
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  baseUrl = `http://127.0.0.1:${port}`;
+});
+
+test.afterAll(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+});
+
+function attachHealthMonitors(page) {
+  const pageErrors = [];
+  const brokenLocalResponses = [];
+
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('response', (res) => {
+    const url = res.url();
+    if (url.startsWith(baseUrl) && res.status() >= 400) {
+      brokenLocalResponses.push(`${res.status()} ${url}`);
+    }
+  });
+
+  return { pageErrors, brokenLocalResponses };
+}
+
+test.beforeEach(async ({ page }) => {
+  // Skip blocking guest login modal during automated navigation checks
+  await page.addInitScript(() => {
+    sessionStorage.setItem('auth_skipped', 'true');
+  });
+});
+
+test('1. Home (/) renders cleanly with content-hashed assets and core engines', async ({ page }) => {
+  const { pageErrors, brokenLocalResponses } = attachHealthMonitors(page);
+  await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded' });
+
+  await expect(page.locator('.navbar')).toBeVisible();
+  await expect(page.locator('#dynamic-content')).not.toBeEmpty();
+
+  const runtimeCheck = await page.evaluate(() => ({
+    hasBuildHash: Boolean(window.__MCQS_BUILD_HASH__),
+    hasAssetMap: Boolean(window.__MCQS_ASSET_MAP__ && Object.keys(window.__MCQS_ASSET_MAP__).length > 10),
+    hasIcons: Boolean(window.McqsIcons),
+    hasNativeUx: Boolean(window.McqsNativeUX),
+    hasPerf: Boolean(window.McqsPerf),
+    hasRouter: Boolean(window.McqsRouter)
+  }));
+
+  expect(runtimeCheck.hasBuildHash).toBe(true);
+  expect(runtimeCheck.hasAssetMap).toBe(true);
+  expect(runtimeCheck.hasIcons).toBe(true);
+  expect(runtimeCheck.hasNativeUx).toBe(true);
+  expect(runtimeCheck.hasPerf).toBe(true);
+  expect(runtimeCheck.hasRouter).toBe(true);
+  expect(brokenLocalResponses).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('2. Custom Mock & Quiz Setup (/custom-setup) mounts cleanly', async ({ page }) => {
+  const { pageErrors, brokenLocalResponses } = attachHealthMonitors(page);
+  await page.goto(`${baseUrl}/custom-setup`, { waitUntil: 'domcontentloaded' });
+
+  await expect(page.locator('#dynamic-content')).toContainText(/Custom Practice/i, { timeout: 10000 });
+  expect(brokenLocalResponses).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('3. NTA CBT Simulator (/cbt) lazy-loads and mounts cleanly', async ({ page }) => {
+  const { pageErrors, brokenLocalResponses } = attachHealthMonitors(page);
+  await page.goto(`${baseUrl}/cbt`, { waitUntil: 'domcontentloaded' });
+
+  await page.waitForFunction(() => Boolean(window.McqsCbtSimulator), { timeout: 10000 });
+  await expect(page.locator('#dynamic-content')).not.toBeEmpty();
+  expect(brokenLocalResponses).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('4. NEET & JEE Predictors lazy-load and render cleanly', async ({ page }) => {
+  const { pageErrors, brokenLocalResponses } = attachHealthMonitors(page);
+  await page.goto(`${baseUrl}/neet-rank-predictor`, { waitUntil: 'domcontentloaded' });
+
+  await page.waitForFunction(() => Boolean(window.McqsSeoPredictors), { timeout: 10000 });
+  await expect(page.locator('#dynamic-content')).toContainText(/NEET/i, { timeout: 10000 });
+
+  await page.goto(`${baseUrl}/jee-percentile-predictor`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#dynamic-content')).toContainText(/JEE/i, { timeout: 10000 });
+
+  expect(brokenLocalResponses).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('5. Admin Login (/admin) lazy-loads and mounts cleanly', async ({ page }) => {
+  const { pageErrors, brokenLocalResponses } = attachHealthMonitors(page);
+  await page.goto(`${baseUrl}/admin`, { waitUntil: 'domcontentloaded' });
+
+  await page.waitForFunction(() => typeof window._renderAdminLogin === 'function', { timeout: 10000 });
+  await expect(page.locator('#dynamic-content')).toContainText(/Admin/i, { timeout: 10000 });
+  expect(brokenLocalResponses).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});

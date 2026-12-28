@@ -14,11 +14,22 @@ permissions:
   checks: write
 
 jobs:
+  guard:
+    uses: ./.github/workflows/deploy-guard.yml
+
   build_and_deploy:
+    name: Deploy Verified Build to Firebase Hosting
+    needs: guard
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Download Verified dist/ Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mcqsprep-dist
+          path: dist
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0

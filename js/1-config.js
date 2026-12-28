@@ -1063,6 +1063,7 @@ window.MCQS_RECAPTCHA_ENTERPRISE_SITE_KEY = '6LeUVVEuAAAAAA1PWU-jGt8KR6ttNT9_3RC
 try {
     if (
         window.MCQS_RECAPTCHA_ENTERPRISE_SITE_KEY &&
+        !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname) &&
         typeof firebase.appCheck === 'function' &&
         typeof firebase.appCheck.ReCaptchaEnterpriseProvider === 'function'
     ) {

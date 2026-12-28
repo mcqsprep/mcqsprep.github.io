@@ -1,0 +1,47 @@
+name: CI Safety Guard (Syntax, ESLint, Vite Build & Playwright Smoke)
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  quality_guard:
+    name: Validate, Lint, Vite Build & Playwright Smoke Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install build & test dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: 1. JS Syntax, JSON, CSS & HTML Validation
+        run: npm run validate
+
+      - name: 2. ESLint Error Detection
+        run: npm run lint
+
+      - name: 3. Vite Minified & Content-Hashed Production Build
+        run: npm run build
+
+      - name: 4. Install Headless Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: 5. Run Playwright 5-Route Smoke Tests (dist/)
+        run: npm run test:smoke
+
+      - name: Upload Verified Production Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcqsprep-dist
+          path: dist
+          retention-days: 1

@@ -1497,12 +1497,20 @@ window.__mcqsAdminLoadPromise = null;
 let _adminRouteRenderToken = 0;
 
 function _getAppBundleVersion() {
-    const el = document.querySelector('script[src*="js/1-config.js"]');
+    if (window.__MCQS_BUILD_HASH__) return window.__MCQS_BUILD_HASH__;
+    const el = document.querySelector('script[src*="1-config"]');
     if (el) {
         const m = (el.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
         if (m && m[1]) return m[1];
     }
-    return '116';
+    return '165';
+}
+
+function _resolveLazyAssetUrl(path) {
+    if (window.__MCQS_ASSET_MAP__ && window.__MCQS_ASSET_MAP__[path]) {
+        return window.__MCQS_ASSET_MAP__[path];
+    }
+    return `${path}?v=${encodeURIComponent(_getAppBundleVersion())}`;
 }
 
 window.loadAdminModule = function() {
@@ -1515,7 +1523,7 @@ window.loadAdminModule = function() {
 
     window.__mcqsAdminLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/6-admin.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/6-admin.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1581,7 +1589,7 @@ window.loadCbtModule = function() {
 
     window.__mcqsCbtLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/7-cbt-simulator.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/7-cbt-simulator.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1647,7 +1655,7 @@ window.loadSrsModule = function() {
 
     window.__mcqsSrsLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/8-srs-flashcards.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/8-srs-flashcards.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1702,7 +1710,7 @@ window.loadOfflineModule = function() {
 
     window.__mcqsOfflineLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/9-offline-reminders.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/9-offline-reminders.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1756,7 +1764,7 @@ window.loadTrustModule = function() {
 
     window.__mcqsTrustLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/10-trust-pages.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/10-trust-pages.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1799,7 +1807,7 @@ window.loadMistakeNotebookModule = function() {
     if (window.__mcqsMistakeNotebookLoadPromise) return window.__mcqsMistakeNotebookLoadPromise;
     window.__mcqsMistakeNotebookLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/11-mistake-notebook.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/11-mistake-notebook.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1845,7 +1853,7 @@ window.loadSyllabusModule = function() {
     if (window.__mcqsSyllabusLoadPromise) return window.__mcqsSyllabusLoadPromise;
     window.__mcqsSyllabusLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/12-syllabus-mastery.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/12-syllabus-mastery.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1893,7 +1901,7 @@ window.loadStudyPlannerModule = function() {
     if (window.__mcqsPlannerLoadPromise) return window.__mcqsPlannerLoadPromise;
     window.__mcqsPlannerLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/13-study-planner.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/13-study-planner.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1939,7 +1947,7 @@ window.loadFormulaHubModule = function() {
     if (window.__mcqsFormulaHubLoadPromise) return window.__mcqsFormulaHubLoadPromise;
     window.__mcqsFormulaHubLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/14-formula-hub.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/14-formula-hub.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -1988,7 +1996,7 @@ window.loadChallengeModule = function() {
     if (window.__mcqsChallengeLoadPromise) return window.__mcqsChallengeLoadPromise;
     window.__mcqsChallengeLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/15-challenge-battles.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/15-challenge-battles.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -2037,7 +2045,7 @@ window.loadLiveAitsModule = function() {
     if (window.__mcqsLiveAitsLoadPromise) return window.__mcqsLiveAitsLoadPromise;
     window.__mcqsLiveAitsLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/16-live-aits.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/16-live-aits.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
@@ -2084,7 +2092,7 @@ window.loadSeoPredictorsModule = function() {
     if (window.__mcqsPredictorsLoadPromise) return window.__mcqsPredictorsLoadPromise;
     window.__mcqsPredictorsLoadPromise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = `/js/17-seo-predictors.js?v=${encodeURIComponent(_getAppBundleVersion())}`;
+        script.src = _resolveLazyAssetUrl('/js/17-seo-predictors.js');
         script.async = true;
         script.onload = () => resolve(true);
         script.onerror = () => {
