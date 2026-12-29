@@ -146,6 +146,12 @@ test('5. Admin Login (/admin) lazy-loads and mounts cleanly', async ({ page }) =
   await page.goto(`${baseUrl}/admin`, { waitUntil: 'domcontentloaded' });
 
   await page.waitForFunction(() => typeof window._renderAdminLogin === 'function', { timeout: 10000 });
+  const hasAdminHooks = await page.evaluate(() => Boolean(
+    window.AdminHooks &&
+    typeof window.AdminHooks.beforeUpload === 'function' &&
+    typeof window.AdminHooks.afterEdit === 'function'
+  ));
+  expect(hasAdminHooks).toBe(true);
   await expect(page.locator('#dynamic-content')).toContainText(/Admin/i, { timeout: 10000 });
   expect(brokenLocalResponses).toEqual([]);
   expect(pageErrors).toEqual([]);

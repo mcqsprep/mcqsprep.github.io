@@ -1,6 +1,62 @@
 // ==========================================
 // 10. SMART ADMIN PANEL, BULK CREATOR, PDF MANAGER, SIDEBAR & CUSTOM PRACTICE
 // ==========================================
+// ==========================================
+// ADMIN LIFECYCLE EVENT & HOOK REGISTRY (Milestone P1 Part 3)
+// Clean hooks: AdminHooks.beforeUpload / afterUpload / afterEdit /
+//              onSelectorsBuilt / onPathChange / onFormClear
+// ==========================================
+window.AdminHooks = window.AdminHooks || (function createAdminHooksRegistry() {
+    const channels = {
+        beforeUpload: [],
+        afterUpload: [],
+        afterEdit: [],
+        onSelectorsBuilt: [],
+        onPathChange: [],
+        onFormClear: []
+    };
+
+    function register(channel, handler) {
+        if (typeof handler !== 'function') return () => {};
+        if (!channels[channel]) channels[channel] = [];
+        if (!channels[channel].includes(handler)) channels[channel].push(handler);
+        return () => {
+            channels[channel] = channels[channel].filter((fn) => fn !== handler);
+        };
+    }
+
+    async function runAsync(channel, payload) {
+        const list = channels[channel] || [];
+        let current = payload;
+        for (const fn of list) {
+            const res = await fn(current);
+            if (res === false) return { cancelled: true, payload: current };
+            if (res !== undefined) current = res;
+        }
+        return { cancelled: false, payload: current };
+    }
+
+    function runSync(channel, payload) {
+        const list = channels[channel] || [];
+        for (const fn of list) {
+            try { fn(payload); } catch (e) { console.warn(`[AdminHooks:${channel}]`, e); }
+        }
+    }
+
+    return {
+        __version: 'P1.3.0',
+        register,
+        runAsync,
+        runSync,
+        beforeUpload: (fn) => register('beforeUpload', fn),
+        afterUpload: (fn) => register('afterUpload', fn),
+        afterEdit: (fn) => register('afterEdit', fn),
+        onSelectorsBuilt: (fn) => register('onSelectorsBuilt', fn),
+        onPathChange: (fn) => register('onPathChange', fn),
+        onFormClear: (fn) => register('onFormClear', fn)
+    };
+})();
+
 let adminCurrentTab = 'mission';
 
 let _adminOsLoadPromise = null;
@@ -34,7 +90,9 @@ function ensureAdminOsLoaded() {
     const ver = typeof _getAppBundleVersion === 'function' ? _getAppBundleVersion() : '155';
     const loadOne = (src) => new Promise((resolve) => {
         const s = document.createElement('script');
-        s.src = `${src}?v=${encodeURIComponent(ver)}`;
+        s.src = typeof _resolveLazyAssetUrl === 'function'
+            ? _resolveLazyAssetUrl(src)
+            : `${src}?v=${encodeURIComponent(ver)}`;
         s.async = true;
         s.onload = () => resolve(true);
         s.onerror = () => resolve(false);
@@ -443,48 +501,7 @@ function applyFolderPreset(presetType) {
     updateLiveAutoIconPreview();
 }
 
-function parseQuickPasteMCQ() {
-    const rawEl = document.getElementById('admSmartPasteInput');
-    if (!rawEl || !rawEl.value.trim()) {
-        showNotification("⚠️ Paste a question with options first.");
-        return;
-    }
-    let text = rawEl.value.trim();
-
-    let expMatch = text.match(/(?:Explanation|Exp|Solution|Sol)\s*[:\-]\s*([\s\S]+)$/i);
-    if (expMatch) {
-        document.getElementById('admExplanation').value = expMatch[1].trim();
-        text = text.slice(0, expMatch.index).trim();
-    }
-
-    let ansMatch = text.match(/(?:Answer|Ans|Correct(?:\s*Answer)?)\s*[:\-]\s*([A-Da-d](?:\s*,\s*[A-Da-d])*)/i);
-    if (ansMatch) {
-        let ansLetters = ansMatch[1].toUpperCase().split(',').map(s => s.trim());
-        document.querySelectorAll('.admCorrectCb').forEach(cb => {
-            cb.checked = ansLetters.includes(cb.value);
-        });
-        text = text.slice(0, ansMatch.index).trim();
-    }
-
-    let optRegex = /(?:^|\n|\s)\(?([A-D])[\)\.\:]\s*([\s\S]*?)(?=(?:\n|\s+)\(?[B-D][\)\.\:]|\s*$)/gi;
-    let matches = [...text.matchAll(optRegex)];
-    if (matches.length >= 2) {
-        let firstOptIndex = matches[0].index;
-        let qRaw = text.slice(0, firstOptIndex).replace(/^(?:Q(?:uestion)?\s*\d*[\.\:\)]\s*)/i, '').trim();
-        if (qRaw) document.getElementById('admQuestion').value = qRaw;
-
-        matches.forEach(m => {
-            let letter = m[1].toUpperCase();
-            let val = m[2].trim();
-            let inputEl = document.getElementById('admOpt' + letter);
-            if (inputEl) inputEl.value = val;
-        });
-        showNotification("✨ Question, Options & Answer auto-filled!");
-    } else {
-        document.getElementById('admQuestion').value = text;
-        showNotification("📝 Question text filled (format options as A) ... B) ... for full auto-fill).");
-    }
-}
+// parseQuickPasteMCQ is defined once below with full single + bulk + match-table detection
 
 async function _renderAdminPanel() {
     const mcCheck = document.getElementById('dynamic-content');
@@ -1668,6 +1685,7 @@ function clearAdminUploadForm(isSmartClear = false) {
         if (document.getElementById('admDifficulty')) document.getElementById('admDifficulty').value = "Mixed";
         showNotification("🧹 Form cleared!");
     }
+    if (window.AdminHooks) window.AdminHooks.runSync('onFormClear', { isSmartClear });
 }
 
 function getMergedChildKeysAtPath(pathArr) {
@@ -3045,12 +3063,14 @@ function _buildAdminSelectors() {
         }
         toggleAdminFormType();
     }
+    if (window.AdminHooks) window.AdminHooks.runSync('onSelectorsBuilt', { path: adminSelectedPath });
 }
 
 function handleAdminPathChange(event, depth) {
     adminSelectedPath = adminSelectedPath.slice(0, depth);
     if (event.target.value !== '') adminSelectedPath.push(event.target.value);
     _buildAdminSelectors();
+    if (window.AdminHooks) window.AdminHooks.runSync('onPathChange', { path: adminSelectedPath, depth });
 }
 
 // ==========================================
@@ -4239,7 +4259,7 @@ function parseSingleMCQBlockAccurate(rawBlock, defaultDifficulty = 'Mixed') {
     };
 }
 
-parseQuickPasteMCQ = function(mode = 'auto') {
+function parseQuickPasteMCQ(mode = 'auto') {
     const rawEl = document.getElementById('admSmartPasteInput');
     if (!rawEl || !rawEl.value.trim()) {
         showNotification('⚠️ Paste 1 or multiple questions with options first.');
@@ -5033,10 +5053,19 @@ async function uploadAllBulkStagedMCQs() {
             });
         }
 
+        const beforeBulk = window.AdminHooks
+            ? await window.AdminHooks.runAsync('beforeUpload', { mode: 'bulk', type: 'mcq', targetPath, docs: preparedDocs })
+            : { cancelled: false, payload: { docs: preparedDocs } };
+        if (beforeBulk.cancelled) {
+            if (btn) { btn.disabled = false; btn.innerText = '☁️ Upload All Questions Now'; }
+            return;
+        }
+        const docsToCommit = Array.isArray(beforeBulk.payload?.docs) ? beforeBulk.payload.docs : preparedDocs;
+
         const nowMs = Date.now();
-        for (let i = 0; i < preparedDocs.length; i += 400) {
+        for (let i = 0; i < docsToCommit.length; i += 400) {
             const batch = db.batch();
-            preparedDocs.slice(i, i + 400).forEach((docData, idx) => {
+            docsToCommit.slice(i, i + 400).forEach((docData, idx) => {
                 const ref = db.collection('content').doc();
                 batch.set(ref, {
                     ...docData,
@@ -5044,6 +5073,9 @@ async function uploadAllBulkStagedMCQs() {
                 });
             });
             await batch.commit();
+        }
+        if (window.AdminHooks) {
+            await window.AdminHooks.runAsync('afterUpload', { mode: 'bulk', type: 'mcq', targetPath, count: docsToCommit.length });
         }
 
         const wasDraftBatch = (window.McqsAdminLifecycle && window.McqsAdminLifecycle.getUploadStatus() === 'draft');
@@ -5549,27 +5581,20 @@ async function generateAutoMixedQuestionsForSubtopic() {
     if (btn) { btn.innerText = '🎲 Auto-Combine & Shuffle into Mixed Level'; btn.disabled = false; }
 }
 
-if (!window._origBuildAdminSelectorsWrapped) {
-    window._origBuildAdminSelectorsWrapped = _buildAdminSelectors;
-    _buildAdminSelectors = function() {
-        window._origBuildAdminSelectorsWrapped();
-        ensureMultiDiagramSlotsInSingleForm();
-    };
-}
+// Milestone P1 Part 3: Clean declarative AdminHooks subscriptions (zero monkey-patching)
+if (!window.__mcqsAdminBaseHooksRegistered && window.AdminHooks) {
+    window.__mcqsAdminBaseHooksRegistered = true;
 
-if (!window._origHandleAdminPathChangeWrapped) {
-    window._origHandleAdminPathChangeWrapped = handleAdminPathChange;
-    handleAdminPathChange = function(event, depth) {
-        window._origHandleAdminPathChangeWrapped(event, depth);
+    window.AdminHooks.onSelectorsBuilt(() => {
+        ensureMultiDiagramSlotsInSingleForm();
+    });
+
+    window.AdminHooks.onPathChange(() => {
         ensureMultiDiagramSlotsInSingleForm();
         setTimeout(refreshAutoMixAvailableCounts, 80);
-    };
-}
+    });
 
-if (!window._origClearAdminUploadFormWrapped) {
-    window._origClearAdminUploadFormWrapped = clearAdminUploadForm;
-    clearAdminUploadForm = function(isSmartClear = false) {
-        window._origClearAdminUploadFormWrapped(isSmartClear);
+    window.AdminHooks.onFormClear(() => {
         clearUniversalImageSlot('QUESTION');
         clearUniversalImageSlot('DIAGRAM');
         clearUniversalImageSlot('EXPLANATION');
@@ -5579,7 +5604,13 @@ if (!window._origClearAdminUploadFormWrapped) {
         if (tblCb) tblCb.checked = false;
         toggleAdminMatchTableBuilder(false);
         updateAdminLiveFormulaPreview();
-    };
+    });
+
+    window.AdminHooks.afterEdit(async ({ docId, patch, prevDoc }) => {
+        if (window.McqsAdminMasterSync && typeof window.McqsAdminMasterSync.propagateEditToLinkedCopies === 'function') {
+            await window.McqsAdminMasterSync.propagateEditToLinkedCopies(docId, patch, prevDoc);
+        }
+    });
 }
 
 // Self-Healing Guard: Ensures refreshing #/admin-panel never leaves a blank screen
@@ -5718,7 +5749,7 @@ async function processAdminUpload() {
 
             const lcStatus = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getUploadStatus() : 'published';
             const lcAuthor = window.McqsAdminLifecycle ? window.McqsAdminLifecycle.getAuthorMeta() : { createdBy: auth.currentUser?.uid || 'admin', createdByName: auth.currentUser?.displayName || 'Admin' };
-            await db.collection('content').add({
+            const singleDocPayload = {
                 type: 'mcq',
                 lifecycleStatus: lcStatus,
                 ...lcAuthor,
@@ -5742,7 +5773,20 @@ async function processAdminUpload() {
                 explanationImageUrl,
                 randomKey: Math.random(),
                 timestamp: firebase.firestore.FieldValue.serverTimestamp()
-            });
+            };
+            const beforeSingle = window.AdminHooks
+                ? await window.AdminHooks.runAsync('beforeUpload', { mode: 'single', type: 'mcq', targetPath, docData: singleDocPayload })
+                : { cancelled: false, payload: { docData: singleDocPayload } };
+            if (beforeSingle.cancelled) {
+                btn.innerText = '☁️ Upload & Save';
+                btn.disabled = false;
+                return;
+            }
+            const finalDocData = beforeSingle.payload?.docData || singleDocPayload;
+            const addedRef = await db.collection('content').add(finalDocData);
+            if (window.AdminHooks) {
+                await window.AdminHooks.runAsync('afterUpload', { mode: 'single', type: 'mcq', targetPath, docId: addedRef.id, docData: finalDocData });
+            }
 
             if (window.__mcqsAdminRole !== 'contributor') {
                 await markTargetPathAsMcqTopic(targetPath);
@@ -5975,8 +6019,8 @@ async function saveEditedMCQ() {
     const prevDoc = (typeof loadedItemsCache === 'object' && loadedItemsCache[docId]) ? { ...loadedItemsCache[docId] } : null;
     const editPatch = { question, options, correctAnswers, explanation, level, pyqTag, ncertRef };
     await db.collection('content').doc(docId).update(editPatch);
-    if (window.McqsAdminMasterSync && typeof window.McqsAdminMasterSync.propagateEditToLinkedCopies === 'function') {
-        await window.McqsAdminMasterSync.propagateEditToLinkedCopies(docId, editPatch, prevDoc);
+    if (window.AdminHooks) {
+        await window.AdminHooks.runAsync('afterEdit', { docId, patch: editPatch, prevDoc });
     }
     if (typeof window.bumpContentCacheVersion === 'function') await window.bumpContentCacheVersion();
     closeEditModal();
