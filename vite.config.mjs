@@ -140,6 +140,7 @@ function mcqsBuildPipelinePlugin() {
         '/js/nav-controller.js',
         '/js/profile-hub.js',
         '/js/analytics-view.js',
+        '/js/home-view.js',
         '/js/4-quiz-engine.js',
         '/js/5-ai-tutor.js',
         '/js/9-offline-reminders.js'

@@ -10,7 +10,7 @@ export default [
       'no-dupe-keys': 'error',
       'no-duplicate-case': 'error',
       'no-ex-assign': 'error',
-      'no-func-assign': 'warn',
+      'no-func-assign': 'error',
       'no-invalid-regexp': 'error',
       'no-obj-calls': 'error',
       'no-setter-return': 'error',

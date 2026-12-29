@@ -90,7 +90,8 @@ test('1. Home (/) renders cleanly with content-hashed assets and core engines', 
     hasRouter: Boolean(window.McqsRouter),
     hasNavController: Boolean(window.McqsNavController),
     hasProfileHub: Boolean(window.McqsProfileHub),
-    hasAnalytics: Boolean(window.McqsAnalytics)
+    hasAnalytics: Boolean(window.McqsAnalytics),
+    hasHomeView: Boolean(window.McqsHomeView)
   }));
 
   expect(runtimeCheck.hasBuildHash).toBe(true);
@@ -102,6 +103,7 @@ test('1. Home (/) renders cleanly with content-hashed assets and core engines', 
   expect(runtimeCheck.hasNavController).toBe(true);
   expect(runtimeCheck.hasProfileHub).toBe(true);
   expect(runtimeCheck.hasAnalytics).toBe(true);
+  expect(runtimeCheck.hasHomeView).toBe(true);
   expect(brokenLocalResponses).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
