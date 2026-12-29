@@ -20,5 +20,12 @@ export default [
       'no-unreachable': 'warn',
       'no-cond-assign': 'warn'
     }
+  },
+  {
+    // Temporary scoped override until P1 Part 3 replaces stacked Admin monkey-patches with AdminHooks
+    files: ['js/6-admin.js'],
+    rules: {
+      'no-func-assign': 'warn'
+    }
   }
 ];
