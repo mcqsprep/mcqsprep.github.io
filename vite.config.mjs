@@ -141,6 +141,7 @@ function mcqsBuildPipelinePlugin() {
         '/js/0-icons.js',
         '/js/0b-native-ux.js',
         '/js/0c-perf-engine.js',
+        '/js/0d-rum-funnel.js',
         '/js/1-config.js',
         '/js/2-auth-router.js',
         '/js/3-ui-progress.js',

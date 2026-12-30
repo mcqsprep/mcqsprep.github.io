@@ -668,7 +668,7 @@
                 ? getLocalYMDForAnalytics()
                 : new Date().toISOString().slice(0, 10);
 
-            const [cacheSnap, todaySnap, overallSnap, repSnap, dbtSnap, errSnap, aitsSnap, draftSnap] = await Promise.all([
+            const [cacheSnap, todaySnap, overallSnap, repSnap, dbtSnap, errSnap, aitsSnap, draftSnap, rumSnap, healthMetaSnap] = await Promise.all([
                 db.collection('settings').doc('cache_versions').get().catch(() => null),
                 db.collection('site_analytics').doc('day_' + todayYmd).get().catch(() => null),
                 db.collection('site_analytics').doc('overall').get().catch(() => null),
@@ -676,13 +676,38 @@
                 db.collection('flagged_doubts').where('status', '==', 'pending').limit(100).get().catch(() => ({ size: 0 })),
                 db.collection('error_logs').limit(100).get().catch(() => null),
                 db.collection('live_events').where('endTimeMs', '>', Date.now()).orderBy('endTimeMs', 'asc').limit(3).get().catch(() => null),
-                db.collection('content').where('lifecycleStatus', 'in', ['draft', 'verified']).limit(100).get().catch(() => ({ size: 0 }))
+                db.collection('content').where('lifecycleStatus', 'in', ['draft', 'verified']).limit(100).get().catch(() => ({ size: 0 })),
+                db.collection('rum_vitals').get().catch(() => null),
+                db.collection('settings').doc('health_meta').get().catch(() => null)
             ]);
 
             let unresolvedCrashes = 0;
+            let totalCrashHits = 0;
             if (errSnap && typeof errSnap.forEach === 'function') {
-                errSnap.forEach(d => { if (d.data()?.status !== 'resolved') unresolvedCrashes++; });
+                errSnap.forEach(d => {
+                    const ed = d.data();
+                    if (ed?.status !== 'resolved') {
+                        unresolvedCrashes++;
+                        totalCrashHits += Number(ed?.count) || 1;
+                    }
+                });
             }
+
+            const cwvAlerts = [];
+            if (rumSnap && typeof rumSnap.forEach === 'function') {
+                const modeLabels = { 'pc': 'PC', 'mobile-web': 'Mobile Web', 'mobile-app': 'Installed PWA' };
+                rumSnap.forEach(doc => {
+                    const rd = doc.data() || {};
+                    const lbl = modeLabels[doc.id] || doc.id;
+                    const avgLcp = Number(rd.lcpCount) > 0 ? Math.round(Number(rd.lcpSum) / Number(rd.lcpCount)) : 0;
+                    const avgInp = Number(rd.inpCount) > 0 ? Math.round(Number(rd.inpSum) / Number(rd.inpCount)) : 0;
+                    const avgCls = Number(rd.clsCount) > 0 ? (Number(rd.clsSum) / Number(rd.clsCount)) / 1000 : 0;
+                    if (avgLcp > 2500) cwvAlerts.push(`${lbl} LCP ${(avgLcp / 1000).toFixed(2)}s`);
+                    if (avgInp > 200) cwvAlerts.push(`${lbl} INP ${avgInp}ms`);
+                    if (avgCls > 0.1) cwvAlerts.push(`${lbl} CLS ${avgCls.toFixed(3)}`);
+                });
+            }
+            const healthMeta = (healthMetaSnap && healthMetaSnap.exists) ? (healthMetaSnap.data() || {}) : {};
 
             let nextAits = null;
             if (aitsSnap && typeof aitsSnap.forEach === 'function') {
@@ -715,6 +740,11 @@
                 pendingReports: _st.badges.reports,
                 pendingDoubts: _st.badges.doubts,
                 unresolvedCrashes,
+                totalCrashHits,
+                cwvAlerts,
+                cloudLastBackupMs: Number(healthMeta.lastBackupMs) || 0,
+                brokenLinksCount: Number(healthMeta.brokenLinksCount) || 0,
+                lastLinkAuditMs: Number(healthMeta.lastLinkAuditMs) || 0,
                 nextAits
             };
             _st.telemetryFetchedAt = Date.now();
@@ -765,14 +795,18 @@
         const cov = _computeCoverageSnapshot();
         const drift = _getDriftCount();
         const lastSyncMs = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
-        const lastBackupMs = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
+        const lastBackupMs = Math.max(Number(localStorage.getItem(LAST_BACKUP_KEY) || 0), Number(t.cloudLastBackupMs) || 0);
         const backupOldDays = lastBackupMs ? Math.floor((Date.now() - lastBackupMs) / 86400000) : 999;
+        const linkAuditOldDays = t.lastLinkAuditMs ? Math.floor((Date.now() - t.lastLinkAuditMs) / 86400000) : 999;
+        const cwvAlerts = Array.isArray(t.cwvAlerts) ? t.cwvAlerts : [];
 
         // Calculate Live Platform Health Score (0-100)
         let healthScore = 100;
         healthScore -= Math.min(30, t.unresolvedCrashes * 10);
         healthScore -= Math.min(20, t.pendingReports * 3);
         healthScore -= Math.min(10, t.pendingDoubts * 2);
+        if (cwvAlerts.length > 0) healthScore -= Math.min(15, cwvAlerts.length * 5);
+        if ((Number(t.brokenLinksCount) || 0) > 0) healthScore -= 10;
         if (drift > 0) healthScore -= 12;
         if (backupOldDays >= 7) healthScore -= 10;
         healthScore = Math.max(10, Math.min(100, healthScore));
@@ -794,8 +828,19 @@
         if (t.pendingDoubts > 0) {
             alerts.push({ col: '#fdb813', txt: `🚩 <b>${t.pendingDoubts} flagged doubt${t.pendingDoubts === 1 ? '' : 's'}</b> waiting for faculty check`, btn: 'Triage', fn: "window.McqsAdminOS.selectTab('triage')" });
         }
+        if (cwvAlerts.length > 0) {
+            alerts.push({ col: '#f59e0b', txt: `⚡ <b>Core Web Vitals Dip:</b> ${_esc(cwvAlerts.slice(0, 3).join(' • '))}`, btn: 'View RUM', fn: "window.McqsAdminOS.selectTab('health')" });
+        }
+        if ((Number(t.totalCrashHits) || 0) >= 5) {
+            alerts.push({ col: '#ef4444', txt: `🚨 <b>Error Spike Detected:</b> <b>${t.totalCrashHits}</b> total unresolved crash hits across students`, btn: 'Inspect', fn: "window.McqsAdminOS.selectTab('health')" });
+        }
+        if ((Number(t.brokenLinksCount) || 0) > 0) {
+            alerts.push({ col: '#ef4444', txt: `🔗 <b>Broken Links Flagged:</b> <b>${t.brokenLinksCount}</b> broken PDF/image/path link(s) found`, btn: 'Fix Links', fn: "window.McqsAdminOS.selectTab('health')" });
+        } else if (linkAuditOldDays >= 7) {
+            alerts.push({ col: '#c084fc', txt: `🔗 <b>Weekly Link Audit Due:</b> Last broken-link scan was <b>${_ageLabel(t.lastLinkAuditMs)}</b>`, btn: 'Run Audit', fn: "window.McqsAdminOS.selectTab('health')" });
+        }
         if (backupOldDays >= 7) {
-            alerts.push({ col: '#38bdf8', txt: `💾 <b>Database Backup:</b> Last snapshot was <b>${_ageLabel(lastBackupMs)}</b>`, btn: 'Backup Now', fn: "window.McqsAdminOS.runQuickBackup()" });
+            alerts.push({ col: '#38bdf8', txt: `💾 <b>Weekly Backup Overdue (&gt;7d):</b> Last snapshot was <b>${_ageLabel(lastBackupMs)}</b>`, btn: 'Backup Now', fn: "window.McqsAdminOS.runQuickBackup()" });
         }
 
         const alertsHtml = alerts.length > 0 ? alerts.map(a => `
@@ -1301,10 +1346,14 @@
         if (window.McqsAdminMasterSync && typeof window.McqsAdminMasterSync.mountForTab === 'function') {
             window.McqsAdminMasterSync.mountForTab(activeTab);
         }
+        if (window.McqsAdminObservability && typeof window.McqsAdminObservability.mountForTab === 'function') {
+            window.McqsAdminObservability.mountForTab(activeTab);
+        }
     }
 
     window.McqsAdminOS = {
         __version: '2050.1.0',
+        invalidateTelemetry: () => { _st.telemetryFetchedAt = 0; },
         renderShellOpening,
         renderShellClosing,
         onAdminPanelRendered,

@@ -83,7 +83,7 @@ async function resolveAdminWorkspaceRole() {
 }
 
 function ensureAdminOsLoaded() {
-    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint && window.McqsAdminLifecycle && window.McqsAdminPaperAssembler && window.McqsAdminMasterSync) {
+    if (window.McqsAdminOS && window.McqsAdminOSPro && window.McqsAdminOSTurbo && window.McqsAdminOSIntel && window.McqsAdminStudio2050 && window.McqsAdminIngestion && window.McqsAdminArchetypes && window.McqsAdminBlueprint && window.McqsAdminLifecycle && window.McqsAdminPaperAssembler && window.McqsAdminMasterSync && window.McqsAdminObservability) {
         return Promise.resolve(true);
     }
     if (_adminOsLoadPromise) return _adminOsLoadPromise;
@@ -109,7 +109,8 @@ function ensureAdminOsLoaded() {
         window.McqsAdminBlueprint ? Promise.resolve(true) : loadOne('/js/25-admin-blueprint.js'),
         window.McqsAdminLifecycle ? Promise.resolve(true) : loadOne('/js/26-admin-lifecycle.js'),
         window.McqsAdminPaperAssembler ? Promise.resolve(true) : loadOne('/js/27-admin-paper-assembler.js'),
-        window.McqsAdminMasterSync ? Promise.resolve(true) : loadOne('/js/28-admin-master-sync.js')
+        window.McqsAdminMasterSync ? Promise.resolve(true) : loadOne('/js/28-admin-master-sync.js'),
+        window.McqsAdminObservability ? Promise.resolve(true) : loadOne('/js/29-admin-observability.js')
     ]).then(() => true);
     return _adminOsLoadPromise;
 }
@@ -7500,6 +7501,25 @@ async function downloadFullFirestoreBackupJson() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+        const nowBkMs = Date.now();
+        try { localStorage.setItem('mcqsprep_aos_last_backup_ms_v1', String(nowBkMs)); } catch (e) {}
+        db.collection('settings').doc('health_meta').set({
+            lastBackupMs: nowBkMs,
+            lastBackupDocs: totalDocs,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {});
+
+        const nowBkMs = Date.now();
+        try { localStorage.setItem('mcqsprep_aos_last_backup_ms_v1', String(nowBkMs)); } catch (e) {}
+        db.collection('settings').doc('health_meta').set({
+            lastBackupMs: nowBkMs,
+            lastBackupDocs: totalDocs,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {});
+        if (window.McqsAdminOS && typeof window.McqsAdminOS.invalidateTelemetry === 'function') {
+            window.McqsAdminOS.invalidateTelemetry();
+        }
 
         const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
         setStatus(`✅ <b style="color:#10b981;">Backup Downloaded!</b> (${sizeMb} MB • <b>${totalDocs}</b> total docs)<br>${summaryParts.join(' &nbsp;•&nbsp; ')}`);

@@ -2297,6 +2297,9 @@ _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, time
 }
 
 function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCount, timeStr, subjectBreakdown = null) {
+    if (window.McqsRumFunnel && typeof window.McqsRumFunnel.trackStage === 'function') {
+        window.McqsRumFunnel.trackStage('quizFinished');
+    }
     const mc = document.getElementById('dynamic-content');
     const isDailyResult = String(currentQuizPath || '').startsWith('Daily Quiz Challenge > ');
 
