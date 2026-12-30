@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-const manifestScript = `<script>window.__MCQS_BUILD_HASH__=${JSON.stringify(buildHash)};window.__MCQS_ASSET_MAP__=${JSON.stringify(assetMap)};</script>`;
-      html = html.replace('</head>', `    ${manifestScript}\n</head>`);
-      fs.writeFileSync(path.join(DIST, 'index.html'), html, 'utf8');
+import { defineConfig } from 'vite';
+import { transform } from 'esbuild';
+import { runSeoPrerender } from './scripts/prerender-seo.mjs';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -73,14 +73,13 @@ function mcqsBuildPipelinePlugin() {
         const hash = sha8(minCode);
         const hashedUrl = `/assets/${item.base}.${hash}.css`;
         fs.writeFileSync(path.join(ASSETS_DIR, `${item.base}.${hash}.css`), minCode, 'utf8');
-
-        // Also keep minified copy at original path for any fallback lookup
         fs.writeFileSync(path.join(DIST, item.rel.slice(1)), minCode, 'utf8');
+
         assetMap[item.rel] = hashedUrl;
         hashInputs.push(`${item.rel}:${hash}`);
       }
 
-      // 2. Minify & content-hash all JS files (preserves global fn/var names for inline handlers & cross-script globals)
+      // 2. Minify & content-hash all JS files
       const jsDir = path.join(ROOT, 'js');
       if (fs.existsSync(jsDir)) {
         for (const file of fs.readdirSync(jsDir).sort()) {
@@ -125,7 +124,7 @@ function mcqsBuildPipelinePlugin() {
       html = html.replace('</head>', `    ${manifestScript}\n</head>`);
       fs.writeFileSync(path.join(DIST, 'index.html'), html, 'utf8');
 
-      // Milestone P5: Pre-render 24 static SEO HTML pages + 12 high-res 1200x630 PNG OG cards
+      // 3B. Milestone P5: Pre-render 24 static SEO HTML pages + 12 high-res 1200x630 PNG OG cards
       await runSeoPrerender({
         distDir: DIST,
         baseHtml: html,
