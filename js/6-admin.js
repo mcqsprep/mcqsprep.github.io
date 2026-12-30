@@ -7509,14 +7509,6 @@ async function downloadFullFirestoreBackupJson() {
             lastBackupDocs: totalDocs,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true }).catch(() => {});
-
-        const nowBkMs = Date.now();
-        try { localStorage.setItem('mcqsprep_aos_last_backup_ms_v1', String(nowBkMs)); } catch (e) {}
-        db.collection('settings').doc('health_meta').set({
-            lastBackupMs: nowBkMs,
-            lastBackupDocs: totalDocs,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true }).catch(() => {});
         if (window.McqsAdminOS && typeof window.McqsAdminOS.invalidateTelemetry === 'function') {
             window.McqsAdminOS.invalidateTelemetry();
         }
