@@ -26,10 +26,19 @@ test.beforeAll(async () => {
 
   server = http.createServer((req, res) => {
     const reqPath = (req.url || '/').split('?')[0];
-    let filePath = path.join(DIST_DIR, reqPath === '/' ? 'index.html' : reqPath);
+    const trimmed = reqPath === '/' ? '' : reqPath.replace(/^\/+/, '').replace(/\/+$/, '');
+    const candidates = trimmed === ''
+      ? [path.join(DIST_DIR, 'index.html')]
+      : [
+          path.join(DIST_DIR, trimmed),
+          path.join(DIST_DIR, `${trimmed}.html`),
+          path.join(DIST_DIR, trimmed, 'index.html')
+        ];
+
+    let filePath = candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile()) || null;
 
     // SPA rewrite fallback (mirrors firebase.json)
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    if (!filePath) {
       if (path.extname(reqPath)) {
         res.writeHead(404);
         res.end('Not found');
@@ -155,4 +164,53 @@ test('5. Admin Login (/admin) lazy-loads and mounts cleanly', async ({ page }) =
   await expect(page.locator('#dynamic-content')).toContainText(/Admin/i, { timeout: 10000 });
   expect(brokenLocalResponses).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('6. Milestone P5 SSG HTML snapshots, Rich JSON-LD schemas & 1200x630 PNG OG cards are valid', async () => {
+  const mustHaveRoutes = [
+    { route: '/', file: 'index.html', og: 'home.png' },
+    { route: '/neet-ug', file: 'neet-ug.html', og: 'neet-ug.png' },
+    { route: '/jee', file: 'jee.html', og: 'jee.png' },
+    { route: '/board', file: 'board.html', og: 'board.png' },
+    { route: '/general-knowledge', file: 'general-knowledge.html', og: 'general-knowledge.png' },
+    { route: '/neet-rank-predictor', file: 'neet-rank-predictor.html', og: 'neet-rank-predictor.png' },
+    { route: '/jee-percentile-predictor', file: 'jee-percentile-predictor.html', og: 'jee-percentile-predictor.png' },
+    { route: '/formulas', file: 'formulas.html', og: 'formulas.png' },
+    { route: '/flashcards', file: 'flashcards.html', og: 'flashcards.png' },
+    { route: '/neet-ug/mcqs-practice/botany', file: 'neet-ug/mcqs-practice/botany.html', og: 'neet-ug.png' }
+  ];
+
+  const verifiedOgFiles = new Set();
+
+  for (const item of mustHaveRoutes) {
+    const absHtml = path.join(DIST_DIR, item.file);
+    expect(fs.existsSync(absHtml), `Missing pre-rendered HTML: ${item.file}`).toBe(true);
+
+    const html = fs.readFileSync(absHtml, 'utf8');
+    expect(html).toContain(`data-ssg-route="${item.route}"`);
+    expect(html).toContain('class="card mcqs-ssg-snapshot"');
+    expect(html).toContain(`https://mcqsprep.web.app/og/${item.og}`);
+
+    const ldMatch = html.match(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+    expect(ldMatch, `Missing JSON-LD in ${item.file}`).not.toBeNull();
+    const parsed = JSON.parse(ldMatch[1]);
+    const types = new Set((parsed['@graph'] || []).map((n) => n['@type']));
+    expect(types.has('EducationalOrganization')).toBe(true);
+    expect(types.has('WebApplication')).toBe(true);
+    expect(types.has('BreadcrumbList')).toBe(true);
+    expect(types.has('FAQPage')).toBe(true);
+
+    if (!verifiedOgFiles.has(item.og)) {
+      const ogPath = path.join(DIST_DIR, 'og', item.og);
+      expect(fs.existsSync(ogPath), `Missing OG card PNG: ${item.og}`).toBe(true);
+      const buf = fs.readFileSync(ogPath);
+      expect(buf.length).toBeGreaterThan(8000);
+      // Verify PNG magic signature: 89 50 4E 47
+      expect(buf[0]).toBe(0x89);
+      expect(buf[1]).toBe(0x50);
+      expect(buf[2]).toBe(0x4e);
+      expect(buf[3]).toBe(0x47);
+      verifiedOgFiles.add(item.og);
+    }
+  }
 });

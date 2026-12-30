@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { defineConfig } from 'vite';
-import { transform } from 'esbuild';
+const manifestScript = `<script>window.__MCQS_BUILD_HASH__=${JSON.stringify(buildHash)};window.__MCQS_ASSET_MAP__=${JSON.stringify(assetMap)};</script>`;
+      html = html.replace('</head>', `    ${manifestScript}\n</head>`);
+      fs.writeFileSync(path.join(DIST, 'index.html'), html, 'utf8');
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -123,6 +124,13 @@ function mcqsBuildPipelinePlugin() {
       const manifestScript = `<script>window.__MCQS_BUILD_HASH__=${JSON.stringify(buildHash)};window.__MCQS_ASSET_MAP__=${JSON.stringify(assetMap)};</script>`;
       html = html.replace('</head>', `    ${manifestScript}\n</head>`);
       fs.writeFileSync(path.join(DIST, 'index.html'), html, 'utf8');
+
+      // Milestone P5: Pre-render 24 static SEO HTML pages + 12 high-res 1200x630 PNG OG cards
+      await runSeoPrerender({
+        distDir: DIST,
+        baseHtml: html,
+        siteOrigin: 'https://mcqsprep.web.app'
+      });
 
       // 4. Auto-generate content-hashed Service Worker precache manifest in dist/sw.js
       const corePrecacheKeys = [

@@ -32,7 +32,15 @@
     <meta property="og:title" content="MCQsPrep — Free NEET, JEE, Boards & GK Mock Test Platform">
     <meta property="og:description" content="Master NEET-UG, JEE Main, Board Exams & GK with full-length custom mock tests (up to 250 MCQs), deep subject-wise weak-spot & time-to-accuracy analytics, All-India leaderboards, NCERT PDFs, PYQs, and instant AI doubt solving.">
     <meta property="og:url" content="https://mcqsprep.web.app/">
-    <meta property="og:image" content="https://mcqsprep.web.app/icon-512.png">
+    <meta property="og:image" content="https://mcqsprep.web.app/og/home.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="MCQsPrep — Free NEET, JEE, Boards & GK Mock Test Platform">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="MCQsPrep — Free NEET, JEE, Boards & GK Mock Test Platform">
+    <meta name="twitter:description" content="Master NEET-UG, JEE Main, Board Exams & GK with full-length custom mock tests, NTA CBT exams, NCERT PDFs, PYQs, and 24/7 AI Tutor.">
+    <meta name="twitter:image" content="https://mcqsprep.web.app/og/home.png">
 
     <!-- 🩺 REAL PNG FAVICONS FOR GOOGLE & BRAVE SEARCH RESULTS -->
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
@@ -291,10 +299,12 @@
         })();
     </script>
 
-    <!-- ⚡ 0ms ROUTE SEO BOOT (Sets exact title & canonical before external scripts load) -->
+    <!-- ⚡ 0ms ROUTE SEO BOOT (Sets exact title & canonical before external scripts load; preserves build-time SSG tags on matched routes) -->
     <script>
         (function() {
             var p = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+            var ssgRoute = document.documentElement.getAttribute('data-ssg-route');
+            if (ssgRoute && ssgRoute === p) return;
             if (p === '/' || p.toLowerCase() === '/index.html') return;
             var origin = 'https://mcqsprep.web.app';
             var segs = p.replace(/^\/+/, '').split('/').filter(Boolean);
@@ -614,8 +624,11 @@
         <script>
             (function() {
                 var mc = document.getElementById('dynamic-content');
-                if (!mc || mc.children.length > 0) return;
+                if (!mc) return;
                 var p = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+                var ssgRoute = document.documentElement.getAttribute('data-ssg-route');
+                if (mc.children.length > 0 && ssgRoute && ssgRoute === p) return;
+                if (mc.children.length > 0 && !ssgRoute) return;
                 var segs = p === '/' ? [] : p.replace(/^\/+/, '').split('/').filter(Boolean);
                 var head = (segs[0] || '').toLowerCase();
                 if (['admin', 'admin-panel', 'quiz', 'cbt', 'revision', 'flashcards', 'offline', 'reminders', 'bookmarks', 'diary', 'progress'].indexOf(head) !== -1) return;
