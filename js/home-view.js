@@ -54,8 +54,16 @@
             return `<button type="button" class="mcqs-exam-tab-pill ${i === safeIdx ? 'active' : ''}" onclick="selectSim1ExamTab(${i})">${dot}${esc(formatCleanTopicTitle(ex))}</button>`;
         }).join('');
 
+        const activeScheme = typeof window.getExamMarkingScheme === 'function'
+            ? window.getExamMarkingScheme(activeExam, stats)
+            : { pos: 4, neg: 1, hasNeg: true, defaultPaper: 180 };
+
         if (stats.hasRealData) {
-            const topSubj = stats.subjectList[0] ? `${stats.subjectList[0].name} · ${stats.subjectList[0].pct}%` : `${cleanExam} · ${stats.overallAccuracy}% Accuracy`;
+            const accProf = typeof window.getExamAccuracyProfile === 'function'
+                ? window.getExamAccuracyProfile(activeExam, stats.overallAccuracy)
+                : { col: '#10b981', bg: 'rgba(16,185,129,0.14)', border: 'rgba(16,185,129,0.45)', range: `${stats.overallAccuracy}%`, shortName: 'Active', advice: '' };
+            const weakestSubj = stats.subjectList[0]; // sorted weakest-first
+            const topSubj = weakestSubj ? `Focus: ${weakestSubj.name} (${weakestSubj.pct}%)` : `${cleanExam} · ${accProf.shortName}`;
             const pts = stats.recentTrend.length >= 2 ? stats.recentTrend : [Math.max(0, stats.overallAccuracy - 10), stats.overallAccuracy];
             const svgW = 230, svgH = 54;
             const coords = pts.map((val, i) => ({
@@ -68,27 +76,28 @@
 
             const subjectBarsHtml = stats.subjectList.length > 0
                 ? stats.subjectList.slice(0, 3).map((s) => {
-                    const col = s.pct >= 70 ? '#10b981' : (s.pct >= 50 ? '#fdb813' : '#ef4444');
+                    const sProf = typeof window.getExamAccuracyProfile === 'function' ? window.getExamAccuracyProfile(activeExam, s.pct) : { col: '#fdb813', range: '' };
                     return `<div style="margin-bottom:7px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; font-weight:800; margin-bottom:3px;">
-                            <span style="color:#f8fafc;">${esc(s.name)} ${s.isWeak ? '<span style="color:#ef4444; font-size:10px;">(&lt;50%)</span>' : ''}</span>
-                            <span style="color:${col};">${s.pct}% <span style="color:#94a3b8; font-size:10px;">(${s.correct}/${s.attempts})</span></span>
+                            <span style="color:var(--text-primary);">${esc(s.name)} <span style="color:${sProf.col}; font-size:9.5px;">(${sProf.range})</span></span>
+                            <span style="color:${sProf.col};">${s.pct}% <span style="color:var(--text-secondary); font-size:10px;">(${s.correct}/${s.attempts})</span></span>
                         </div>
-                        <div style="width:100%; height:6px; background:var(--bg-track); border-radius:3px; overflow:hidden;"><div style="width:${s.pct}%; height:100%; background:${col};"></div></div>
+                        <div style="width:100%; height:6px; background:var(--bg-track); border-radius:3px; overflow:hidden;"><div style="width:${s.pct}%; height:100%; background:${sProf.col};"></div></div>
                     </div>`;
                 }).join('')
-                : `<div style="font-size:11px; color:var(--text-secondary);">Practice more chapters in ${esc(cleanExam)} to unlock subject bars.</div>`;
+                : `<div style="font-size:11px; color:var(--text-secondary);">Practice more chapters in ${esc(cleanExam)} to unlock subject priority bars.</div>`;
 
-            const grossMarks = stats.correctCount * 4;
-            const negLost = stats.wrongCount;
+            const grossMarks = stats.correctCount * activeScheme.pos;
+            const negLost = stats.wrongCount * activeScheme.neg;
+            const recoveryPerQ = activeScheme.pos + activeScheme.neg;
 
             mount.innerHTML = `<div class="mcqs-diag-window">
                 <div class="mcqs-diag-floating-badge" onclick="window.location.hash='#/progress/${encodeURIComponent(activeExam)}'" style="cursor:pointer;">
-                    <span style="color:#10b981; font-weight:900;">✔</span>
-                    <span>Live Data: <b style="color:var(--accent-primary);">${esc(topSubj)}</b></span>
+                    <span style="color:${accProf.col}; font-weight:900;">●</span>
+                    <span>${esc(topSubj)} • <b style="color:${accProf.col};">${esc(accProf.shortName)}</b></span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                    <span style="font-size:10.5px; font-weight:800; color:#10b981;">● LIVE STUDENT DIAGNOSTICS</span>
+                    <span style="font-size:10.5px; font-weight:800; color:${accProf.col};">● ${esc(accProf.range)} ${esc(accProf.shortName.toUpperCase())}</span>
                     <span style="font-size:10.5px; font-weight:700; color:var(--text-secondary);">${stats.quizzesPlayed} Quiz${stats.quizzesPlayed === 1 ? '' : 'zes'} • ${stats.totalAttempted} MCQs</span>
                 </div>
                 <div class="mcqs-exam-tab-row">${tabsHtml}</div>
@@ -97,22 +106,22 @@
                         <div>
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                                 <span style="font-size:10.5px; color:var(--status-info); font-weight:800; text-transform:uppercase;">${esc(cleanExam)} Trajectory</span>
-                                <span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:800;">${stats.overallAccuracy}% Acc</span>
+                                <span style="background:${accProf.bg}; color:${accProf.col}; border:1px solid ${accProf.border}; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:800;">${stats.overallAccuracy}% (${accProf.range})</span>
                             </div>
                             <div style="display:flex; align-items:baseline; justify-content:space-between; gap:6px; margin-top:6px;">
                                 <div><span style="font-size:28px; font-weight:900; color:var(--accent-primary);">${stats.totalScore}</span> <span style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">pts</span></div>
-                                <span style="color:var(--status-danger); font-size:10.5px; font-weight:800;">−${negLost} Neg</span>
+                                ${activeScheme.hasNeg ? `<span style="color:var(--status-danger); font-size:10.5px; font-weight:800;">−${negLost} Neg</span>` : `<span style="color:var(--status-success); font-size:10.5px; font-weight:800;">No Neg</span>`}
                             </div>
                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; font-size:11px; font-weight:800;">
                                 <span style="color:var(--status-success);">${SVG_CHECK_GREEN} ${stats.correctCount} (+${grossMarks})</span>
-                                <span style="color:var(--status-danger);">${SVG_CROSS_RED} ${stats.wrongCount} (−${negLost})</span>
+                                <span style="color:var(--status-danger);">${SVG_CROSS_RED} ${stats.wrongCount}${activeScheme.hasNeg ? ` (−${negLost})` : ''}</span>
                             </div>
                         </div>
                         <div style="margin:8px 0 6px 0;">
                             <svg viewBox="0 0 ${svgW} ${svgH}" style="width:100%; height:48px; overflow:visible;">
                                 <polygon points="${areaPoints}" fill="rgba(16, 185, 129, 0.14)"/>
-                                <polyline points="${polyPoints}" fill="none" stroke="#10b981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-                                ${coords.map((c, idxC) => `<circle cx="${c.x}" cy="${c.y}" r="3.5" fill="${idxC === coords.length - 1 ? '#10b981' : '#fdb813'}" stroke="#000" stroke-width="1"/>`).join('')}
+                                <polyline points="${polyPoints}" fill="none" stroke="${accProf.col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                                ${coords.map((c, idxC) => `<circle cx="${c.x}" cy="${c.y}" r="3.5" fill="${idxC === coords.length - 1 ? accProf.col : '#fdb813'}" stroke="#000" stroke-width="1"/>`).join('')}
                             </svg>
                         </div>
                         <div style="border-top:1px solid var(--border-subtle); padding-top:7px;">${subjectBarsHtml}</div>
@@ -126,9 +135,9 @@
                             </div>
                         </div>
                         <div class="mcqs-diag-subcard" style="padding:10px;">
-                            <div style="font-size:10px; color:var(--status-info); font-weight:800; text-transform:uppercase;">Negative-Mark Shield</div>
-                            <div style="font-size:11px; color:var(--text-secondary); margin-top:3px; line-height:1.4;">Fixing <b style="color:var(--status-danger);">${stats.wrongIds.length || stats.wrongCount} Wrong MCQs</b> recovers <b style="color:var(--status-success);">+${(stats.wrongIds.length || stats.wrongCount) * 5} marks</b>.</div>
-                            <button type="button" class="mcqs-btn-gold" onclick="window.location.hash='#/progress/${encodeURIComponent(activeExam)}'" style="margin-top:8px; width:100%; padding:7px 10px; font-size:11.5px; justify-content:space-between;"><span>Full ${esc(cleanExam)} Analytics</span><span>&rarr;</span></button>
+                            <div style="font-size:10px; color:${accProf.col}; font-weight:800; text-transform:uppercase;">Where to Work First</div>
+                            <div style="font-size:11px; color:var(--text-secondary); margin-top:3px; line-height:1.4;">${weakestSubj && weakestSubj.pct <= 75 ? `Priority: <b style="color:#ef4444;">${esc(weakestSubj.name)} (${weakestSubj.pct}%)</b>. ` : ''}Fixing <b style="color:var(--status-danger);">${stats.wrongIds.length || stats.wrongCount} Wrong MCQs</b> recovers <b style="color:var(--status-success);">+${(stats.wrongIds.length || stats.wrongCount) * recoveryPerQ} marks</b>.</div>
+                            <button type="button" class="mcqs-btn-gold" onclick="window.location.hash='#/progress/${encodeURIComponent(activeExam)}'" style="margin-top:8px; width:100%; padding:7px 10px; font-size:11.5px; justify-content:space-between;"><span>Open Visual Simulator</span><span>&rarr;</span></button>
                         </div>
                     </div>
                 </div>
@@ -137,11 +146,11 @@
         }
 
         const realSubjs = (inv.subjectsByExam && inv.subjectsByExam[activeExam]) || [];
-        const totalQuestionsBase = cleanExam.toLowerCase().includes('neet') ? 180 : (cleanExam.toLowerCase().includes('jee') ? 75 : 100);
-        const maxMarks = totalQuestionsBase * 4;
+        const totalQuestionsBase = activeScheme.defaultPaper || 100;
+        const maxMarks = totalQuestionsBase * activeScheme.pos;
         const simCorrect = Math.round((sim1BlueprintTargetAcc / 100) * totalQuestionsBase);
         const simWrong = totalQuestionsBase - simCorrect;
-        const simNetScore = (simCorrect * 4) - simWrong;
+        const simNetScore = (simCorrect * activeScheme.pos) - (simWrong * activeScheme.neg);
 
         const syllabusPreviewHtml = realSubjs.length > 0
             ? realSubjs.slice(0, 3).map((s) => {

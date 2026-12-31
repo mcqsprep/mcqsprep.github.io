@@ -10,6 +10,7 @@
     margin: 0 auto;
     padding: 0 24px 96px 24px;
     display: block;
+    box-sizing: border-box;
 }
 .main-content,
 #dynamic-content {
@@ -618,8 +619,9 @@ body.mcqs-quiz-screen-active {
 
     /* Compact Full-Width Mobile Goal Countdown & Daily Focus Strip (Positioned Below Exam Carousel) */
     #saGoalsAnchorSlot {
-        padding: 0 14px;
+        padding: 0 10px;
         margin-top: 10px;
+        box-sizing: border-box;
     }
     #saGoalsAnchorSlot:empty {
         display: none;

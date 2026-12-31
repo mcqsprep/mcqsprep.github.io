@@ -2126,7 +2126,12 @@ async function submitQuiz(skipConfirm = false) {
     });
 
     const attemptedNow = correctCount + wrongCount;
-    const score = (correctCount * 4) - wrongCount;
+    const quizRootParts = String(currentQuizPath || '').split(' > ');
+    const quizExamCat = (quizRootParts[0] === 'Daily Quiz Challenge' && quizRootParts.length > 1) ? quizRootParts[1] : quizRootParts[0];
+    const quizScheme = typeof window.getExamMarkingScheme === 'function'
+        ? window.getExamMarkingScheme(quizExamCat)
+        : { pos: 4, neg: 1, hasNeg: true };
+    const score = (correctCount * quizScheme.pos) - (wrongCount * quizScheme.neg);
     const accuracy = attemptedNow > 0 ? Math.round((correctCount / attemptedNow) * 100) : 0;
     const totalTimeTaken = Math.round(totalTimeMs / 1000);
     const mins = Math.floor(totalTimeTaken / 60);
@@ -2302,29 +2307,39 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
     }
     const mc = document.getElementById('dynamic-content');
     const isDailyResult = String(currentQuizPath || '').startsWith('Daily Quiz Challenge > ');
+    const resRootParts = String(currentQuizPath || '').split(' > ');
+    const resExamCat = (resRootParts[0] === 'Daily Quiz Challenge' && resRootParts.length > 1) ? resRootParts[1] : (resRootParts[0] || 'Exam');
+    const resScheme = typeof window.getExamMarkingScheme === 'function'
+        ? window.getExamMarkingScheme(resExamCat)
+        : { pos: 4, neg: 1, hasNeg: true, defaultPaper: 100 };
+    const resAccProf = typeof window.getExamAccuracyProfile === 'function'
+        ? window.getExamAccuracyProfile(resExamCat, accuracy)
+        : { col: 'var(--primary-yellow)', title: 'Good effort! Keep practicing.', shortName: 'Active' };
 
-    let message = "Good effort! Keep practicing."; let scoreColor = "var(--primary-yellow)";
-    if (accuracy >= 80) { message = "Excellent work! 🔥"; scoreColor = "var(--correct-green)"; }
-    else if (accuracy <= 40) { message = "Needs review. Check the solutions below. 📚"; scoreColor = "var(--wrong-red)"; }
+    const scoreColor = resAccProf.col;
+    const message = resAccProf.title || 'Good effort! Keep practicing.';
 
-    let subjectChipsHtml = '';
-    if (subjectBreakdown && Object.keys(subjectBreakdown).length > 1) {
-        const pills = Object.keys(subjectBreakdown).sort().map(subj => {
-            const s = subjectBreakdown[subj];
-            const denom = s.total || s.attempts || 0;
-            const pct = denom > 0 ? Math.round((s.correct / denom) * 100) : 0;
-            const col = pct >= 70 ? '#10b981' : (pct >= 45 ? '#fdb813' : '#ef4444');
-            return `<span style="background:#0d1527; border:1px solid ${col}; color:#fff; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:700;">${subj}: <b style="color:${col};">${s.correct}/${denom}</b></span>`;
-        }).join('');
-        subjectChipsHtml = `
-            <div style="max-width:560px; margin:0 auto 20px auto; text-align:left; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px;">
-                <div style="font-size:10.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; margin-bottom:8px;">📊 Subject-Wise Breakdown</div>
-                <div style="display:flex; flex-wrap:wrap; gap:7px;">${pills}</div>
-            </div>`;
+    const accuracyMeterHtml = typeof window.buildExamAccuracyMeterHtml === 'function'
+        ? `<div style="max-width:680px; margin:0 auto 16px auto; text-align:left;">${window.buildExamAccuracyMeterHtml(resExamCat, accuracy, { compact: true })}</div>`
+        : '';
+
+    let whereToWorkResultHtml = '';
+    if (subjectBreakdown && Object.keys(subjectBreakdown).length > 0 && typeof window.buildWhereToWorkVisualHtml === 'function') {
+        const resSubjList = Object.keys(subjectBreakdown)
+            .map((subj) => {
+                const s = subjectBreakdown[subj];
+                const att = Number(s.attempts) || (Number(s.correct) + Number(s.wrong));
+                if (att <= 0) return null;
+                return { name: subj, attempts: att, correct: Number(s.correct) || 0, wrong: Number(s.wrong) || 0, pct: Math.round(((Number(s.correct) || 0) / att) * 100) };
+            })
+            .filter(Boolean);
+        if (resSubjList.length > 0) {
+            whereToWorkResultHtml = `<div style="max-width:680px; margin:0 auto 16px auto; text-align:left;">${window.buildWhereToWorkVisualHtml(resExamCat, resSubjList, { scheme: resScheme, wrongCount })}</div>`;
+        }
     }
 
     const dailyNextBanner = isDailyResult ? `
-        <div style="background: var(--status-warning-bg); border: 1px solid var(--status-warning-border); border-radius: 10px; padding: 12px 16px; margin: 0 auto 22px auto; max-width: 560px; font-size: 12.5px; color: var(--text-primary); line-height: 1.55;">
+        <div style="background: var(--status-warning-bg); border: 1px solid var(--status-warning-border); border-radius: 10px; padding: 12px 16px; margin: 0 auto 22px auto; max-width: 680px; font-size: 12.5px; color: var(--text-primary); line-height: 1.55;">
             ⏰ <b style="color:var(--status-warning);">Next 20 Fresh Questions Unlock at 12:01 AM!</b>
             ${(wrongCount + skippedCount) > 0
                 ? `<br>Your <b>${wrongCount + skippedCount}</b> wrong/skipped question${(wrongCount + skippedCount) === 1 ? '' : 's'} will automatically be mixed into tomorrow's set for revision.`
@@ -2341,40 +2356,43 @@ function _renderQuizResults(score, accuracy, correctCount, wrongCount, skippedCo
                 return { evaluated: hasAns, isCorrect: hasAns && _qeIsAnsweredCorrectly(q, ans) };
             },
             timeSpent || {},
-            { posMark: 4, negMark: 1 }
+            { posMark: resScheme.pos, negMark: resScheme.neg }
         );
         forensicsHtml = window.McqsForensics.renderPanelHtml(fAnalysis, { onFilterClick: '_renderQuizReview' });
     }
 
+    const maxQuizMarks = (currentQuestions?.length || 0) * resScheme.pos;
+
     mc.innerHTML = `
-    <div class="card page-transition" style="text-align:center; padding: 36px 18px;">
-        <h2 class="section-title" style="justify-content:center; font-size: 24px;">${isDailyResult ? 'Daily Quiz Completed!' : 'Quiz Completed!'}</h2>
-        <p style="color:var(--text-secondary); font-size: 14.5px; margin-bottom: 22px;">${message}</p>
+    <div class="card page-transition" style="text-align:center; padding: 26px 14px;">
+        <h2 class="section-title" style="justify-content:center; font-size: 22px;">${isDailyResult ? 'Daily Quiz Completed!' : 'Quiz Completed!'}</h2>
+        <p style="color:${scoreColor}; font-weight:800; font-size: 14px; margin-bottom: 18px;">${window.escapeHtml ? window.escapeHtml(message) : message}</p>
         
-        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-bottom: 22px;">
-            <div class="q-stat-box" style="min-width: 130px; flex:1; max-width:170px; padding:18px;">
-                <div style="font-size: 30px; font-weight: 800; color: ${scoreColor};">${score}</div>
-                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-secondary); margin-top: 6px;">Total Score</div>
+        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-bottom: 18px; max-width:680px; margin-left:auto; margin-right:auto;">
+            <div class="q-stat-box" style="min-width: 125px; flex:1; padding:15px;">
+                <div style="font-size: 28px; font-weight: 900; color: ${scoreColor};">${score} <small style="font-size:12px; color:var(--text-secondary);">/ ${maxQuizMarks}</small></div>
+                <div style="font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-secondary); margin-top: 5px;">Total Score</div>
             </div>
-            <div class="q-stat-box" style="min-width: 130px; flex:1; max-width:170px; padding:18px;">
-                <div style="font-size: 30px; font-weight: 800; color: var(--text-primary);">${accuracy}%</div>
-                <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-secondary); margin-top: 6px;">Accuracy</div>
+            <div class="q-stat-box" style="min-width: 125px; flex:1; padding:15px;">
+                <div style="font-size: 28px; font-weight: 900; color: ${scoreColor};">${accuracy}%</div>
+                <div style="font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-secondary); margin-top: 5px;">${window.escapeHtml ? window.escapeHtml(resAccProf.shortName) : resAccProf.shortName}</div>
             </div>
         </div>
 
-        <div style="display:flex; justify-content:center; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
-            <span style="background:var(--status-success-bg); color:var(--status-success); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--status-success-border);">✅ Correct: ${correctCount}</span>
-            <span style="background:var(--status-danger-bg); color:var(--status-danger); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--status-danger-border);">❌ Wrong: ${wrongCount}</span>
-            <span style="background:var(--bg-elevated); color:var(--text-secondary); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--border-subtle);">⏭ Skipped: ${skippedCount}</span>
-            <span style="background:var(--status-info-bg); color:var(--status-info); padding:7px 13px; border-radius:8px; font-weight:bold; font-size:12.5px; border:1px solid var(--status-info-border);">⏱ Time: ${timeStr}</span>
+        <div style="display:flex; justify-content:center; gap:8px; margin-bottom:18px; flex-wrap:wrap;">
+            <span style="background:var(--status-success-bg); color:var(--status-success); padding:6px 12px; border-radius:8px; font-weight:bold; font-size:12px; border:1px solid var(--status-success-border);">✅ Correct: ${correctCount}</span>
+            <span style="background:var(--status-danger-bg); color:var(--status-danger); padding:6px 12px; border-radius:8px; font-weight:bold; font-size:12px; border:1px solid var(--status-danger-border);">❌ Wrong: ${wrongCount}</span>
+            <span style="background:var(--bg-elevated); color:var(--text-secondary); padding:6px 12px; border-radius:8px; font-weight:bold; font-size:12px; border:1px solid var(--border-subtle);">⏭ Skipped: ${skippedCount}</span>
+            <span style="background:var(--status-info-bg); color:var(--status-info); padding:6px 12px; border-radius:8px; font-weight:bold; font-size:12px; border:1px solid var(--status-info-border);">⏱ Time: ${timeStr}</span>
         </div>
 
-        ${subjectChipsHtml}
+        ${accuracyMeterHtml}
+        ${whereToWorkResultHtml}
         ${forensicsHtml}
         ${dailyNextBanner}
 
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:12px;">
-            <button type="button" class="btn-exam" onclick="if(window.McqsShareCards) window.McqsShareCards.shareQuizScorecard({ title: '${(String(currentQuizPath || 'Practice Quiz').split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).slice(-2).join(' › ')).replace(/'/g, "\\'")}', score: ${score}, maxMarks: ${(currentQuestions?.length || 0) * 4}, accuracy: ${accuracy}, correct: ${correctCount}, wrong: ${wrongCount}, skipped: ${skippedCount}, timeStr: '${timeStr.replace(/'/g, "\\'")}' })" style="background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; border:none; padding:11px 18px; font-size:13.5px;">📸 Share Scorecard PNG</button>
+            <button type="button" class="btn-exam" onclick="if(window.McqsShareCards) window.McqsShareCards.shareQuizScorecard({ title: '${(String(currentQuizPath || 'Practice Quiz').split(' > ').map(s => s.replace(/^\d+\.\s*/, '')).slice(-2).join(' › ')).replace(/'/g, "\\'")}', score: ${score}, maxMarks: ${maxQuizMarks}, accuracy: ${accuracy}, correct: ${correctCount}, wrong: ${wrongCount}, skipped: ${skippedCount}, timeStr: '${timeStr.replace(/'/g, "\\'")}' })" style="background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; border:none; padding:11px 18px; font-size:13.5px;">📸 Share Scorecard PNG</button>
             ${isDailyResult ? '' : `<button type="button" class="btn-exam" onclick="if(typeof window.openChallengeHub==='function') window.openChallengeHub('${currentQuizPath.replace(/'/g, "\\'")}')" style="background:linear-gradient(135deg,#ef4444,#f97316); color:#fff; border:none; padding:11px 18px; font-size:13.5px;">⚔️ Challenge a Friend</button>`}
         </div>
         <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">

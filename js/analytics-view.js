@@ -1,10 +1,10 @@
 // ==========================================================================
 // MCQsPrep ANALYTICS & LEADERBOARDS MODULE (js/analytics-view.js)
-// Milestone P1 (Part 2A): Platform Inventory, Real Student Diagnostics,
-// Marking Scheme Detector, SVG Trajectory, Score Simulator & Leaderboards
+// Exam-Calibrated 4-Tier Accuracy Engine (<=50%, 51-75%, 76-90%, >90%),
+// Visual "Where to Work" Priority Matrix, Target-Tier Score Simulator & Boards
 // ==========================================================================
 (function initMcqsAnalyticsViewModule() {
-    if (window.McqsAnalytics && window.McqsAnalytics.__version === 'P1.2.0') return;
+    if (window.McqsAnalytics && window.McqsAnalytics.__version === 'P1.3.0') return;
 
     const SVG_CHECK_GREEN = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
     const SVG_CROSS_RED = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0;" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
@@ -170,6 +170,7 @@
 
     function computeExamStatsFromRealSources(examKey, firestoreDocs) {
         const localMap = readLocalTopicProgressForCurrentUser();
+        const scheme = getExamMarkingScheme(examKey);
         let totalScore = 0, totalAttempted = 0, correctCount = 0, wrongCount = 0, quizzesPlayed = 0;
         let totalAvgTimeC = 0, countC = 0, totalAvgTimeW = 0, countW = 0;
         const accuracyTrend = [];
@@ -211,7 +212,7 @@
             if (quizzesPlayed === 0 && (cArr.length + wArr.length) > 0) {
                 correctCount += cArr.length; wrongCount += wArr.length;
                 totalAttempted += cArr.length + wArr.length;
-                totalScore += (cArr.length * 4) - wArr.length;
+                totalScore += (cArr.length * scheme.pos) - (wArr.length * scheme.neg);
                 const parts = pathKey.split(' > ').filter(Boolean);
                 const subjGuess = formatCleanTopicTitle(parts[2] || parts[1] || examKey);
                 if (!subjectMap[subjGuess]) subjectMap[subjGuess] = { attempts: 0, correct: 0 };
@@ -226,9 +227,9 @@
             .map((k) => {
                 const s = subjectMap[k];
                 const pct = Math.round((s.correct / s.attempts) * 100);
-                return { name: k, attempts: s.attempts, correct: s.correct, pct, isWeak: pct < 50 };
+                return { name: k, attempts: s.attempts, correct: s.correct, wrong: Math.max(0, s.attempts - s.correct), pct, isWeak: pct <= 50 };
             })
-            .sort((a, b) => b.pct - a.pct);
+            .sort((a, b) => a.pct - b.pct);
 
         return {
             hasRealData: totalAttempted > 0 || quizzesPlayed > 0,
@@ -287,7 +288,8 @@
     }
 
     // ----------------------------------------------------------------------
-    // 2. MARKING SCHEME, SVG TRAJECTORY & LIVE SCORE SIMULATOR
+    // 2. MARKING SCHEME & EXAM-SPECIFIC 4-TIER ACCURACY ENGINE
+    //    Bands: <=50% | 51-75% | 76-90% | >90%
     // ----------------------------------------------------------------------
     function getExamMarkingScheme(categoryOrPath, statsObj = null) {
         const raw = String(categoryOrPath || '').split(' > ')[0].trim();
@@ -306,6 +308,207 @@
         if (lower.includes('neet')) return { pos: 4, neg: 1, hasNeg: true, posLabel: '+4', negLabel: '−1', schemeBadge: '✔ +4 Marks • ✖ −1 Neg', paperSizes: [45, 90, 180], defaultPaper: 180 };
         if (lower.includes('jee')) return { pos: 4, neg: 1, hasNeg: true, posLabel: '+4', negLabel: '−1', schemeBadge: '✔ +4 Marks • ✖ −1 Neg', paperSizes: [25, 50, 75], defaultPaper: 75 };
         return { pos: 1, neg: 0, hasNeg: false, posLabel: '+1', negLabel: '0', schemeBadge: '✔ +1 Mark • No Neg', paperSizes: [25, 50, 100], defaultPaper: 50 };
+    }
+
+    function getExamAccuracyProfile(categoryOrPath, accuracyPct) {
+        const raw = String(categoryOrPath || '').split(' > ')[0].trim();
+        const cleanExam = (typeof formatCleanTopicTitle === 'function' ? formatCleanTopicTitle(raw) : raw) || 'Exam';
+        const lower = cleanExam.toLowerCase();
+        const acc = Math.max(0, Math.min(100, Math.round(Number(accuracyPct) || 0)));
+
+        let examType = 'gk';
+        if (lower.includes('neet')) examType = 'neet';
+        else if (lower.includes('jee')) examType = 'jee';
+        else if (lower.includes('board')) examType = 'board';
+
+        const bandDefsByExam = {
+            neet: [
+                { id: 'critical', range: '≤50%', shortName: 'Foundation', title: 'Foundation Zone (≤270/720)', col: '#ef4444', bg: 'rgba(239,68,68,0.14)', border: 'rgba(239,68,68,0.45)', advice: 'High −1 negative drain. Stop blind guesses and drill NCERT Biology & easy-tier chapters first.', nextTarget: 51, nextName: 'Developing (51%–75%)' },
+                { id: 'developing', range: '51–75%', shortName: 'Developing', title: 'Developing Zone (275–495/720)', col: '#f59e0b', bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.45)', advice: 'Building momentum, below Govt MBBS cutoff. Fix weak subjects & cut silly −1 errors to cross 76%.', nextTarget: 76, nextName: 'MBBS Cutoff (76%–90%)' },
+                { id: 'competitive', range: '76–90%', shortName: 'MBBS Zone', title: 'Govt MBBS Cutoff Zone (505–630/720)', col: '#38bdf8', bg: 'rgba(56,189,248,0.15)', border: 'rgba(56,189,248,0.45)', advice: 'Competitive AIQ/State MBBS range! Tighten Physics & Chemistry accuracy to break into Top Ranks.', nextTarget: 91, nextName: 'Top Ranker (>90%)' },
+                { id: 'mastery', range: '>90%', shortName: 'Top Ranker', title: 'AIIMS / Top-Ranker Zone (640–720/720)', col: '#10b981', bg: 'rgba(16,185,129,0.15)', border: 'rgba(16,185,129,0.45)', advice: 'Elite NEET mastery! Maintain sub-45s pacing and practice hard-tier assertion-reason mocks.', nextTarget: 100, nextName: 'Peak Precision (100%)' }
+            ],
+            jee: [
+                { id: 'critical', range: '≤50%', shortName: 'Foundation', title: 'Foundation Zone (≤112/300)', col: '#ef4444', bg: 'rgba(239,68,68,0.14)', border: 'rgba(239,68,68,0.45)', advice: 'Heavy −1 drag. Skip uncertain problems; master NCERT Chemistry & high-yield Physics formulas first.', nextTarget: 51, nextName: 'NIT Track (51%–75%)' },
+                { id: 'developing', range: '51–75%', shortName: 'NIT Track', title: 'Qualifying / NIT Track (115–206/300)', col: '#f59e0b', bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.45)', advice: 'JEE Advanced qualifying track! Eliminate calculation traps & lift weak chapters above 76%.', nextTarget: 76, nextName: 'Top NIT/IIIT (76%–90%)' },
+                { id: 'competitive', range: '76–90%', shortName: 'Top NIT', title: 'Top NIT / IIIT CSE Zone (210–262/300)', col: '#38bdf8', bg: 'rgba(56,189,248,0.15)', border: 'rgba(56,189,248,0.45)', advice: 'Strong 98.5–99.6 %ile trajectory! Push multi-concept Maths & numericals to cross 90%.', nextTarget: 91, nextName: 'IIT-Adv Elite (>90%)' },
+                { id: 'mastery', range: '>90%', shortName: 'IIT Elite', title: '99.7+ %ile / IIT-Adv Ready (265–300)', col: '#10b981', bg: 'rgba(16,185,129,0.15)', border: 'rgba(16,185,129,0.45)', advice: 'National topper pace! Focus on hard-tier numericals and full 180-minute CBT stamina.', nextTarget: 100, nextName: 'Peak Precision (100%)' }
+            ],
+            board: [
+                { id: 'critical', range: '≤50%', shortName: 'Recovery', title: 'Concept Recovery Zone (≤50%)', col: '#ef4444', bg: 'rgba(239,68,68,0.14)', border: 'rgba(239,68,68,0.45)', advice: 'Revisit NCERT chapter summaries & Formula Cheat-Sheets before attempting mixed papers.', nextTarget: 51, nextName: 'First Div (51%–75%)' },
+                { id: 'developing', range: '51–75%', shortName: 'First Div', title: 'First Division Track (51%–75%)', col: '#f59e0b', bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.45)', advice: 'Solid base. Practice weak chapters & NCERT examples to cross into Distinction (76%+).', nextTarget: 76, nextName: 'Distinction (76%–90%)' },
+                { id: 'competitive', range: '76–90%', shortName: 'Distinction', title: 'Distinction Track (76%–90%)', col: '#38bdf8', bg: 'rgba(56,189,248,0.15)', border: 'rgba(56,189,248,0.45)', advice: 'Strong board readiness! Polish tricky definitions, diagrams & assertion MCQs for 95%+.', nextTarget: 91, nextName: 'Board Topper (>90%)' },
+                { id: 'mastery', range: '>90%', shortName: 'Topper', title: '95%+ Board Topper Zone (>90%)', col: '#10b981', bg: 'rgba(16,185,129,0.15)', border: 'rgba(16,185,129,0.45)', advice: 'Board-topper accuracy! Stay sharp with sample papers and 3D NCERT Flashcards.', nextTarget: 100, nextName: '100% Perfect' }
+            ],
+            gk: [
+                { id: 'critical', range: '≤50%', shortName: 'Starter', title: 'Starter Recall Zone (≤50%)', col: '#ef4444', bg: 'rgba(239,68,68,0.14)', border: 'rgba(239,68,68,0.45)', advice: 'Build core static GK memory with 3D Flashcards & daily 20-MCQ drills.', nextTarget: 51, nextName: 'Challenger (51%–75%)' },
+                { id: 'developing', range: '51–75%', shortName: 'Challenger', title: 'Cutoff Challenger (51%–75%)', col: '#f59e0b', bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.45)', advice: 'Good base! Strengthen weak GS topics (Polity, History, Economy) to cross 76%.', nextTarget: 76, nextName: 'Merit Zone (76%–90%)' },
+                { id: 'competitive', range: '76–90%', shortName: 'Merit Zone', title: 'Merit / Selection Zone (76%–90%)', col: '#38bdf8', bg: 'rgba(56,189,248,0.15)', border: 'rgba(56,189,248,0.45)', advice: 'Competitive selection accuracy! Drill tricky static facts & PYQs to break 90%.', nextTarget: 91, nextName: 'Mastery (>90%)' },
+                { id: 'mastery', range: '>90%', shortName: 'Mastery', title: 'Exam-Ready Mastery (>90%)', col: '#10b981', bg: 'rgba(16,185,129,0.15)', border: 'rgba(16,185,129,0.45)', advice: 'Outstanding GK precision! Maintain recall speed with Daily Quiz & 60s Blitz.', nextTarget: 100, nextName: '100% Perfect' }
+            ]
+        };
+
+        const bands = bandDefsByExam[examType];
+        const activeIdx = acc <= 50 ? 0 : (acc <= 75 ? 1 : (acc <= 90 ? 2 : 3));
+        const active = bands[activeIdx];
+        const deltaToNext = Math.max(0, active.nextTarget - acc);
+
+        return {
+            examType,
+            cleanExam,
+            accuracy: acc,
+            bands,
+            activeIdx,
+            ...active,
+            deltaToNext
+        };
+    }
+
+    function buildExamAccuracyMeterHtml(categoryOrPath, accuracyPct, opts = {}) {
+        const prof = getExamAccuracyProfile(categoryOrPath, accuracyPct);
+        const compact = Boolean(opts.compact);
+        const markerLeft = Math.min(98, Math.max(2, prof.accuracy));
+
+        const bandsHtml = prof.bands.map((b, i) => `
+            <div class="ad-tier-band ${i === prof.activeIdx ? 'active' : ''}" style="--band-col:${b.col}; --band-bg:${b.bg};">
+                <div class="ad-tier-range">${b.range}</div>
+                <div class="ad-tier-name">${window.escapeHtml(b.shortName)}</div>
+            </div>
+        `).join('');
+
+        const gapChip = prof.deltaToNext > 0
+            ? `<span style="font-size:10.5px; font-weight:800; color:${prof.col}; background:${prof.bg}; border:1px solid ${prof.border}; padding:2px 8px; border-radius:999px;">+${prof.deltaToNext}% to ${window.escapeHtml(prof.nextName)}</span>`
+            : `<span style="font-size:10.5px; font-weight:800; color:#10b981; background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.45); padding:2px 8px; border-radius:999px;">Peak Zone Unlocked</span>`;
+
+        return `<div class="ad-tier-card" style="border-left:4px solid ${prof.col}; ${compact ? 'padding:12px 13px;' : ''}">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <div>
+                    <div style="font-size:10px; font-weight:900; color:${prof.col}; text-transform:uppercase; letter-spacing:0.5px;">${window.escapeHtml(prof.cleanExam)} Accuracy Level (${prof.range})</div>
+                    <div style="font-size:${compact ? '14px' : '15.5px'}; font-weight:900; color:var(--text-primary); margin-top:2px;">${window.escapeHtml(prof.title)}</div>
+                </div>
+                ${gapChip}
+            </div>
+
+            <div class="ad-tier-grid">${bandsHtml}</div>
+
+            <div class="ad-spectrum-wrap">
+                <div class="ad-spectrum-rail">
+                    <div class="ad-spectrum-seg-1"></div>
+                    <div class="ad-spectrum-seg-2"></div>
+                    <div class="ad-spectrum-seg-3"></div>
+                    <div class="ad-spectrum-seg-4"></div>
+                </div>
+                <div class="ad-spectrum-marker" style="left:${markerLeft}%; --marker-col:${prof.col};" title="${prof.accuracy}% Accuracy"></div>
+                <div class="ad-spectrum-ticks">
+                    <span style="left:2%;">0%</span>
+                    <span style="left:50%;">50%</span>
+                    <span style="left:75%;">75%</span>
+                    <span style="left:90%;">90%</span>
+                    <span style="left:98%;">100%</span>
+                </div>
+            </div>
+
+            <div style="font-size:11.5px; color:var(--text-secondary); line-height:1.5; margin-top:6px;">
+                <b style="color:var(--text-primary);">Action Plan:</b> ${window.escapeHtml(prof.advice)}
+            </div>
+        </div>`;
+    }
+
+    function buildWhereToWorkVisualHtml(categoryOrPath, subjectList, extra = {}) {
+        const scheme = extra.scheme || getExamMarkingScheme(categoryOrPath);
+        const rawExam = String(categoryOrPath || '').split(' > ')[0].trim();
+        const cleanExam = (typeof formatCleanTopicTitle === 'function' ? formatCleanTopicTitle(rawExam) : rawExam) || 'Exam';
+        const safeCatJs = rawExam.replace(/'/g, "\\'");
+
+        const sorted = Array.isArray(subjectList) ? [...subjectList].sort((a, b) => a.pct - b.pct) : [];
+        const avgC = Number(extra.avgTimeCorrect) || 0;
+        const avgW = Number(extra.avgTimeWrong) || 0;
+        const wrongCount = Number(extra.wrongCount) || 0;
+
+        // Speed & Negative-Marking Leak Diagnostic Pill
+        let leakDiagHtml = '';
+        const negLost = wrongCount * scheme.neg;
+        if (wrongCount > 0 || (avgC > 0 && avgW > 0)) {
+            let speedDiag = '';
+            if (avgC > 0 && avgW > 0) {
+                if (avgW < avgC - 4) speedDiag = `⚡ <b>Rushing Leak:</b> Wrong answers took ${avgW}s vs ${avgC}s on correct — pause 6–8s to re-read options.`;
+                else if (avgW > avgC + 10) speedDiag = `🧠 <b>Concept Trap:</b> Wrong answers consumed ${avgW}s vs ${avgC}s on correct — flag &amp; skip sticky questions past 60s.`;
+                else speedDiag = `⏱️ <b>Balanced Pacing:</b> ${avgC}s avg on correct vs ${avgW}s on wrong — focus purely on topic accuracy.`;
+            }
+            const negNote = scheme.hasNeg && negLost > 0
+                ? `<span style="color:#ef4444; font-weight:800;">−${negLost} marks lost to negative marking</span>${speedDiag ? ' • ' : ''}`
+                : '';
+            if (negNote || speedDiag) {
+                leakDiagHtml = `<div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-left:3.5px solid #f59e0b; border-radius:10px; padding:9px 11px; margin-bottom:10px; font-size:11.5px; color:var(--text-secondary); line-height:1.45;">${negNote}${speedDiag}</div>`;
+            }
+        }
+
+        const totalSubjCount = Math.max(1, sorted.length);
+        const rowsHtml = sorted.length > 0 ? sorted.map((s) => {
+            const pct = Math.max(0, Math.min(100, Number(s.pct) || 0));
+            let priorityLabel = 'Maintain (>90%)';
+            let col = '#10b981';
+            let targetPct = 95;
+            let actionHint = 'Keep sharp with mixed timed mocks';
+
+            if (pct <= 50) {
+                priorityLabel = 'Fix First (≤50%)';
+                col = '#ef4444';
+                targetPct = 76;
+                actionHint = `Raise +${Math.max(1, 76 - pct)}% via NCERT & Easy/Medium MCQs`;
+            } else if (pct <= 75) {
+                priorityLabel = 'Push to 76%+ (51–75%)';
+                col = '#f59e0b';
+                targetPct = 76;
+                actionHint = `Need +${Math.max(1, 76 - pct)}% to enter Competitive Zone`;
+            } else if (pct <= 90) {
+                priorityLabel = 'Polish to >90% (76–90%)';
+                col = '#38bdf8';
+                targetPct = 91;
+                actionHint = `Need +${Math.max(1, 91 - pct)}% for Top-Ranker Mastery`;
+            }
+
+            // Estimate exam-scale score gain if this subject rises from current pct to targetPct
+            const subjPaperShare = Math.round(scheme.defaultPaper / totalSubjCount);
+            const curScoreEst = Math.round(((pct / 100) * subjPaperShare) * scheme.pos - (((100 - pct) / 100) * subjPaperShare) * scheme.neg);
+            const tgtScoreEst = Math.round(((Math.max(pct, targetPct) / 100) * subjPaperShare) * scheme.pos - (((100 - Math.max(pct, targetPct)) / 100) * subjPaperShare) * scheme.neg);
+            const gainPts = Math.max(0, tgtScoreEst - curScoreEst);
+
+            return `<div class="ad-wtw-row" style="--wtw-col:${col};">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-width:0;">
+                        <b style="font-size:13px; color:var(--text-primary);">${window.escapeHtml(s.name)}</b>
+                        <span style="font-size:9.5px; font-weight:900; color:${col}; background:rgba(255,255,255,0.05); border:1px solid ${col}; padding:1px 7px; border-radius:999px;">${priorityLabel}</span>
+                    </div>
+                    <span style="font-size:12px; font-weight:900; color:${col};">${pct}% <span style="font-size:10.5px; color:var(--text-secondary); font-weight:700;">(${s.correct}/${s.attempts})</span></span>
+                </div>
+
+                <div class="ad-wtw-bar-track" title="Current ${pct}% vs Target ${targetPct}%">
+                    ${targetPct > pct ? `<div class="ad-wtw-bar-target-gap" style="width:${targetPct}%;"></div>` : ''}
+                    <div class="ad-wtw-bar-actual" style="width:${Math.max(3, pct)}%; background:${col};"></div>
+                    <div class="ad-wtw-tick" style="left:50%;"></div>
+                    <div class="ad-wtw-tick" style="left:75%;"></div>
+                    <div class="ad-wtw-tick" style="left:90%;"></div>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11px;">
+                    <span style="color:var(--text-secondary);">${actionHint}${gainPts > 0 ? ` • <b style="color:#10b981;">+${gainPts} pts potential</b>` : ''}</span>
+                    <button type="button" onclick="if(typeof launchCustomStudioWithPreselection==='function') launchCustomStudioWithPreselection('${safeCatJs}')" style="background:transparent; border:1px solid ${col}; color:${col}; border-radius:7px; padding:3px 9px; font-size:10.5px; font-weight:800; cursor:pointer; font-family:inherit;">${pct <= 75 ? 'Fix Now →' : 'Practice →'}</button>
+                </div>
+            </div>`;
+        }).join('') : `<div style="font-size:12px; color:var(--text-secondary); padding:8px 0;">Attempt chapter quizzes across subjects in ${window.escapeHtml(cleanExam)} to unlock your Subject Priority Matrix.</div>`;
+
+        return `<div class="ad-top-bar">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                <div>
+                    <div style="font-size:13px; font-weight:900; color:var(--text-primary);">🎯 Where to Work — Visual Priority Map</div>
+                    <div style="font-size:11px; color:var(--text-secondary);">Sorted weakest-first • Dashed bar shows exact gap to next ${window.escapeHtml(cleanExam)} tier</div>
+                </div>
+                <span style="font-size:10px; font-weight:800; color:var(--text-muted-soft);">Ticks: 50% | 75% | 90%</span>
+            </div>
+            ${leakDiagHtml}
+            ${rowsHtml}
+        </div>`;
     }
 
     function buildPrecisionSvgTrajectoryHtml(trendArr) {
@@ -329,9 +532,10 @@
             pathD += ` C ${midX} ${coords[i].y}, ${midX} ${coords[i + 1].y}, ${coords[i + 1].x} ${coords[i + 1].y}`;
         }
         const areaD = `${pathD} L ${coords[coords.length - 1].x} ${padTop + plotH} L ${coords[0].x} ${padTop + plotH} Z`;
-        const gridLines = [100, 75, 50, 25, 0].map((gVal) => {
+        const gridLines = [100, 90, 75, 50, 0].map((gVal) => {
             const gy = (padTop + (1 - gVal / 100) * plotH).toFixed(1);
-            return `<line x1="${padLeft}" y1="${gy}" x2="${svgW - padRight}" y2="${gy}" stroke="var(--border-subtle)" stroke-dasharray="3 3" stroke-width="1"/><text x="${padLeft - 7}" y="${Number(gy) + 3.5}" text-anchor="end" fill="var(--text-muted-soft)" font-size="9.5" font-weight="700">${gVal}%</text>`;
+            const gCol = gVal === 90 ? 'rgba(16,185,129,0.45)' : (gVal === 75 ? 'rgba(56,189,248,0.4)' : (gVal === 50 ? 'rgba(239,68,68,0.35)' : 'var(--border-subtle)'));
+            return `<line x1="${padLeft}" y1="${gy}" x2="${svgW - padRight}" y2="${gy}" stroke="${gCol}" stroke-dasharray="3 3" stroke-width="1"/><text x="${padLeft - 7}" y="${Number(gy) + 3.5}" text-anchor="end" fill="var(--text-muted-soft)" font-size="9.5" font-weight="700">${gVal}%</text>`;
         }).join('');
         const dots = coords.map((c, i) => {
             const isFirst = i === 0, isLast = i === coords.length - 1;
@@ -359,41 +563,79 @@
         const baseWrong = qTotal - baseRight;
         const baseScore = (baseRight * scheme.pos) - (baseWrong * scheme.neg);
 
-        let projCorrect = baseRight, projWrong = baseWrong, projScore = baseScore;
+        let projCorrect = baseRight, projWrong = baseWrong, projScore = baseScore, simAccPct = st.overallAccuracy;
         let simNote = `Based on your real ${st.correctCount}/${st.totalAttempted} (${st.overallAccuracy}%) accuracy on a ${qTotal}-question ${catClean} paper.`;
-        if (simState.mode === 'FIX_WRONG') {
+
+        if (simState.mode === 'BAND_DEV') {
+            simAccPct = 65;
+            projCorrect = Math.round(0.65 * qTotal);
+            projWrong = qTotal - projCorrect;
+            projScore = (projCorrect * scheme.pos) - (projWrong * scheme.neg);
+            simNote = `Simulating 51%–75% Developing Tier (65%): turns ${Math.max(0, projCorrect - baseRight)} wrong answers right.`;
+        } else if (simState.mode === 'BAND_COMP') {
+            simAccPct = 83;
+            projCorrect = Math.round(0.83 * qTotal);
+            projWrong = qTotal - projCorrect;
+            projScore = (projCorrect * scheme.pos) - (projWrong * scheme.neg);
+            simNote = `Simulating 76%–90% Competitive Tier (83%): cuts ${Math.max(0, baseWrong - projWrong)} mistakes on a ${qTotal}-Q paper.`;
+        } else if (simState.mode === 'BAND_MAST') {
+            simAccPct = 94;
+            projCorrect = Math.round(0.94 * qTotal);
+            projWrong = qTotal - projCorrect;
+            projScore = (projCorrect * scheme.pos) - (projWrong * scheme.neg);
+            simNote = `Simulating >90% Top-Ranker Tier (94%): elite precision with only ${projWrong} errors in ${qTotal} MCQs.`;
+        } else if (simState.mode === 'FIX_WRONG') {
             projWrong = Math.floor(baseWrong / 2);
             projCorrect = qTotal - projWrong;
             projScore = (projCorrect * scheme.pos) - (projWrong * scheme.neg);
-            simNote = `Fixing 50% of wrong answers lifts your ${qTotal}-Q ${catClean} score from ${baseScore} → ${projScore} pts.`;
-        } else if (simState.mode === 'FULL_TARGET') {
-            projCorrect = qTotal; projWrong = 0; projScore = maxMarks;
-            simNote = `100% Mastery Target yields ${maxMarks} / ${maxMarks} pts.`;
+            simAccPct = Math.round((projCorrect / Math.max(1, qTotal)) * 100);
+            simNote = `Mistake Shield: cutting wrong guesses by 50% lifts your ${qTotal}-Q ${catClean} score from ${baseScore} → ${projScore} pts.`;
         }
 
-        const scoreGain = Math.max(0, projScore - baseScore);
-        const barPct = Math.min(100, Math.max(4, Math.round((Math.max(0, projScore) / Math.max(1, maxMarks)) * 100)));
+        const projProf = getExamAccuracyProfile(simState.lastCategory, simAccPct);
+        const scoreGain = projScore - baseScore;
+        const negSaved = scheme.hasNeg ? Math.max(0, (baseWrong - projWrong) * scheme.neg) : 0;
+        const baseBarPct = Math.min(100, Math.max(0, Math.round((Math.max(0, baseScore) / Math.max(1, maxMarks)) * 100)));
+        const projBarPct = Math.min(100, Math.max(2, Math.round((Math.max(0, projScore) / Math.max(1, maxMarks)) * 100)));
+        const gainBarLeft = Math.min(baseBarPct, projBarPct);
+        const gainBarWidth = Math.max(0, projBarPct - baseBarPct);
 
         mount.innerHTML = `<div class="ad-sim-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                <span style="background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:2px 9px; border-radius:999px; font-size:10px; font-weight:900;">🎛️ LIVE ${window.escapeHtml(catClean.toUpperCase())} SCORE SIMULATOR (${scheme.posLabel}/${scheme.negLabel})</span>
-                <div style="display:flex; gap:4px;">${scheme.paperSizes.map((qNum) => `<button type="button" onclick="setAnalyticsLiveSimOption(null, ${qNum})" style="background:${qTotal === qNum ? 'var(--accent-primary)' : 'var(--bg-inset)'}; color:${qTotal === qNum ? 'var(--accent-on-primary)' : 'var(--text-secondary)'}; border:1px solid ${qTotal === qNum ? 'var(--accent-primary)' : 'var(--border-strong)'}; border-radius:6px; padding:2px 7px; font-size:10px; font-weight:800; cursor:pointer;">${qNum} Q</button>`).join('')}</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                <span style="background:var(--status-warning-bg); color:var(--status-warning); border:1px solid var(--status-warning-border); padding:3px 9px; border-radius:999px; font-size:10px; font-weight:900;">🎛️ ${window.escapeHtml(catClean.toUpperCase())} TARGET-TIER SIMULATOR (${scheme.posLabel}/${scheme.negLabel})</span>
+                <div style="display:flex; gap:4px;">${scheme.paperSizes.map((qNum) => `<button type="button" onclick="setAnalyticsLiveSimOption(null, ${qNum})" style="background:${qTotal === qNum ? 'var(--accent-primary)' : 'var(--bg-inset)'}; color:${qTotal === qNum ? 'var(--accent-on-primary)' : 'var(--text-secondary)'}; border:1px solid ${qTotal === qNum ? 'var(--accent-primary)' : 'var(--border-strong)'}; border-radius:6px; padding:3px 8px; font-size:10.5px; font-weight:800; cursor:pointer;">${qNum} Q</button>`).join('')}</div>
             </div>
-            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:10px;">
-                <button type="button" onclick="setAnalyticsLiveSimOption('CURRENT', null)" style="background:${simState.mode === 'CURRENT' ? 'var(--status-info-bg)' : 'var(--bg-inset)'}; color:${simState.mode === 'CURRENT' ? 'var(--status-info)' : 'var(--text-secondary)'}; border:1px solid ${simState.mode === 'CURRENT' ? 'var(--status-info-border)' : 'var(--border-subtle)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">📊 Current (${st.overallAccuracy}%)</button>
-                <button type="button" onclick="setAnalyticsLiveSimOption('FIX_WRONG', null)" style="background:${simState.mode === 'FIX_WRONG' ? 'var(--status-success-bg)' : 'var(--bg-inset)'}; color:${simState.mode === 'FIX_WRONG' ? 'var(--status-success)' : 'var(--text-secondary)'}; border:1px solid ${simState.mode === 'FIX_WRONG' ? 'var(--status-success-border)' : 'var(--border-subtle)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">🛡️ Mistake Shield</button>
-                <button type="button" onclick="setAnalyticsLiveSimOption('FULL_TARGET', null)" style="background:${simState.mode === 'FULL_TARGET' ? 'var(--status-warning-bg)' : 'var(--bg-inset)'}; color:${simState.mode === 'FULL_TARGET' ? 'var(--status-warning)' : 'var(--text-secondary)'}; border:1px solid ${simState.mode === 'FULL_TARGET' ? 'var(--status-warning-border)' : 'var(--border-subtle)'}; border-radius:8px; padding:6px 4px; font-size:10.5px; font-weight:800; cursor:pointer;">🎯 100% Target</button>
+
+            <div class="ad-sim-presets-grid">
+                <button type="button" class="ad-sim-btn ${simState.mode === 'CURRENT' ? 'active' : ''}" style="--sim-col:#fdb813; --sim-bg:rgba(253,184,19,0.14);" onclick="setAnalyticsLiveSimOption('CURRENT', null)">Now (${st.overallAccuracy}%)</button>
+                <button type="button" class="ad-sim-btn ${simState.mode === 'BAND_DEV' ? 'active' : ''}" style="--sim-col:#f59e0b; --sim-bg:rgba(245,158,11,0.15);" onclick="setAnalyticsLiveSimOption('BAND_DEV', null)">51–75%</button>
+                <button type="button" class="ad-sim-btn ${simState.mode === 'BAND_COMP' ? 'active' : ''}" style="--sim-col:#38bdf8; --sim-bg:rgba(56,189,248,0.15);" onclick="setAnalyticsLiveSimOption('BAND_COMP', null)">76–90%</button>
+                <button type="button" class="ad-sim-btn ${simState.mode === 'BAND_MAST' ? 'active' : ''}" style="--sim-col:#10b981; --sim-bg:rgba(16,185,129,0.15);" onclick="setAnalyticsLiveSimOption('BAND_MAST', null)">&gt;90%</button>
             </div>
-            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+            <button type="button" class="ad-sim-btn ${simState.mode === 'FIX_WRONG' ? 'active' : ''}" style="width:100%; margin-bottom:10px; --sim-col:#10b981; --sim-bg:rgba(16,185,129,0.15);" onclick="setAnalyticsLiveSimOption('FIX_WRONG', null)">🛡️ Mistake Shield Simulation (Cut Wrong Guesses by 50%)</button>
+
+            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:11px 13px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
                     <div>
-                        <div style="font-size:9.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">PROJECTED ${qTotal}-Q SCORE</div>
-                        <div style="display:flex; align-items:baseline; gap:6px;"><span style="font-size:24px; font-weight:900; color:var(--status-warning);">${projScore}</span><span style="font-size:11.5px; color:var(--text-secondary); font-weight:800;">/ ${maxMarks} pts</span>${scoreGain > 0 ? `<span style="background:var(--status-success-bg); color:var(--status-success); padding:1px 6px; border-radius:5px; font-size:10px; font-weight:900;">↑ +${scoreGain}</span>` : ''}</div>
+                        <div style="font-size:9.5px; color:var(--text-secondary); font-weight:800; text-transform:uppercase;">PROJECTED ${qTotal}-Q SCORE • <span style="color:${projProf.col};">${window.escapeHtml(projProf.shortName)} (${projProf.range})</span></div>
+                        <div style="display:flex; align-items:baseline; gap:6px; margin-top:2px;">
+                            <span style="font-size:25px; font-weight:900; color:${projProf.col};">${projScore}</span>
+                            <span style="font-size:12px; color:var(--text-secondary); font-weight:800;">/ ${maxMarks} pts</span>
+                            ${scoreGain > 0 ? `<span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:900;">↑ +${scoreGain} pts</span>` : ''}
+                        </div>
                     </div>
-                    <div style="text-align:right; font-size:10.5px; font-weight:800;"><span style="color:var(--status-success);">${SVG_CHECK_GREEN} ${projCorrect}</span> • <span style="color:var(--status-danger);">${SVG_CROSS_RED} ${projWrong}</span></div>
+                    <div style="text-align:right; font-size:11px; font-weight:800;">
+                        <div><span style="color:var(--status-success);">${SVG_CHECK_GREEN} ${projCorrect}</span> • <span style="color:var(--status-danger);">${SVG_CROSS_RED} ${projWrong}</span></div>
+                        ${negSaved > 0 ? `<div style="font-size:10px; color:#10b981; margin-top:2px;">+${negSaved} neg marks saved</div>` : ''}
+                    </div>
                 </div>
-                <div style="width:100%; height:6px; background:var(--bg-track); border-radius:3px; overflow:hidden; margin-bottom:6px;"><div style="width:${barPct}%; height:100%; background:linear-gradient(90deg, var(--accent-primary), var(--status-success));"></div></div>
-                <div style="font-size:10.5px; color:var(--text-secondary); line-height:1.35;">💡 ${window.escapeHtml(simNote)}</div>
+
+                <div class="ad-sim-stacked-bar">
+                    <div class="ad-sim-bar-base" style="width:${Math.min(baseBarPct, projBarPct)}%;"></div>
+                    ${gainBarWidth > 0 ? `<div class="ad-sim-bar-gain" style="left:${gainBarLeft}%; width:${gainBarWidth}%;"></div>` : ''}
+                </div>
+
+                <div style="font-size:11px; color:var(--text-secondary); line-height:1.4;">💡 ${window.escapeHtml(simNote)}</div>
             </div>
         </div>`;
     }
@@ -436,7 +678,7 @@
         if (!mc) return;
         const activeUser = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
         if (!activeUser) {
-            mc.innerHTML = `<div class="card page-transition" style="text-align:center; max-width:540px; margin:20px auto; padding:38px 24px;"><h2 style="margin:0 0 8px 0;">Sign In to View Personal Analytics</h2><p style="color:var(--text-secondary); font-size:14px; margin-bottom:22px;">Track subject-wise mastery, pacing insights, and score trajectories across all exams.</p><button class="mcqs-btn-gold" onclick="showAuthModal()">Sign In with Google</button></div>`;
+            mc.innerHTML = `<div class="card page-transition" style="text-align:center; max-width:540px; margin:20px auto; padding:38px 24px;"><h2 style="margin:0 0 8px 0;">Sign In to View Personal Analytics</h2><p style="color:var(--text-secondary); font-size:14px; margin-bottom:22px;">Track exam-calibrated accuracy tiers, subject weak spots, pacing insights, and score simulations.</p><button class="mcqs-btn-gold" onclick="showAuthModal()">Sign In with Google</button></div>`;
             return;
         }
         const bc = document.getElementById('breadcrumb-text');
@@ -450,14 +692,15 @@
             const topicType = typeof customTopicTypes !== 'undefined' ? customTopicTypes[k] : null;
             const th = getAutoTopicTheme(cleanKey, topicType && typeof topicType === 'object' ? topicType.icon : null, idx, usedColors, '📊', usedIcons, k);
             const st = diagnosticsCache.byExam[k] || computeExamStatsFromRealSources(k, diagnosticsCache.rawFirestoreDocs || []);
+            const prof = getExamAccuracyProfile(k, st.overallAccuracy);
             return `<div class="mcqs-modern-subtopic-card" style="--topic-color:${th.c};" onclick="window.location.hash='#/progress/${encodeURIComponent(k)}'">
                 <div>
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
                         <div style="display:flex; align-items:center; gap:12px;">
                             <div style="width:42px; height:42px; border-radius:10px; background:var(--bg-elevated); border:1px solid var(--border-subtle); color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:20px;">${th.i === 'NONE' ? '📊' : th.i}</div>
-                            <div><div style="font-size:16.5px; font-weight:800;">${window.escapeHtml(cleanKey)} Analytics</div><div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${st.hasRealData ? `${st.quizzesPlayed} Quizzes • ${st.totalAttempted} MCQs` : '0 Quizzes Attempted Yet'}</div></div>
+                            <div><div style="font-size:16.5px; font-weight:800;">${window.escapeHtml(cleanKey)} Analytics</div><div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${st.hasRealData ? `${st.quizzesPlayed} Quizzes • ${st.totalAttempted} MCQs • ${window.escapeHtml(prof.shortName)}` : '0 Quizzes Attempted Yet'}</div></div>
                         </div>
-                        ${st.hasRealData ? `<span style="background:var(--status-success-bg); color:var(--status-success); border:1px solid var(--status-success-border); font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px;">${st.overallAccuracy}% Acc</span>` : `<span style="background:var(--bg-inset); color:var(--text-secondary); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px;">Ready</span>`}
+                        ${st.hasRealData ? `<span style="background:${prof.bg}; color:${prof.col}; border:1px solid ${prof.border}; font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px; white-space:nowrap;">${st.overallAccuracy}% (${prof.range})</span>` : `<span style="background:var(--bg-inset); color:var(--text-secondary); font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px;">Ready</span>`}
                     </div>
                 </div>
                 <div style="display:flex; justify-content:space-between; border-top:1px solid var(--border-subtle); padding-top:10px; margin-top:8px; font-size:12px; font-weight:800; color:${th.c};"><span>Open Diagnostic Report</span><span>&rarr;</span></div>
@@ -468,7 +711,7 @@
             <div class="mcqs-inner-command-header">
                 <div class="mcqs-crumb-bar"><span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span><span style="color:var(--text-muted-soft);">›</span><span class="mcqs-crumb-pill active">📊 Analytics</span></div>
                 <h1 style="margin:0; font-size:clamp(20px, 2.5vw, 26px); font-weight:900;">Select Exam Analytics Dashboard</h1>
-                <p style="margin:4px 0 0 0; font-size:13px; color:var(--text-secondary);">Inspect subject-wise mastery, weak-spot alerts (&lt;50%), speed radar, and score simulations.</p>
+                <p style="margin:4px 0 0 0; font-size:13px; color:var(--text-secondary);">Inspect exam-specific accuracy tiers (≤50%, 51–75%, 76–90%, &gt;90%), Where-to-Work priority maps, and score simulations.</p>
             </div>
             <div class="mcqs-inner-subtopics-grid">${cardsHtml}</div>
         </div>`;
@@ -500,12 +743,13 @@
             if (!st.hasRealData) {
                 mc.innerHTML = `<div class="ad-compact-shell page-transition">
                     <div class="ad-top-bar"><div class="sa-cat-tabs-row">${examTabsHtml}</div><h2 style="margin:4px 0 0 0; font-size:18px; font-weight:900;">${window.escapeHtml(displayCategory)} Diagnostics</h2></div>
-                    <div class="ad-top-bar" style="text-align:center; padding:32px 18px;"><h3 style="margin:0 0 6px 0;">No ${window.escapeHtml(displayCategory)} Quizzes Completed Yet</h3><p style="color:var(--text-secondary); font-size:13px; margin:0 0 18px 0;">Complete 1 quiz to activate your telemetry ring, speed radar, and score simulator.</p><button class="mcqs-btn-gold" onclick="jumpToSection(['${safeCatJs}'])">Start First ${window.escapeHtml(displayCategory)} Quiz</button></div>
+                    <div class="ad-top-bar" style="text-align:center; padding:32px 18px;"><h3 style="margin:0 0 6px 0;">No ${window.escapeHtml(displayCategory)} Quizzes Completed Yet</h3><p style="color:var(--text-secondary); font-size:13px; margin:0 0 18px 0;">Complete 1 quiz to activate your 4-tier accuracy meter, Where-to-Work map, and target-tier simulator.</p><button class="mcqs-btn-gold" onclick="jumpToSection(['${safeCatJs}'])">Start First ${window.escapeHtml(displayCategory)} Quiz</button></div>
                 </div>`;
                 return;
             }
 
             const scheme = getExamMarkingScheme(category, st);
+            const accProfile = getExamAccuracyProfile(category, st.overallAccuracy);
             simState.lastData = st;
             simState.lastCategory = category;
             simState.lastScheme = scheme;
@@ -515,60 +759,81 @@
             const maxAttemptedMarks = st.totalAttempted * scheme.pos;
             const ringCircum = 238;
             const ringOffset = Math.round(ringCircum - (st.overallAccuracy / 100) * ringCircum);
-            const ringColor = st.overallAccuracy >= 75 ? '#10b981' : (st.overallAccuracy >= 50 ? '#fdb813' : '#ef4444');
-            const weakSubjs = st.subjectList.filter((s) => s.isWeak);
+            const ringColor = accProfile.col;
 
-            const statusBannerHtml = weakSubjs.length > 0
-                ? `<div style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); border-left:4px solid var(--status-danger); border-radius:12px; padding:10px 14px; font-size:12px; color:var(--status-danger); display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                        <span><b>Weak Spot (&lt;50%):</b> ${window.escapeHtml(weakSubjs.map((w) => `${w.name} (${w.pct}%)`).join(', '))}</span>
-                        <button type="button" onclick="if(typeof launchCustomStudioWithPreselection==='function') launchCustomStudioWithPreselection('${safeCatJs}')" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">Fix Now</button>
-                   </div>`
-                : `<div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-left:4px solid var(--status-success); border-radius:12px; padding:10px 14px; font-size:12px; color:var(--status-success); font-weight:700; display:flex; align-items:center; gap:7px;">${SVG_CHECK_GREEN} <span><b>Strong Mastery!</b> All practiced subjects in ${window.escapeHtml(displayCategory)} are ≥ 50% accuracy.</span></div>`;
-
-            const subjectRowsHtml = st.subjectList.length > 0
-                ? st.subjectList.map((s) => {
-                    const col = s.pct >= 70 ? 'var(--status-success)' : (s.pct >= 50 ? 'var(--status-warning)' : 'var(--status-danger)');
-                    return `<div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:8px 11px; margin-bottom:7px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:800; margin-bottom:4px;"><span>${window.escapeHtml(s.name)}</span><span style="color:${col};">${s.pct}% (${s.correct}/${s.attempts})</span></div>
-                        <div style="width:100%; height:5px; background:var(--bg-track); border-radius:3px; overflow:hidden;"><div style="width:${s.pct}%; height:100%; background:${col};"></div></div>
-                    </div>`;
-                }).join('')
-                : `<div style="font-size:12px; color:var(--text-secondary);">Practice chapter quizzes to populate subject mastery bars.</div>`;
+            const accuracyMeterHtml = buildExamAccuracyMeterHtml(category, st.overallAccuracy);
+            const whereToWorkHtml = buildWhereToWorkVisualHtml(category, st.subjectList, {
+                scheme,
+                avgTimeCorrect: st.avgTimeCorrect,
+                avgTimeWrong: st.avgTimeWrong,
+                wrongCount: st.wrongCount
+            });
 
             mc.innerHTML = `<div class="ad-compact-shell page-transition">
                 <div class="ad-top-bar">
                     <div class="mcqs-crumb-bar" style="margin-bottom:8px;"><span class="mcqs-crumb-pill" onclick="goHome()">🏠 Home</span><span style="color:var(--text-muted-soft);">›</span><span class="mcqs-crumb-pill" onclick="window.location.hash='#/progress'">📊 Analytics</span><span style="color:var(--text-muted-soft);">›</span><span class="mcqs-crumb-pill active">${window.escapeHtml(displayCategory)}</span></div>
                     <div class="sa-cat-tabs-row" style="padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid var(--border-subtle);">${examTabsHtml}</div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <div><h1 style="margin:0; font-size:18px; font-weight:900;">${window.escapeHtml(displayCategory)} Diagnostic Center</h1><div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;"><b>${st.quizzesPlayed} Quiz${st.quizzesPlayed === 1 ? '' : 'zes'}</b> • <b>${st.totalAttempted} MCQs</b> (${scheme.schemeBadge})</div></div>
-                        <div style="display:flex; gap:6px;"><button type="button" class="mcqs-btn-gold" onclick="if(typeof launchCustomStudioWithPreselection==='function') launchCustomStudioWithPreselection('${safeCatJs}')" style="padding:7px 12px; font-size:11.5px;">Custom Mock</button><button type="button" class="mcqs-btn-glass" onclick="window.location.hash='#/board/${encodeURIComponent(category)}'" style="padding:7px 11px; font-size:11.5px;">Rank</button></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                        <div>
+                            <h1 style="margin:0; font-size:18px; font-weight:900;">${window.escapeHtml(displayCategory)} Diagnostic Center</h1>
+                            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;"><b>${st.quizzesPlayed} Quiz${st.quizzesPlayed === 1 ? '' : 'zes'}</b> • <b>${st.totalAttempted} MCQs</b> (${scheme.schemeBadge})</div>
+                        </div>
+                        <div class="ad-header-actions">
+                            <button type="button" class="mcqs-btn-gold" onclick="if(typeof launchCustomStudioWithPreselection==='function') launchCustomStudioWithPreselection('${safeCatJs}')" style="padding:8px 13px; font-size:12px;">Custom Mock &rarr;</button>
+                            <button type="button" class="mcqs-btn-glass" onclick="window.location.hash='#/board/${encodeURIComponent(category)}'" style="padding:8px 12px; font-size:12px;">Rank Board</button>
+                        </div>
                     </div>
                 </div>
+
+                <!-- TELEMETRY HERO WITH FIXED SPACED KPI TILES -->
                 <div class="ad-telemetry-hero">
                     <div class="ad-ring-box">
                         <svg width="96" height="96" viewBox="0 0 96 96" style="transform:rotate(-90deg);"><circle cx="48" cy="48" r="38" fill="none" stroke="var(--bg-track)" stroke-width="8"/><circle cx="48" cy="48" r="38" fill="none" stroke="${ringColor}" stroke-width="8" stroke-dasharray="${ringCircum}" stroke-dashoffset="${ringOffset}" stroke-linecap="round"/></svg>
-                        <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;"><span style="font-size:20px; font-weight:900;">${st.overallAccuracy}%</span><span style="font-size:9px; font-weight:800; color:${ringColor}; text-transform:uppercase;">Accuracy</span></div>
+                        <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                            <span style="font-size:20px; font-weight:900; line-height:1;">${st.overallAccuracy}%</span>
+                            <span style="font-size:9px; font-weight:900; color:${ringColor}; text-transform:uppercase; margin-top:3px;">${window.escapeHtml(accProfile.shortName)}</span>
+                        </div>
                     </div>
                     <div class="ad-kpi-quad-grid">
-                        <div class="ad-kpi-mini-pill"><span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Net Score</span><span style="font-size:20px; font-weight:900; color:var(--status-warning);">${st.totalScore} <small style="font-size:10px; color:var(--text-secondary);">/ ${maxAttemptedMarks}</small></span></div>
-                        <div class="ad-kpi-mini-pill"><span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Attempted</span><span style="font-size:20px; font-weight:900; color:var(--status-info);">${st.totalAttempted}</span></div>
-                        <div class="ad-kpi-mini-pill"><span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Correct (${scheme.posLabel})</span><span style="font-size:18px; font-weight:900; color:var(--status-success); display:inline-flex; align-items:center; gap:4px;">${SVG_CHECK_GREEN} ${st.correctCount}</span></div>
-                        <div class="ad-kpi-mini-pill"><span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Wrong (${scheme.negLabel})</span><span style="font-size:18px; font-weight:900; color:var(--status-danger); display:inline-flex; align-items:center; gap:4px;">${SVG_CROSS_RED} ${st.wrongCount}</span></div>
+                        <div class="ad-kpi-mini-pill">
+                            <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.3px;">Net Score</span>
+                            <span style="font-size:20px; font-weight:900; color:var(--status-warning); line-height:1.1;">${st.totalScore} <small style="font-size:10.5px; color:var(--text-secondary); font-weight:700;">/ ${maxAttemptedMarks}</small></span>
+                        </div>
+                        <div class="ad-kpi-mini-pill">
+                            <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.3px;">Attempted</span>
+                            <span style="font-size:20px; font-weight:900; color:var(--status-info); line-height:1.1;">${st.totalAttempted}</span>
+                        </div>
+                        <div class="ad-kpi-mini-pill">
+                            <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.3px;">Correct (${scheme.posLabel})</span>
+                            <span style="font-size:19px; font-weight:900; color:var(--status-success); display:inline-flex; align-items:center; gap:5px; line-height:1.1;">${SVG_CHECK_GREEN} ${st.correctCount}</span>
+                        </div>
+                        <div class="ad-kpi-mini-pill">
+                            <span style="font-size:9.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.3px;">Wrong (${scheme.negLabel})</span>
+                            <span style="font-size:19px; font-weight:900; color:var(--status-danger); display:inline-flex; align-items:center; gap:5px; line-height:1.1;">${SVG_CROSS_RED} ${st.wrongCount}</span>
+                        </div>
                     </div>
                 </div>
-                ${statusBannerHtml}
+
+                <!-- EXAM-SPECIFIC 4-TIER ACCURACY SPECTRUM (<=50%, 51-75%, 76-90%, >90%) -->
+                ${accuracyMeterHtml}
+
+                <!-- VISUAL "WHERE TO WORK" SUBJECT PRIORITY & GAP SIMULATION -->
+                ${whereToWorkHtml}
+
+                <!-- INTERACTIVE TARGET-TIER SCORE SIMULATOR -->
                 <div id="adLiveSimulatorMount"></div>
+
+                <!-- SPEED RADAR + ACCURACY TRAJECTORY -->
                 <div class="ad-split-row">
                     <div class="ad-top-bar">
-                        <div style="font-size:12.5px; font-weight:800; margin-bottom:8px;">Speed-vs-Accuracy Radar</div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-                            <div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-radius:10px; padding:8px; text-align:center;"><div style="font-size:18px; font-weight:900; color:var(--status-success);">${st.avgTimeCorrect}s</div><div style="font-size:10px; color:var(--text-secondary);">Avg Correct</div></div>
-                            <div style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); border-radius:10px; padding:8px; text-align:center;"><div style="font-size:18px; font-weight:900; color:var(--status-danger);">${st.avgTimeWrong}s</div><div style="font-size:10px; color:var(--text-secondary);">Avg Wrong</div></div>
+                        <div style="font-size:12.5px; font-weight:800; margin-bottom:8px;">⏱️ Speed-vs-Accuracy Radar</div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                            <div style="background:var(--status-success-bg); border:1px solid var(--status-success-border); border-radius:10px; padding:10px 8px; text-align:center;"><div style="font-size:19px; font-weight:900; color:var(--status-success);">${st.avgTimeCorrect}s</div><div style="font-size:10px; font-weight:700; color:var(--text-secondary); margin-top:2px;">Avg Correct</div></div>
+                            <div style="background:var(--status-danger-bg); border:1px solid var(--status-danger-border); border-radius:10px; padding:10px 8px; text-align:center;"><div style="font-size:19px; font-weight:900; color:var(--status-danger);">${st.avgTimeWrong}s</div><div style="font-size:10px; font-weight:700; color:var(--text-secondary); margin-top:2px;">Avg Wrong</div></div>
                         </div>
-                        <div style="border-top:1px solid var(--border-subtle); padding-top:10px;"><div style="font-size:12.5px; font-weight:800; margin-bottom:8px;">Subject-Wise Mastery</div>${subjectRowsHtml}</div>
                     </div>
                     <div class="ad-top-bar">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><span style="font-size:12.5px; font-weight:800;">Accuracy Trajectory</span><span style="background:var(--status-success-bg); color:var(--status-success); padding:2px 8px; border-radius:999px; font-size:10px; font-weight:900;">Now: ${st.overallAccuracy}%</span></div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><span style="font-size:12.5px; font-weight:800;">📈 Accuracy Trajectory</span><span style="background:${accProfile.bg}; color:${accProfile.col}; border:1px solid ${accProfile.border}; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:900;">Now: ${st.overallAccuracy}%</span></div>
                         <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 8px 6px 6px;">${buildPrecisionSvgTrajectoryHtml(st.recentTrend)}</div>
                     </div>
                 </div>
@@ -713,15 +978,16 @@
             const rowsHtml = qualified.slice(0, 20).map((r, idx) => {
                 const rankBadge = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `#${idx + 1}`));
                 const isMe = r.userId === activeUser.uid;
+                const rProf = getExamAccuracyProfile(category, r.overallAccuracy);
                 return `<div style="display:flex; align-items:center; justify-content:space-between; background:${isMe ? 'var(--accent-soft)' : 'var(--bg-elevated)'}; border:1px solid ${isMe ? 'var(--accent-primary)' : 'var(--border-subtle)'}; padding:13px 16px; border-radius:10px; margin-bottom:9px; gap:10px;">
                     <div style="display:flex; align-items:center; gap:12px;">
                         <span style="font-size:16px; font-weight:800; min-width:30px; text-align:center; color:var(--status-warning);">${rankBadge}</span>
                         <div>
                             <div style="font-weight:700; font-size:14.5px;">${window.escapeHtml(r.userName)} ${isMe ? '<span style="font-size:11px; color:var(--accent-primary);">(You)</span>' : ''}</div>
-                            <div style="font-size:11px; color:var(--text-secondary);">${r.totalAttempted} MCQs • ${r.quizzesPlayed} Quiz${r.quizzesPlayed > 1 ? 'zes' : ''} • ${r.overallAccuracy}% Acc</div>
+                            <div style="font-size:11px; color:var(--text-secondary);">${r.totalAttempted} MCQs • ${r.quizzesPlayed} Quiz${r.quizzesPlayed > 1 ? 'zes' : ''} • <span style="color:${rProf.col}; font-weight:700;">${r.overallAccuracy}% (${rProf.shortName})</span></div>
                         </div>
                     </div>
-                    <div style="text-align:right;"><div style="font-size:17px; font-weight:800; color:var(--status-success);">${r.totalScore} pts</div><div style="font-size:11px; color:var(--text-secondary);">${r.overallAccuracy}%</div></div>
+                    <div style="text-align:right;"><div style="font-size:17px; font-weight:800; color:var(--status-success);">${r.totalScore} pts</div><div style="font-size:11px; color:${rProf.col}; font-weight:700;">${r.overallAccuracy}%</div></div>
                 </div>`;
             }).join('');
 
@@ -747,6 +1013,9 @@
     window.computeExamStatsFromRealSources = computeExamStatsFromRealSources;
     window.syncRealStudentDiagnostics = syncRealStudentDiagnostics;
     window.getExamMarkingScheme = getExamMarkingScheme;
+    window.getExamAccuracyProfile = getExamAccuracyProfile;
+    window.buildExamAccuracyMeterHtml = buildExamAccuracyMeterHtml;
+    window.buildWhereToWorkVisualHtml = buildWhereToWorkVisualHtml;
     window.drawAccuracyChart = drawAccuracyChart;
     window.setAnalyticsLiveSimOption = setAnalyticsLiveSimOption;
 
@@ -756,12 +1025,15 @@
     window.fetchLiveLeaderboard = fetchLiveLeaderboard;
 
     window.McqsAnalytics = {
-        __version: 'P1.2.0',
+        __version: 'P1.3.0',
         cache: diagnosticsCache,
         getLiveActiveExamCategories,
         getDirectChildrenOfPath,
         getLivePlatformInventory,
         syncRealStudentDiagnostics,
+        getExamAccuracyProfile,
+        buildExamAccuracyMeterHtml,
+        buildWhereToWorkVisualHtml,
         renderProgressSelection,
         renderProgressDashboard,
         renderLeaderboardOptions,
