@@ -1392,3 +1392,248 @@ body.mcqs-is-installed-mobile-pwa .mcqs-update-toast {
         animation: none;
     }
 }
+
+/* ==========================================================================
+   13. MOBILE APP & WEB STUDIO UPGRADES (Animated Custom Mock, 2-Col Modules
+       & Categorized Mistake/Tools Grids — Full-Width Zero Dead Space)
+   ========================================================================== */
+
+/* Animated Custom Mock Studio Card */
+.sa-custom-studio-card {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(155deg, rgba(253, 184, 19, 0.08) 0%, var(--bg-card) 48%, rgba(56, 189, 248, 0.07) 100%);
+    border: 1.5px solid var(--accent-border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.32);
+}
+.sa-custom-studio-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 60%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent-primary), #38bdf8, transparent);
+    animation: saStudioTopSweep 3.4s ease-in-out infinite;
+}
+@keyframes saStudioTopSweep {
+    0% { left: -60%; }
+    55%, 100% { left: 120%; }
+}
+
+.sa-studio-step-lbl {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.55px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+}
+.sa-studio-seg-grid {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+}
+.sa-studio-seg-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sa-studio-seg-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sa-studio-seg-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sa-studio-seg-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+.sa-studio-pill {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 6px;
+    border-radius: 9px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-inset);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    font-family: inherit;
+}
+.sa-studio-pill.active {
+    background: var(--accent-primary);
+    color: var(--accent-on-primary);
+    border-color: var(--accent-primary);
+    font-weight: 800;
+    transform: translateY(-1px) scale(1.02);
+    box-shadow: 0 4px 12px var(--accent-glow);
+}
+
+.sa-studio-live-spec {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: rgba(9, 13, 22, 0.65);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 8px 11px;
+    margin: 10px 0 12px 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    animation: saSpecFadeIn 0.22s ease;
+}
+@keyframes saSpecFadeIn {
+    from { opacity: 0.4; transform: translateY(2px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.sa-studio-launch-cta {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    padding: 12px 16px;
+    font-size: 13.5px;
+}
+.sa-studio-launch-cta::after {
+    content: '';
+    position: absolute;
+    top: -40%;
+    left: -70%;
+    width: 40%;
+    height: 180%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+    transform: rotate(24deg);
+    animation: saCtaSheen 3.2s ease-in-out infinite;
+    pointer-events: none;
+}
+@keyframes saCtaSheen {
+    0% { left: -70%; }
+    40%, 100% { left: 140%; }
+}
+
+/* Full-Width 2-Column Study Modules Grid (Zero Cut-Off) */
+.sa-modules-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    width: 100%;
+}
+.sa-module-tile {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-left: 3px solid var(--mod-color, var(--accent-primary));
+    border-radius: 12px;
+    padding: 11px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.sa-module-tile:active {
+    transform: scale(0.97);
+    border-color: var(--mod-color, var(--accent-primary));
+}
+.sa-module-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 0 7px 0;
+    padding: 0 2px;
+}
+.sa-module-group-head:first-child { margin-top: 2px; }
+.sa-show-all-btn {
+    width: 100%;
+    margin-top: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    border: 1px dashed var(--border-strong);
+    color: var(--accent-primary);
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+/* Organized Clinic & Study Tools Tiles */
+.sa-tool-group-lbl {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin: 11px 0 7px 0;
+}
+.sa-tool-group-lbl:first-of-type { margin-top: 4px; }
+.sa-tool-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+.sa-tool-tile {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 10px;
+    border-radius: 11px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    min-width: 0;
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    box-sizing: border-box;
+}
+.sa-tool-tile:active {
+    transform: scale(0.97);
+    border-color: var(--accent-border);
+}
+.sa-tool-ic {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--tool-bg, var(--accent-soft));
+    color: var(--tool-col, var(--accent-primary));
+    border: 1px solid var(--tool-border, var(--border-subtle));
+}
+.sa-tool-meta {
+    min-width: 0;
+    flex: 1;
+}
+.sa-tool-name {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sa-tool-sub {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sa-custom-studio-card::before,
+    .sa-studio-launch-cta::after {
+        animation: none !important;
+    }
+}

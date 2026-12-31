@@ -1057,7 +1057,46 @@
     // ----------------------------------------------------------------------
     // 5. LIFECYCLE BINDINGS & CLEAN GLOBAL EXPORTS
     // ----------------------------------------------------------------------
+    function populateUnifiedLeftDrawerExams() {
+        const wrap = document.getElementById('pcDrawerDynamicExamsWrap');
+        if (!wrap) return;
+        const exams = typeof window.getLiveActiveExamCategories === 'function' ? window.getLiveActiveExamCategories() : [];
+        if (!exams.length) { wrap.innerHTML = ''; return; }
+        const escFn = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s || ''));
+        const itemsHtml = exams.map((exKey) => {
+            const clean = typeof getTopicDisplayName === 'function' ? getTopicDisplayName([exKey], exKey) : exKey;
+            const pathJson = escFn(JSON.stringify([exKey]));
+            return `<button type="button" class="pc-left-drawer-item" data-mcqs-action="jump-path" data-path-json="${pathJson}" onclick="window.togglePcLeftDrawer(false)"><span><span class="mcqs-ic-slot mcqs-ic-accent" data-mcqs-ic="book-open" data-ic-size="16"></span>${escFn(clean)}</span><span class="pc-drawer-arrow">›</span></button>`;
+        }).join('');
+        wrap.innerHTML = `<div class="pc-drawer-section-label">Explore Exams</div>${itemsHtml}`;
+        if (window.McqsIcons && typeof window.McqsIcons.hydrateChrome === 'function') {
+            window.McqsIcons.hydrateChrome(wrap);
+        }
+    }
+
+    function ensureUnifiedLeftDrawerController() {
+        if (window._mcqsUnifiedDrawerControllerInstalled) return;
+        window._mcqsUnifiedDrawerControllerInstalled = true;
+
+        window.togglePcLeftDrawer = function (forceState) {
+            const drawer = document.getElementById('pcLeftDrawer');
+            const backdrop = document.getElementById('pcLeftDrawerBackdrop');
+            const btn = document.getElementById('pcLeftMenuBtn');
+            if (!drawer || !backdrop) return;
+            const willOpen = typeof forceState === 'boolean' ? forceState : !drawer.classList.contains('open');
+            if (willOpen) populateUnifiedLeftDrawerExams();
+            drawer.classList.toggle('open', willOpen);
+            backdrop.classList.toggle('open', willOpen);
+            if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            document.body.style.overflow = willOpen ? 'hidden' : '';
+            const pm = document.getElementById('profileMenu');
+            if (willOpen && pm) pm.classList.remove('active');
+        };
+    }
+
     function bindAllNavListeners() {
+        ensureUnifiedLeftDrawerController();
+        populateUnifiedLeftDrawerExams();
         if (!window._mcqsNavControllerListenersBound) {
             window._mcqsNavControllerListenersBound = true;
             window.addEventListener('scroll', schedulePillBarAlign, { passive: true, capture: true });

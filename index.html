@@ -554,48 +554,46 @@
                     <button type="button" role="menuitem" class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/bookmarks'); else window.location.hash='#/bookmarks'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bookmark" data-ic-size="16"></span>My Bookmarks</button>
                     <button type="button" role="menuitem" class="profile-menu-item" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/diary'); else window.location.hash='#/diary'; toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="book-open" data-ic-size="16"></span>Doubt Diary</button>
                     <button type="button" role="menuitem" class="profile-menu-item" onclick="toggleProfileMenu(); window.openMistakeNotebook();"><span class="mcqs-ic-slot" data-mcqs-ic="notebook-pen" data-ic-size="16"></span>Mistake Notebook</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openSyllabusTracker();"><span class="mcqs-ic-slot" data-mcqs-ic="map" data-ic-size="16"></span>Syllabus Mastery</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openStudyPlanner();"><span class="mcqs-ic-slot" data-mcqs-ic="timer" data-ic-size="16"></span>Study Planner &amp; Timer</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openFormulaHub();"><span class="mcqs-ic-slot" data-mcqs-ic="sigma" data-ic-size="16"></span>Formula &amp; Cheat-Sheets</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openLiveAits();"><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="radio" data-ic-size="16"></span>Live Sunday Tests (AITS)</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openChallengeHub();"><span class="mcqs-ic-slot" data-mcqs-ic="swords" data-ic-size="16"></span>1v1 Friend Battles</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="toggleProfileMenu(); window.openRankPredictor('neet');"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>NEET / JEE Predictors</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="cloud-download" data-ic-size="16"></span>Offline Chapters</button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal(); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>My Exam Goal</button>
+                    <button type="button" role="menuitem" class="profile-menu-item" onclick="if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal(); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>My Exam Goal</button>
                     <button type="button" role="menuitem" class="profile-menu-item" onclick="if(typeof window.openOfflineHub==='function') window.openOfflineHub('reminders'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="bell" data-ic-size="16"></span>Push Reminders</button>
                     <button type="button" role="menuitem" class="profile-menu-item" onclick="openUserReportsModal(); toggleProfileMenu();"><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="flag" data-ic-size="16"></span>My Reports <span id="reportMenuDot" style="display:none; color:var(--wrong-red); margin-left:auto;">●</span></button>
-                    <button type="button" role="menuitem" class="profile-menu-item pc-moved-to-drawer" onclick="if(window.McqsRouter) window.McqsRouter.navigate('/about'); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="info" data-ic-size="16"></span>About &amp; Legal</button>
                     <button type="button" role="menuitem" class="profile-menu-item" onclick="signOut(); toggleProfileMenu();"><span class="mcqs-ic-slot" data-mcqs-ic="log-out" data-ic-size="16"></span>Sign Out</button>
                 </div>
             </div>
         </div>
     </nav>
 
-    <!-- 💻 PC-ONLY LEFT SLIDE-OUT STUDY MENU DRAWER (Hidden on Mobile <= 860px) -->
+    <!-- 🧭 UNIFIED LEFT SLIDE-OUT STUDY MENU DRAWER (PC + Installed Mobile PWA) -->
     <div id="pcLeftDrawerBackdrop" class="pc-left-drawer-backdrop" onclick="if(typeof window.togglePcLeftDrawer==='function') window.togglePcLeftDrawer(false);"></div>
-    <aside id="pcLeftDrawer" class="pc-left-drawer" aria-label="PC Study Tools Menu">
+    <aside id="pcLeftDrawer" class="pc-left-drawer" aria-label="Study Tools and Navigation Menu">
         <div class="pc-left-drawer-head">
             <div>
                 <div style="font-size:17px; font-weight:900; color:#ffffff; letter-spacing:-0.3px; display:flex; align-items:center; gap:7px;"><span class="mcqs-ic-slot mcqs-ic-accent" data-mcqs-ic="stethoscope" data-ic-size="18"></span>MCQs<span style="color:#fdb813;">Prep.</span></div>
-                <div style="font-size:10.5px; font-weight:800; color:#38bdf8; letter-spacing:0.6px; text-transform:uppercase; margin-top:2px;">Study Tools &amp; Shortcuts</div>
+                <div style="font-size:10.5px; font-weight:800; color:#38bdf8; letter-spacing:0.6px; text-transform:uppercase; margin-top:2px;">Study Tools &amp; Tests</div>
             </div>
             <button type="button" class="pc-left-drawer-close" onclick="if(typeof window.togglePcLeftDrawer==='function') window.togglePcLeftDrawer(false);" aria-label="Close menu">✕</button>
         </div>
 
         <div class="pc-left-drawer-body">
+            <div id="pcDrawerDynamicExamsWrap"></div>
+
+            <div class="pc-drawer-section-label">Mock Tests &amp; Battles</div>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openCbtArena('tests');"><span><span class="mcqs-ic-slot mcqs-ic-accent" data-mcqs-ic="monitor" data-ic-size="16"></span>NTA CBT Mock Arena</span><span class="pc-drawer-tag" style="color:#fdb813;">CBT</span></button>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); forceCwStep1();"><span><span class="mcqs-ic-slot" data-mcqs-ic="sliders" data-ic-size="16"></span>Custom Mock Builder</span><span class="pc-drawer-tag" style="color:#94a3b8;">20–250Q</span></button>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openLiveAits();"><span><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="radio" data-ic-size="16"></span>Live Sunday Tests (AITS)</span><span class="pc-drawer-tag" style="color:#ef4444;">LIVE</span></button>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openChallengeHub();"><span><span class="mcqs-ic-slot" data-mcqs-ic="swords" data-ic-size="16"></span>1v1 Friend Battles</span><span class="pc-drawer-tag" style="color:#f97316;">1v1</span></button>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); showLeaderboardOptions();"><span><span class="mcqs-ic-slot" data-mcqs-ic="trophy" data-ic-size="16"></span>All-India Leaderboards</span><span class="pc-drawer-arrow">›</span></button>
+
             <div class="pc-drawer-section-label">Revision &amp; Planning</div>
             <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openSyllabusTracker();"><span><span class="mcqs-ic-slot" data-mcqs-ic="map" data-ic-size="16"></span>Syllabus Mastery</span><span class="pc-drawer-tag" style="color:#10b981;">P-A/B/C</span></button>
             <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openStudyPlanner();"><span><span class="mcqs-ic-slot" data-mcqs-ic="timer" data-ic-size="16"></span>Study Planner &amp; Timer</span><span class="pc-drawer-tag" style="color:#fb923c;">Focus</span></button>
             <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openFormulaHub();"><span><span class="mcqs-ic-slot" data-mcqs-ic="sigma" data-ic-size="16"></span>Formula &amp; Cheat-Sheets</span><span class="pc-drawer-tag" style="color:#38bdf8;">3m Skim</span></button>
-
-            <div class="pc-drawer-section-label">Live Mocks &amp; Tools</div>
-            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openLiveAits();"><span><span class="mcqs-ic-slot mcqs-ic-danger" data-mcqs-ic="radio" data-ic-size="16"></span>Live Sunday Tests (AITS)</span><span class="pc-drawer-tag" style="color:#ef4444;">LIVE</span></button>
-            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openChallengeHub();"><span><span class="mcqs-ic-slot" data-mcqs-ic="swords" data-ic-size="16"></span>1v1 Friend Battles</span><span class="pc-drawer-tag" style="color:#f97316;">1v1</span></button>
-            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openRankPredictor('neet');"><span><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>NEET / JEE Predictors</span><span class="pc-drawer-tag" style="color:#34d399;">Free</span></button>
-
-            <div class="pc-drawer-section-label">Workspace &amp; Goal</div>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openRevisionHub('flashcards');"><span><span class="mcqs-ic-slot" data-mcqs-ic="layers" data-ic-size="16"></span>3D Flashcards &amp; SRS</span><span class="pc-drawer-tag" style="color:#c084fc;">Recall</span></button>
             <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); if(typeof window.openOfflineHub==='function') window.openOfflineHub('offline');"><span><span class="mcqs-ic-slot" data-mcqs-ic="cloud-download" data-ic-size="16"></span>Offline Chapters</span><span class="pc-drawer-arrow">›</span></button>
-            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); if(window.McqsOnboarding) window.McqsOnboarding.openGoalModal();"><span><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span>My Exam Goal</span><span class="pc-drawer-arrow">›</span></button>
+
+            <div class="pc-drawer-section-label">Free Rank Predictors</div>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openRankPredictor('neet');"><span><span class="mcqs-ic-slot mcqs-ic-success" data-mcqs-ic="target" data-ic-size="16"></span>NEET-UG Rank Predictor</span><span class="pc-drawer-tag" style="color:#34d399;">Free</span></button>
+            <button type="button" class="pc-left-drawer-item" onclick="window.togglePcLeftDrawer(false); window.openRankPredictor('jee');"><span><span class="mcqs-ic-slot mcqs-ic-info" data-mcqs-ic="target" data-ic-size="16"></span>JEE Percentile Predictor</span><span class="pc-drawer-tag" style="color:#38bdf8;">Free</span></button>
         </div>
 
         <div class="pc-left-drawer-foot">

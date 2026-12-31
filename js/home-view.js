@@ -915,6 +915,7 @@
     // ======================================================================
     const saState = {
         selectedCategory: 'ALL',
+        modulesExpanded: false,
         activeSlideIdx: 0,
         carouselTimer: null,
         isTouchingCarousel: false,
@@ -925,6 +926,43 @@
         mockDiff: 'Mixed',
         mockLimit: 45
     };
+
+    function relocateMobileGoalsBelowExams() {
+        if (!document.body.classList.contains('mcqs-study-app-active')) return;
+        const slot = document.getElementById('saGoalsAnchorSlot');
+        if (!slot) return;
+
+        const row = document.getElementById('mcqsHomeTopGoalsRow');
+        if (row && row.parentElement !== slot) {
+            slot.appendChild(row);
+            return;
+        }
+        const goalBanner = document.getElementById('mcqsGoalCountdownBanner');
+        const dailyStrip = document.getElementById('mcqsDailyGoalStrip');
+        if ((goalBanner && !slot.contains(goalBanner)) || (dailyStrip && !slot.contains(dailyStrip))) {
+            let wrap = document.getElementById('mcqsHomeTopGoalsRow');
+            if (!wrap) {
+                wrap = document.createElement('div');
+                wrap.id = 'mcqsHomeTopGoalsRow';
+            }
+            if (wrap.parentElement !== slot) slot.appendChild(wrap);
+            if (goalBanner && goalBanner.parentElement !== wrap) wrap.appendChild(goalBanner);
+            if (dailyStrip && dailyStrip.parentElement !== wrap) wrap.appendChild(dailyStrip);
+        }
+    }
+
+    function ensureMobileGoalsObserver() {
+        if (window._mcqsMobileGoalsObsBound || typeof MutationObserver === 'undefined') return;
+        const dc = document.getElementById('dynamic-content');
+        if (!dc) return;
+        window._mcqsMobileGoalsObsBound = true;
+        const obs = new MutationObserver(() => {
+            if (document.body.classList.contains('mcqs-study-app-active')) {
+                relocateMobileGoalsBelowExams();
+            }
+        });
+        obs.observe(dc, { childList: true });
+    }
     const saBlitzGame = { questions: [], answeredIds: [], examName: '', idx: 0, score: 0, correct: 0, attempted: 0, streak: 0, timeLeft: 60, timer: null };
 
     function getStudentProgressSummaryForApp(examPrefix = '') {
@@ -967,20 +1005,50 @@
         const examList = validExams.length ? validExams : allExams;
         if (!saState.mockExam || !examList.includes(saState.mockExam)) saState.mockExam = examList[0] || 'NEET';
 
-        const examPills = examList.map((ex) => `<button type="button" class="mcqs-studio-opt-pill ${saState.mockExam === ex ? 'active' : ''}" onclick="saSetAppMockOption('exam', '${ex.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(ex))}</button>`).join('');
-        const diffPills = ['Mixed', 'Easy', 'Medium', 'Hard'].map((d) => `<button type="button" class="mcqs-studio-opt-pill ${saState.mockDiff === d ? 'active' : ''}" style="flex:1;" onclick="saSetAppMockOption('diff', '${d}')">${d}</button>`).join('');
-        const countPills = [25, 45, 90, 180, 250].map((n) => `<button type="button" class="mcqs-studio-opt-pill ${Number(saState.mockLimit) === n ? 'active' : ''}" style="flex:1;" onclick="saSetAppMockOption('limit', ${n})">${n}</button>`).join('');
+        const examCols = examList.length <= 2 ? 'cols-2' : (examList.length === 3 ? 'cols-3' : 'cols-2');
+        const examPills = examList.map((ex) => `<button type="button" class="sa-studio-pill ${saState.mockExam === ex ? 'active' : ''}" onclick="saSetAppMockOption('exam', '${ex.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(ex))}</button>`).join('');
+        const diffPills = ['Mixed', 'Easy', 'Medium', 'Hard'].map((d) => `<button type="button" class="sa-studio-pill ${saState.mockDiff === d ? 'active' : ''}" onclick="saSetAppMockOption('diff', '${d}')">${d}</button>`).join('');
+        const countPills = [25, 45, 90, 180, 250].map((n) => `<button type="button" class="sa-studio-pill ${Number(saState.mockLimit) === n ? 'active' : ''}" onclick="saSetAppMockOption('limit', ${n})">${n} Q</button>`).join('');
 
-        mount.innerHTML = `<div class="sa-feature-full-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><span style="color:var(--accent-primary); font-size:10px; font-weight:800;">CUSTOM MOCK BUILDER</span><span style="font-size:10.5px; color:var(--text-secondary);">20–250 MCQs</span></div>
-            <h3 style="margin:0 0 8px 0; font-size:16px; font-weight:800;">Build Your Own Mock Test</h3>
-            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">${examPills}</div>
-                <div style="display:flex; gap:6px;">${diffPills}</div>
-                <div style="display:flex; gap:6px;">${countPills}</div>
+        const cleanExam = formatCleanTopicTitle(saState.mockExam);
+        const isNegExam = /neet|jee/i.test(cleanExam);
+        const qNum = Number(saState.mockLimit) || 45;
+        const maxMarks = qNum * (isNegExam ? 4 : 1);
+        const estMin = /jee/i.test(cleanExam) ? Math.round(qNum * 2.4) : qNum;
+
+        mount.innerHTML = `<div class="sa-custom-studio-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                <span style="display:inline-flex; align-items:center; gap:5px; color:var(--accent-primary); font-size:10.5px; font-weight:900; letter-spacing:0.5px;"><span class="mcqs-ic-slot mcqs-ic-accent" data-mcqs-ic="sliders" data-ic-size="13"></span>CUSTOM MOCK STUDIO</span>
+                <span style="font-size:10.5px; font-weight:700; color:var(--status-info); background:var(--status-info-bg); border:1px solid var(--status-info-border); padding:2px 8px; border-radius:999px;">20–250 MCQs</span>
             </div>
-            <button type="button" class="mcqs-btn-gold" onclick="saLaunchAppCustomMock()" style="width:100%;">Select Chapters &amp; Launch (${saState.mockLimit} MCQs) &rarr;</button>
+            <h3 style="margin:0 0 11px 0; font-size:16.5px; font-weight:900; letter-spacing:-0.2px;">Build Your Own Mock Test</h3>
+
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <div>
+                    <div class="sa-studio-step-lbl">1. Target Exam</div>
+                    <div class="sa-studio-seg-grid ${examCols}">${examPills}</div>
+                </div>
+                <div>
+                    <div class="sa-studio-step-lbl">2. Difficulty Tier</div>
+                    <div class="sa-studio-seg-grid cols-4">${diffPills}</div>
+                </div>
+                <div>
+                    <div class="sa-studio-step-lbl">3. Question Count</div>
+                    <div class="sa-studio-seg-grid cols-5">${countPills}</div>
+                </div>
+            </div>
+
+            <div class="sa-studio-live-spec">
+                <span><b style="color:var(--text-primary);">${esc(cleanExam)}</b> • ${esc(saState.mockDiff)}</span>
+                <span style="color:var(--accent-primary);">⏱ ~${estMin}m • ${maxMarks} Marks</span>
+            </div>
+
+            <button type="button" class="mcqs-btn-gold sa-studio-launch-cta" onclick="saLaunchAppCustomMock()">Select Chapters &amp; Launch (${qNum} MCQs) &rarr;</button>
         </div>`;
+
+        if (window.McqsIcons && typeof window.McqsIcons.hydrateChrome === 'function') {
+            window.McqsIcons.hydrateChrome(mount);
+        }
     }
 
     async function launchOrganized60sBlitz() {
@@ -1143,83 +1211,153 @@
         const lastPathClean = globalProg.lastActivePath ? globalProg.lastActivePath.split(' > ').map((s) => formatCleanTopicTitle(s)).slice(-2).join(' › ') : '';
         const lastPathEncoded = globalProg.lastActivePath ? encodeURIComponent(JSON.stringify(globalProg.lastActivePath.split(' > ').filter(Boolean))) : '';
 
-        const catTabsHtml = [
-            `<button type="button" class="sa-cat-tab-btn ${activeCat === 'ALL' ? 'active' : ''}" onclick="saSelectModuleCategory('ALL')">All</button>`,
-            ...exams.map((exKey) => `<button type="button" class="sa-cat-tab-btn ${activeCat === exKey ? 'active' : ''}" onclick="saSelectModuleCategory('${exKey.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(exKey))}</button>`)
-        ].join('');
-
-        const targetExams = activeCat !== 'ALL' ? [activeCat] : exams;
-        const modRows = [];
-        targetExams.forEach((exKey) => {
-            window.getDirectChildrenOfPath([exKey]).slice(0, 6).forEach((cKey, idx) => {
-                const cleanC = getTopicDisplayName([exKey, cKey], cKey);
-                const th = getAutoTopicTheme(cleanC, getTopicDisplayIcon([exKey, cKey]), idx, null, '📘', null, `${exKey} > ${cKey}`);
-                const cJson = esc(JSON.stringify([exKey, cKey]));
-                modRows.push(`<div class="sa-study-row-card" style="--mod-color:${th.c};" data-mcqs-action="jump-path" data-path-json="${cJson}">
-                    <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;"><div class="sa-study-row-icon">${th.i === 'NONE' ? '📘' : th.i}</div><div style="min-width:0;"><div style="font-size:14px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(cleanC)}</div><div style="font-size:11px; color:var(--text-secondary);">${esc(formatCleanTopicTitle(exKey))}</div></div></div>
-                    <span style="color:${th.c}; font-weight:900;">&rsaquo;</span>
-                </div>`);
-            });
+        const modulesByExam = {};
+        let totalAllModules = 0;
+        exams.forEach((exKey) => {
+            const kids = window.getDirectChildrenOfPath([exKey]);
+            modulesByExam[exKey] = kids;
+            totalAllModules += kids.length;
         });
 
-        const blitzExamPills = exams.map((exKey) => `<button type="button" class="mcqs-studio-opt-pill ${saState.blitzExam === exKey ? 'active' : ''}" onclick="saSelectBlitzExam('${exKey.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(exKey))}</button>`).join('');
+        const catTabsHtml = [
+            `<button type="button" class="sa-cat-tab-btn ${activeCat === 'ALL' ? 'active' : ''}" onclick="saSelectModuleCategory('ALL')">All (${totalAllModules})</button>`,
+            ...exams.map((exKey) => `<button type="button" class="sa-cat-tab-btn ${activeCat === exKey ? 'active' : ''}" onclick="saSelectModuleCategory('${exKey.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(exKey))} (${(modulesByExam[exKey] || []).length})</button>`)
+        ].join('');
+
+        const renderModuleTile = (exKey, cKey, idx) => {
+            const cleanC = getTopicDisplayName([exKey, cKey], cKey);
+            const th = getAutoTopicTheme(cleanC, getTopicDisplayIcon([exKey, cKey]), idx, null, '📘', null, `${exKey} > ${cKey}`);
+            const cJson = esc(JSON.stringify([exKey, cKey]));
+            const subCnt = window.getDirectChildrenOfPath([exKey, cKey]).length;
+            return `<div class="sa-module-tile" style="--mod-color:${th.c};" data-mcqs-action="jump-path" data-path-json="${cJson}">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                    <div style="width:30px; height:30px; border-radius:8px; background:var(--bg-elevated); border:1px solid var(--border-subtle); color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0;">${th.i === 'NONE' ? '📘' : th.i}</div>
+                    <span style="color:${th.c}; font-weight:900; font-size:13px;">&rsaquo;</span>
+                </div>
+                <div style="min-width:0;">
+                    <div style="font-size:13px; font-weight:800; color:var(--text-primary); line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(cleanC)}</div>
+                    <div style="font-size:10.5px; color:var(--text-secondary); margin-top:2px;">${subCnt > 0 ? `${subCnt} Topics` : esc(formatCleanTopicTitle(exKey))}</div>
+                </div>
+            </div>`;
+        };
+
+        let modulesContentHtml = '';
+        if (activeCat === 'ALL') {
+            const perExamCap = saState.modulesExpanded ? 999 : 4;
+            let hiddenTotal = 0;
+            modulesContentHtml = exams.map((exKey) => {
+                const kids = modulesByExam[exKey] || [];
+                if (!kids.length) return '';
+                const shown = kids.slice(0, perExamCap);
+                hiddenTotal += Math.max(0, kids.length - shown.length);
+                const exJson = esc(JSON.stringify([exKey]));
+                return `
+                    <div class="sa-module-group-head">
+                        <span style="font-size:12px; font-weight:800; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.4px;">${esc(formatCleanTopicTitle(exKey))} (${kids.length})</span>
+                        <span data-mcqs-action="jump-path" data-path-json="${exJson}" style="font-size:11.5px; font-weight:800; color:var(--accent-primary); cursor:pointer;">View All &rarr;</span>
+                    </div>
+                    <div class="sa-modules-grid-2">${shown.map((cKey, idx) => renderModuleTile(exKey, cKey, idx)).join('')}</div>`;
+            }).join('');
+            if (hiddenTotal > 0 || saState.modulesExpanded) {
+                modulesContentHtml += `<button type="button" class="sa-show-all-btn" onclick="saToggleModulesExpanded()">${saState.modulesExpanded ? 'Show Compact View ▴' : `Show All ${totalAllModules} Modules (+${hiddenTotal} More) ▾`}</button>`;
+            }
+        } else {
+            const kids = modulesByExam[activeCat] || [];
+            modulesContentHtml = kids.length
+                ? `<div class="sa-modules-grid-2">${kids.map((cKey, idx) => renderModuleTile(activeCat, cKey, idx)).join('')}</div>`
+                : `<div style="padding:18px; text-align:center; color:var(--text-secondary); font-size:12.5px;">No modules found.</div>`;
+        }
+
+        const blitzCols = exams.length <= 2 ? 'cols-2' : (exams.length === 3 ? 'cols-3' : 'cols-2');
+        const blitzExamPills = exams.map((exKey) => `<button type="button" class="sa-studio-pill ${saState.blitzExam === exKey ? 'active' : ''}" onclick="saSelectBlitzExam('${exKey.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(exKey))}</button>`).join('');
         const quickLinksList = window.sidebarConfig && Array.isArray(window.sidebarConfig.quickLinks) ? window.sidebarConfig.quickLinks : [];
         const essentialList = window.sidebarConfig && Array.isArray(window.sidebarConfig.essentialPractice) ? window.sidebarConfig.essentialPractice : [];
         const streakNum = getTrueStreakCount();
+        const srsDue = typeof window.getMcqsSrsDueCount === 'function' ? window.getMcqsSrsDueCount().due : 0;
+        const mistakeCnt = window.McqsMistakeBook ? window.McqsMistakeBook.getCount() : 0;
 
         mc.innerHTML = `<div class="page-transition">
+            <!-- 1. EXAM PORTALS AT THE VERY TOP -->
             <div class="sa-carousel-section">
                 <div class="sa-carousel-track" id="saHeroCarouselTrack">${heroSlidesHtml}</div>
                 <div class="sa-carousel-dots">${exams.map((_, i) => `<span class="sa-carousel-dot ${i === 0 ? 'active' : ''}"></span>`).join('')}</div>
             </div>
 
+            <!-- 2. COMPACT EXAM GOAL & DAILY FOCUS TIMER SLOT (Auto-positioned below Exams) -->
+            <div id="saGoalsAnchorSlot"></div>
+
+            <!-- 3. OFFICIAL NTA CBT ARENA (Full-Width Balanced Buttons) -->
             <div class="sa-section-block">
-                <div class="sa-feature-full-card" style="border-color:var(--accent-border);">
+                <div class="sa-feature-full-card" style="border-color:var(--accent-border); margin-bottom:0;">
                     <div style="font-size:10px; font-weight:800; color:var(--accent-primary); margin-bottom:4px;">OFFICIAL NTA CBT ARENA</div>
                     <h3 style="margin:0 0 6px 0; font-size:16.5px; font-weight:900;">Full-Length NTA CBT Mock Exams</h3>
-                    <div style="display:flex; gap:8px; margin-top:10px;">
-                        <button type="button" class="mcqs-btn-gold" onclick="window.openCbtArena('tests')" style="flex:1.5;">Open CBT Arena &rarr;</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openCbtArena('leaderboard')" style="flex:1;">AIR Board</button>
+                    <div style="display:grid; grid-template-columns:1.35fr 1fr; gap:8px; margin-top:10px; width:100%;">
+                        <button type="button" class="mcqs-btn-gold" onclick="window.openCbtArena('tests')" style="width:100%;">Open CBT Arena &rarr;</button>
+                        <button type="button" class="mcqs-btn-glass" onclick="window.openCbtArena('leaderboard')" style="width:100%;">AIR Board</button>
                     </div>
                 </div>
             </div>
 
+            <!-- 4. ORGANIZED EXPLORE STUDY MODULES (100% Content Accessible, 2-Col Grid) -->
             <div class="sa-section-block">
-                <div class="sa-section-header"><h3 class="sa-section-title">Explore Study Modules</h3></div>
+                <div class="sa-section-header">
+                    <h3 class="sa-section-title">Explore Study Modules</h3>
+                    <span style="font-size:11px; color:var(--text-secondary); font-weight:700;">${totalAllModules} Modules</span>
+                </div>
                 <div class="sa-cat-tabs-row">${catTabsHtml}</div>
-                <div style="display:flex; flex-direction:column; gap:9px;">${modRows.slice(0, 6).join('')}</div>
+                ${modulesContentHtml}
             </div>
 
+            <!-- 5. CONTINUE PRACTICE, ANIMATED CUSTOM MOCK STUDIO, ORGANIZED CLINIC & TOOLS -->
             <div class="sa-section-block">
-                ${lastPathClean ? `<div onclick="saResumeLastActiveChapter('${lastPathEncoded}')" class="sa-feature-full-card" style="border-color:var(--status-success-border); display:flex; justify-content:space-between; align-items:center; gap:10px; cursor:pointer;"><div><div style="font-size:10px; font-weight:800; color:var(--status-success);">CONTINUE PRACTICE</div><div style="font-size:13.5px; font-weight:800;">${esc(lastPathClean)}</div></div><span class="mcqs-btn-gold" style="padding:6px 12px; font-size:11.5px;">Resume</span></div>` : ''}
+                ${lastPathClean ? `<div onclick="saResumeLastActiveChapter('${lastPathEncoded}')" class="sa-feature-full-card" style="border-color:var(--status-success-border); display:flex; justify-content:space-between; align-items:center; gap:10px; cursor:pointer;"><div style="min-width:0;"><div style="font-size:10px; font-weight:800; color:var(--status-success);">CONTINUE PRACTICE</div><div style="font-size:13.5px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(lastPathClean)}</div></div><span class="mcqs-btn-gold" style="padding:7px 13px; font-size:12px; flex-shrink:0;">Resume &rarr;</span></div>` : ''}
                 <div id="saAppCustomMockMount"></div>
 
+                <!-- 5A. MISTAKE & REVISION CLINIC (Cleanly Focused on Recovery & Recall) -->
                 <div class="sa-feature-full-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><span style="color:var(--status-info); font-size:10px; font-weight:800;">MISTAKE &amp; REVISION CLINIC</span><span style="font-size:11px; color:var(--status-success); font-weight:700;">${globalProg.solved} Tracked</span></div>
-                    <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:10px;">
-                        <div class="mv-subcard" onclick="saLaunchMobileClinicMode('WRONG')" style="text-align:center; cursor:pointer;"><div style="font-weight:900; color:var(--status-danger);">${globalProg.wrong}</div><div style="font-size:10.5px;">Wrong</div></div>
-                        <div class="mv-subcard" onclick="saLaunchMobileClinicMode('SKIPPED')" style="text-align:center; cursor:pointer;"><div style="font-weight:900; color:var(--status-warning);">${globalProg.skipped}</div><div style="font-size:10.5px;">Skipped</div></div>
-                        <div class="mv-subcard" onclick="window.location.hash='#/diary'" style="text-align:center; cursor:pointer;"><div style="font-weight:900; color:var(--status-info);">Diary</div><div style="font-size:10.5px;">Notes</div></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="color:var(--status-info); font-size:10.5px; font-weight:900; letter-spacing:0.4px;">MISTAKE &amp; REVISION CLINIC</span>
+                        <span style="font-size:11px; color:var(--status-success); font-weight:800;">${globalProg.solved} Tracked</span>
                     </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openRevisionHub('srs')">SRS (${typeof window.getMcqsSrsDueCount === 'function' ? window.getMcqsSrsDueCount().due : 0} Due)</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openRevisionHub('flashcards')">3D Flashcards</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openLiveAits()">Live Sunday AITS</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openChallengeHub()">1v1 Battles</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openStudyPlanner()">Focus Planner</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openFormulaHub()">Formula Hub</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openRankPredictor('neet')">NEET Predictor</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openRankPredictor('jee')">JEE Predictor</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openSyllabusTracker()">Syllabus Matrix</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openMistakeNotebook()">Mistake Book</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openOfflineHub('offline')">Offline Library</button>
-                        <button type="button" class="mcqs-btn-glass" onclick="window.openOfflineHub('reminders')">Push Alerts</button>
+                    <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:12px;">
+                        <button type="button" class="mv-subcard" onclick="saLaunchMobileClinicMode('WRONG')" style="text-align:center; cursor:pointer; font-family:inherit; border-color:var(--status-danger-border);"><div style="font-size:17px; font-weight:900; color:var(--status-danger);">${globalProg.wrong}</div><div style="font-size:10.5px; font-weight:700; color:var(--text-secondary);">Fix Wrong</div></button>
+                        <button type="button" class="mv-subcard" onclick="saLaunchMobileClinicMode('SKIPPED')" style="text-align:center; cursor:pointer; font-family:inherit; border-color:var(--status-warning-border);"><div style="font-size:17px; font-weight:900; color:var(--status-warning);">${globalProg.skipped}</div><div style="font-size:10.5px; font-weight:700; color:var(--text-secondary);">Skipped</div></button>
+                        <button type="button" class="mv-subcard" onclick="window.location.hash='#/diary'" style="text-align:center; cursor:pointer; font-family:inherit; border-color:var(--status-info-border);"><div style="font-size:14px; font-weight:900; color:var(--status-info); line-height:1.35;">Diary</div><div style="font-size:10.5px; font-weight:700; color:var(--text-secondary);">AI Notes</div></button>
+                    </div>
+                    <div class="sa-tool-group-lbl">Smart Revision &amp; Recall</div>
+                    <div class="sa-tool-grid-2">
+                        <button type="button" class="sa-tool-tile" onclick="window.openRevisionHub('srs')"><span class="sa-tool-ic" style="--tool-col:#38bdf8; --tool-bg:rgba(56,189,248,0.14); --tool-border:rgba(56,189,248,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="brain" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">SRS Queue</div><div class="sa-tool-sub">${srsDue} Due Today</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openRevisionHub('flashcards')"><span class="sa-tool-ic" style="--tool-col:#c084fc; --tool-bg:rgba(168,85,247,0.14); --tool-border:rgba(168,85,247,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="layers" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">3D Flashcards</div><div class="sa-tool-sub">5-min flip recall</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openFormulaHub()"><span class="sa-tool-ic" style="--tool-col:#fdb813; --tool-bg:rgba(253,184,19,0.14); --tool-border:rgba(253,184,19,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="sigma" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">Formula Hub</div><div class="sa-tool-sub">3m cheat-sheets</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openMistakeNotebook()"><span class="sa-tool-ic" style="--tool-col:#ef4444; --tool-bg:rgba(239,68,68,0.14); --tool-border:rgba(239,68,68,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="notebook-pen" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">Mistake Book</div><div class="sa-tool-sub">${mistakeCnt} Logged</div></span></button>
                     </div>
                 </div>
 
+                <!-- 5B. COMPETE, PREDICT & PLAN SUITE (Clearly Grouped Study Tools) -->
                 <div class="sa-feature-full-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><span style="color:var(--accent-primary); font-size:10px; font-weight:800;">60-SECOND SPEED BLITZ</span><span style="font-size:11px; color:var(--accent-primary); font-weight:800;">Best: ${saState.blitzBestScore} pts</span></div>
-                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">${blitzExamPills}</div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                        <span style="color:var(--accent-primary); font-size:10.5px; font-weight:900; letter-spacing:0.4px;">STUDY TOOLS, LIVE ARENA &amp; PREDICTORS</span>
+                    </div>
+                    <div class="sa-tool-group-lbl">Compete &amp; Predict</div>
+                    <div class="sa-tool-grid-2">
+                        <button type="button" class="sa-tool-tile" onclick="window.openLiveAits()"><span class="sa-tool-ic" style="--tool-col:#ef4444; --tool-bg:rgba(239,68,68,0.14); --tool-border:rgba(239,68,68,0.38);"><span class="mcqs-ic-slot" data-mcqs-ic="radio" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">Live Sunday AITS</div><div class="sa-tool-sub">All-India CBT</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openChallengeHub()"><span class="sa-tool-ic" style="--tool-col:#f97316; --tool-bg:rgba(249,115,22,0.14); --tool-border:rgba(249,115,22,0.38);"><span class="mcqs-ic-slot" data-mcqs-ic="swords" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">1v1 Battles</div><div class="sa-tool-sub">Challenge friends</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openRankPredictor('neet')"><span class="sa-tool-ic" style="--tool-col:#10b981; --tool-bg:rgba(16,185,129,0.14); --tool-border:rgba(16,185,129,0.38);"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">NEET Predictor</div><div class="sa-tool-sub">AIR &amp; MBBS cutoff</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openRankPredictor('jee')"><span class="sa-tool-ic" style="--tool-col:#38bdf8; --tool-bg:rgba(56,189,248,0.14); --tool-border:rgba(56,189,248,0.38);"><span class="mcqs-ic-slot" data-mcqs-ic="target" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">JEE Predictor</div><div class="sa-tool-sub">%ile &amp; NIT branch</div></span></button>
+                    </div>
+                    <div class="sa-tool-group-lbl">Plan &amp; Offline Access</div>
+                    <div class="sa-tool-grid-2">
+                        <button type="button" class="sa-tool-tile" onclick="window.openSyllabusTracker()"><span class="sa-tool-ic" style="--tool-col:#10b981; --tool-bg:rgba(16,185,129,0.14); --tool-border:rgba(16,185,129,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="map" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">Syllabus Matrix</div><div class="sa-tool-sub">Priority A/B/C</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openStudyPlanner()"><span class="sa-tool-ic" style="--tool-col:#fb923c; --tool-bg:rgba(251,146,60,0.14); --tool-border:rgba(251,146,60,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="timer" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">Focus Planner</div><div class="sa-tool-sub">Pomodoro &amp; logs</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openOfflineHub('offline')"><span class="sa-tool-ic" style="--tool-col:#38bdf8; --tool-bg:rgba(56,189,248,0.14); --tool-border:rgba(56,189,248,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="cloud-download" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">Offline Library</div><div class="sa-tool-sub">Saved chapters</div></span></button>
+                        <button type="button" class="sa-tool-tile" onclick="window.openOfflineHub('reminders')"><span class="sa-tool-ic" style="--tool-col:#fdb813; --tool-bg:rgba(253,184,19,0.14); --tool-border:rgba(253,184,19,0.35);"><span class="mcqs-ic-slot" data-mcqs-ic="bell" data-ic-size="16"></span></span><span class="sa-tool-meta"><div class="sa-tool-name">Push Alerts</div><div class="sa-tool-sub">Streak reminders</div></span></button>
+                    </div>
+                </div>
+
+                <!-- 5C. 60-SECOND SPEED BLITZ (Full-Width Equal Exam Pills) -->
+                <div class="sa-feature-full-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><span style="color:var(--accent-primary); font-size:10.5px; font-weight:900;">⚡ 60-SECOND SPEED BLITZ</span><span style="font-size:11px; color:var(--accent-primary); font-weight:800;">Best: ${saState.blitzBestScore} pts</span></div>
+                    <div class="sa-studio-seg-grid ${blitzCols}" style="margin-bottom:10px;">${blitzExamPills}</div>
                     <button type="button" id="btnStartOrganizedBlitz" class="mcqs-btn-gold" onclick="launchOrganized60sBlitz()" style="width:100%;">Start 60s ${esc(formatCleanTopicTitle(saState.blitzExam))} Blitz &rarr;</button>
                 </div>
             </div>
@@ -1234,6 +1372,12 @@
         </div>`;
 
         renderSaAppCustomMockCard();
+        ensureMobileGoalsObserver();
+        relocateMobileGoalsBelowExams();
+        setTimeout(relocateMobileGoalsBelowExams, 120);
+        if (window.McqsIcons && typeof window.McqsIcons.hydrateChrome === 'function') {
+            window.McqsIcons.hydrateChrome(mc);
+        }
         return true;
     }
 
@@ -1374,16 +1518,23 @@
         if (!mount) return;
         const exams = window.getLiveActiveExamCategories();
         if (!mwMockState.exam || !exams.includes(mwMockState.exam)) mwMockState.exam = exams[0] || 'NEET';
-        const pill = (active) => active ? 'background:#1d4ed8; color:#fff; border:1px solid #1d4ed8; padding:6px 11px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer;' : 'background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:6px 11px; border-radius:8px; font-size:11.5px; font-weight:700; cursor:pointer;';
+        const pill = (active) => active
+            ? 'background:#1d4ed8; color:#fff; border:1px solid #1d4ed8; padding:8px 6px; border-radius:9px; font-size:11.5px; font-weight:800; cursor:pointer; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; box-shadow:0 3px 10px rgba(29,78,216,0.22); transition:0.15s ease;'
+            : 'background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:8px 6px; border-radius:9px; font-size:11.5px; font-weight:700; cursor:pointer; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:0.15s ease;';
 
-        mount.innerHTML = `<div class="mw-section-card">
-            <div class="mw-sec-head"><div><h2 class="mw-sec-title">Custom Mock Test Builder</h2><div class="mw-sec-sub">Mix subjects &amp; chapters (20–250 MCQs)</div></div></div>
-            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-                <div style="display:flex; flex-wrap:wrap; gap:6px;">${exams.map((ex) => `<button type="button" style="${pill(mwMockState.exam === ex)}" onclick="mwSetMockOpt('exam', '${ex.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(ex))}</button>`).join('')}</div>
-                <div style="display:flex; gap:6px;">${['Mixed', 'Easy', 'Medium', 'Hard'].map((d) => `<button type="button" style="${pill(mwMockState.diff === d)} flex:1;" onclick="mwSetMockOpt('diff', '${d}')">${d}</button>`).join('')}</div>
-                <div style="display:flex; gap:6px;">${[25, 45, 90, 180].map((n) => `<button type="button" style="${pill(Number(mwMockState.limit) === n)} flex:1;" onclick="mwSetMockOpt('limit', ${n})">${n} Q</button>`).join('')}</div>
+        const examCols = exams.length <= 2 ? 2 : (exams.length === 3 ? 3 : 2);
+        const cleanExam = formatCleanTopicTitle(mwMockState.exam);
+        const qNum = Number(mwMockState.limit) || 45;
+        const maxMarks = qNum * (/neet|jee/i.test(cleanExam) ? 4 : 1);
+
+        mount.innerHTML = `<div class="mw-section-card" style="border-color:#bfdbfe; background:linear-gradient(160deg, #ffffff 0%, #f8fafc 100%);">
+            <div class="mw-sec-head"><div><h2 class="mw-sec-title">Custom Mock Test Studio</h2><div class="mw-sec-sub">Mix subjects &amp; chapters (20–250 MCQs)</div></div><span style="font-size:10.5px; font-weight:800; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; padding:3px 8px; border-radius:999px;">${maxMarks} Marks</span></div>
+            <div style="display:flex; flex-direction:column; gap:9px; margin-bottom:12px;">
+                <div style="display:grid; grid-template-columns:repeat(${examCols}, minmax(0, 1fr)); gap:6px;">${exams.map((ex) => `<button type="button" style="${pill(mwMockState.exam === ex)}" onclick="mwSetMockOpt('exam', '${ex.replace(/'/g, "\\'")}')">${esc(formatCleanTopicTitle(ex))}</button>`).join('')}</div>
+                <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;">${['Mixed', 'Easy', 'Medium', 'Hard'].map((d) => `<button type="button" style="${pill(mwMockState.diff === d)}" onclick="mwSetMockOpt('diff', '${d}')">${d}</button>`).join('')}</div>
+                <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;">${[25, 45, 90, 180].map((n) => `<button type="button" style="${pill(Number(mwMockState.limit) === n)}" onclick="mwSetMockOpt('limit', ${n})">${n} Q</button>`).join('')}</div>
             </div>
-            <button type="button" class="mw-btn-primary" style="width:100%;" onclick="mwLaunchCustomMock()">Configure Chapters &amp; Start (${mwMockState.limit} MCQs) &rarr;</button>
+            <button type="button" class="mw-btn-primary" style="width:100%; padding:12px 14px;" onclick="mwLaunchCustomMock()">Configure Chapters &amp; Start (${qNum} MCQs) &rarr;</button>
         </div>`;
     }
 
@@ -1526,22 +1677,24 @@
                 <div style="font-size:17px; font-weight:900; color:#0f172a;">MCQsPrep<span style="color:#1d4ed8;">.</span></div>
                 <button type="button" onclick="toggleMobileWebDrawer(false)" style="background:#f1f5f9; border:1px solid #cbd5e1; width:30px; height:30px; border-radius:8px; font-weight:800;">✕</button>
             </div>
+            <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:6px 12px 4px 12px;">Explore Exams</div>
             <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); goHome()"><span>Home</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openCbtArena('tests')"><span>NTA CBT Arena</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); forceCwStep1()"><span>Custom Mock Builder</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRevisionHub('flashcards')"><span>3D Flashcards</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>Leaderboards</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openLiveAits()"><span>All-India Live AITS</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openChallengeHub()"><span>1v1 Battles</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openStudyPlanner()"><span>Study Planner</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openSyllabusTracker()"><span>Syllabus Mastery</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openFormulaHub()"><span>Formula Hub</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('neet')"><span>NEET Predictor</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('jee')"><span>JEE Predictor</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.location.hash='#/progress'"><span>Track Progress</span><span>›</span></div>
-            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openMistakeNotebook()"><span>Mistake Notebook</span><span>›</span></div>
-            <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:10px 12px 4px 12px; border-top:1px solid #f1f5f9; margin-top:6px;">Exams</div>
             ${examLinksHtml}
+            <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:10px 12px 4px 12px; border-top:1px solid #f1f5f9; margin-top:6px;">Tests &amp; Battles</div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openCbtArena('tests')"><span>NTA CBT Mock Arena</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); forceCwStep1()"><span>Custom Mock Builder</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openLiveAits()"><span>Live Sunday Tests (AITS)</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openChallengeHub()"><span>1v1 Friend Battles</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); showLeaderboardOptions()"><span>All-India Leaderboards</span><span>›</span></div>
+            <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:10px 12px 4px 12px; border-top:1px solid #f1f5f9; margin-top:6px;">Revision &amp; Planning</div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openSyllabusTracker()"><span>Syllabus Mastery</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openStudyPlanner()"><span>Study Planner &amp; Timer</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openFormulaHub()"><span>Formula &amp; Cheat-Sheets</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRevisionHub('flashcards')"><span>3D Flashcards &amp; SRS</span><span>›</span></div>
+            <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:10px 12px 4px 12px; border-top:1px solid #f1f5f9; margin-top:6px;">Free Predictors &amp; Info</div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('neet')"><span>NEET-UG Rank Predictor</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('jee')"><span>JEE Percentile Predictor</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); if(window.McqsRouter) window.McqsRouter.navigate('/about');"><span>About &amp; Legal</span><span>›</span></div>
         </div>`;
         drawer.classList.add('open');
     }
@@ -1617,7 +1770,8 @@
     };
     window.saLaunchAppCustomMock = () => launchCustomStudioWithPreselection(saState.mockExam);
     window.saLaunchMobileClinicMode = (mode) => { clinicMode = mode; launchSmartMistakeClinicSession(); };
-    window.saSelectModuleCategory = (cat) => { saState.selectedCategory = cat; renderStudyMobileAppHome(); };
+    window.saSelectModuleCategory = (cat) => { saState.selectedCategory = cat; saState.modulesExpanded = false; renderStudyMobileAppHome(); };
+    window.saToggleModulesExpanded = () => { saState.modulesExpanded = !saState.modulesExpanded; renderStudyMobileAppHome(); };
     window.saSelectBlitzExam = (ex) => { saState.blitzExam = ex; renderStudyMobileAppHome(); };
     window.saJumpToPathEncoded = (encArr, ev) => { if (ev) ev.stopPropagation(); try { const a = JSON.parse(decodeURIComponent(encArr)); if (Array.isArray(a) && a.length) jumpToSection(a); } catch (e) {} };
     window.launchOrganized60sBlitz = launchOrganized60sBlitz;
