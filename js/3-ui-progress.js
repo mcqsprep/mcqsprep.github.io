@@ -761,6 +761,10 @@ async function resetProgress(safePath) {
         const localProg = JSON.parse(localStorage.getItem(key) || '{}');
         delete localProg[safePath];
         localStorage.setItem(key, JSON.stringify(localProg));
+        const v2Key = `mcqsprep_topic_progress_v2_${activeUser ? activeUser.uid : 'guest'}`;
+        const v2Prog = JSON.parse(localStorage.getItem(v2Key) || '{}');
+        delete v2Prog[safePath];
+        localStorage.setItem(v2Key, JSON.stringify(v2Prog));
     } catch (e) {}
     writeDailyQuizLocalState(safePath, null);
     if (activeUser) {
@@ -1017,6 +1021,7 @@ window.getFastExamPoolForTools = async function (examKey, fallbackLimit = 0) {
 
     const filterValid = (list) => (list || []).filter((item) => {
         if (!item || (item.type && item.type !== 'mcq') || item.fileUrl) return false;
+        if (item.lifecycleStatus === 'draft' || item.lifecycleStatus === 'verified') return false;
         const p = String(item.path || '').trim();
         const inExam = p === examKey || p.startsWith(examKey + ' > ');
         const hasOpts = Boolean(item.options && item.options.A && item.options.B);
@@ -1068,6 +1073,7 @@ async function cwLaunch() {
         const targetDiffLower = cwDiff.toLowerCase();
         const addDoc = (d) => {
             if (!d || (d.type && d.type !== 'mcq') || d.fileUrl) return;
+            if (d.lifecycleStatus === 'draft' || d.lifecycleStatus === 'verified') return;
             const docPath = String(d.path || '').trim();
             if (!targetPaths.some((p) => docPath === p || docPath.startsWith(p + ' > '))) return;
             const leaf = docPath.split(' > ').pop().replace(/^\d+\.\s*/, '').trim().toLowerCase();
@@ -1104,6 +1110,8 @@ async function cwLaunch() {
         currentIndex = 0;
         userAnswers = {};
         timeSpent = {};
+        if (typeof currentPracticeMode !== 'undefined') currentPracticeMode = 'timed';
+        if (typeof instantRevealedMap !== 'undefined') instantRevealedMap = {};
         if (typeof renderQuizInterface === 'function') renderQuizInterface();
         if (typeof startQuestionTimer === 'function') startQuestionTimer();
     } catch (err) {

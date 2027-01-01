@@ -706,9 +706,9 @@
                             <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;"><b style="color:var(--status-warning);">${keysArr.length} Modules</b> available${pathStats.solved > 0 ? ` • <b style="color:var(--status-success);">${pathStats.solved} Solved (${pathStats.acc}%)</b>` : ''}</div>
                         </div>
                     </div>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <div class="ad-header-actions" style="flex-wrap:wrap;">
                         ${window.McqsFormulaHub && window.McqsFormulaHub.getSheetCountForPath(checkPath) > 0 ? `<button type="button" class="mcqs-btn-glass" onclick="window.McqsFormulaHub.openChapterSheetModal('${encodeURIComponent(checkPath)}')">📐 Formula Sheet (${window.McqsFormulaHub.getSheetCountForPath(checkPath)})</button>` : ''}
-                        ${rootExam !== 'Daily Quiz Challenge' ? `<button type="button" class="mcqs-btn-gold" onclick="launchCustomStudioWithPreselection('${safeRootExamJs}')" style="padding:8px 14px; font-size:12px;">Custom ${esc(cleanRootExam)} Mock</button><button type="button" class="mcqs-btn-glass" onclick="window.location.hash='#/progress/${encodeURIComponent(rootExam)}'" style="padding:8px 12px; font-size:12px;">Stats</button>` : ''}
+                        ${rootExam !== 'Daily Quiz Challenge' ? `<button type="button" class="mcqs-btn-gold" onclick="launchCustomStudioWithPreselection('${safeRootExamJs}')" style="padding:9px 14px; font-size:12.5px;">Custom ${esc(cleanRootExam)} Mock</button><button type="button" class="mcqs-btn-glass" onclick="window.location.hash='#/progress/${encodeURIComponent(rootExam)}'" style="padding:9px 12px; font-size:12.5px;">Stats</button>` : ''}
                     </div>
                 </div>
                 ${subSearchHtml}

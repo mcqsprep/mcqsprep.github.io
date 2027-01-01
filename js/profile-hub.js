@@ -134,16 +134,16 @@
             const done = streakData.activeDateSet.has(ymd);
             const dayQ = Number(streakData.dayCountsMap[ymd]) || 0;
             const isToday = i === 0;
-            const borderCol = done ? '#FF5722' : (isToday && dayQ > 0 ? '#fdb813' : '#1e293b');
-            const bgCol = done ? 'rgba(255,87,34,0.2)' : (isToday && dayQ > 0 ? 'rgba(253,184,19,0.1)' : '#090d16');
+            const borderCol = done ? '#FF5722' : (isToday && dayQ > 0 ? 'var(--accent-primary)' : 'var(--border-subtle)');
+            const bgCol = done ? 'rgba(255,87,34,0.2)' : (isToday && dayQ > 0 ? 'var(--accent-soft)' : 'var(--bg-inset)');
             const iconHtml = done ? '🔥' : (dayQ > 0 ? '⏳' : '⚪');
             const subBadge = done ? `${dayQ >= DAILY_STREAK_MIN_QUESTIONS ? dayQ + 'Q' : '✓'}` : (dayQ > 0 ? `${dayQ}/${DAILY_STREAK_MIN_QUESTIONS}` : '—');
             last7Html.push(`
-                <div style="flex:1; background:${bgCol}; border:1px solid ${borderCol}; border-radius:9px; padding:6px 2px; text-align:center; min-width:0;">
-                    <div style="font-size:14px; line-height:1.1;">${iconHtml}</div>
-                    <div style="font-size:9.5px; font-weight:800; color:${done ? '#FF5722' : (isToday ? '#fdb813' : '#94a3b8')}; margin-top:3px;">${isToday ? 'Today' : dayNames[d.getDay()]}</div>
-                    <div style="font-size:8.5px; color:#64748b; font-weight:700;">${d.getDate()}</div>
-                    <div style="font-size:8.5px; font-weight:800; color:${done ? '#10b981' : (dayQ > 0 ? '#fdb813' : '#475569')}; margin-top:2px;">${subBadge}</div>
+                <div style="flex:1; background:${bgCol}; border:1px solid ${borderCol}; border-radius:10px; padding:8px 3px; text-align:center; min-width:0;">
+                    <div style="font-size:15px; line-height:1.1;">${iconHtml}</div>
+                    <div style="font-size:10px; font-weight:800; color:${done ? '#FF5722' : (isToday ? 'var(--accent-primary)' : 'var(--text-secondary)')}; margin-top:4px;">${isToday ? 'Today' : dayNames[d.getDay()]}</div>
+                    <div style="font-size:9.5px; color:var(--text-muted-soft); font-weight:700; margin-top:1px;">${d.getDate()}</div>
+                    <div style="font-size:9.5px; font-weight:800; color:${done ? 'var(--status-success)' : (dayQ > 0 ? 'var(--accent-primary)' : 'var(--text-muted-soft)')}; margin-top:2px;">${subBadge}</div>
                 </div>`);
         }
 
@@ -383,8 +383,7 @@
             const btn = document.getElementById('star-' + i);
             if (btn) {
                 btn.classList.toggle('active', i <= rating);
-                btn.style.color = i <= rating ? '#fdb813' : '#3b4961';
-                btn.style.fontSize = i <= rating ? '34px' : '30px';
+                btn.style.color = i <= rating ? '#fdb813' : 'var(--star-inactive, #3b4961)';
             }
         }
     }
@@ -439,13 +438,15 @@
     }
 
     function openFeedbackModal() {
+        const fbInput = document.getElementById('platformFeedbackText');
         if (savedUserRatingVal > 0) {
             updateStarUI(savedUserRatingVal);
-            const fbInput = document.getElementById('platformFeedbackText');
             if (fbInput && !fbInput.value && savedUserFeedbackVal) fbInput.value = savedUserFeedbackVal;
             const submitBtn = document.getElementById('submitFeedbackBtn');
             if (submitBtn) submitBtn.innerText = 'Update Rating & Feedback';
         }
+        const charEl = document.getElementById('feedbackCharCount');
+        if (charEl && fbInput) charEl.textContent = `${fbInput.value.length} / 950`;
         const modal = document.getElementById('feedbackModal');
         if (modal) modal.style.display = 'flex';
         if (typeof window.__mcqsEnforceNavBars === 'function') window.__mcqsEnforceNavBars();
@@ -690,17 +691,26 @@
                 const rawUrl = String(item.fileUrl || '').trim();
                 if (typeof window.isSafeHttpUrl === 'function' && !window.isSafeHttpUrl(rawUrl)) return '';
                 const th = getAutoTopicTheme(item.title || cleanTitle, '📄', idx, usedColors, '📄', null, checkPath);
-                const safeTitleEsc = window.escapeHtml(item.title || cleanTitle || 'Study Material');
+                const rawTitle = item.title || cleanTitle || 'Study Material';
+                const safeTitleEsc = window.escapeHtml(rawTitle);
                 const safeUrlEsc = window.escapeHtml(rawUrl);
-                const readBtn = typeof openInAppMaterialViewer === 'function'
-                    ? `<button type="button" class="mcqs-btn-gold" data-mcqs-action="open-pdf" data-url="${safeUrlEsc}" data-title="${safeTitleEsc}" style="padding:9px 16px; font-size:12.5px;">📖 Read PDF</button>`
+                const encUrl = encodeURIComponent(rawUrl);
+                const encTitle = encodeURIComponent(rawTitle);
+                const metaSum = window.McqsPdfStudyReader && typeof window.McqsPdfStudyReader.getSavedPdfSummary === 'function'
+                    ? window.McqsPdfStudyReader.getSavedPdfSummary(rawUrl)
+                    : null;
+                const studyBadge = metaSum && (metaSum.strokeCount > 0 || metaSum.bookmarkCount > 0 || metaSum.lastPage > 1)
+                    ? ` • <span style="color:var(--accent-primary); font-weight:800;">${metaSum.strokeCount > 0 ? '🖍️ Annotated' : ''}${metaSum.lastPage > 1 ? ` Pg ${metaSum.lastPage}` : ''}</span>`
                     : '';
-                return `<div class="mv-panel" style="padding:16px 18px; border-left:3.5px solid ${th.c}; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
-                    <div style="display:flex; align-items:center; gap:13px; min-width:200px; flex:1;">
+                return `<div class="mv-panel" style="padding:15px 16px; border-left:3.5px solid ${th.c}; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <div style="display:flex; align-items:center; gap:12px; min-width:200px; flex:1;">
                         <div style="width:42px; height:42px; border-radius:10px; background:var(--bg-elevated); border:1px solid var(--border-subtle); color:${th.c}; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">📄</div>
-                        <div style="min-width:0;"><div style="font-weight:800; font-size:15px; line-height:1.3;">${safeTitleEsc}</div><div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${window.escapeHtml(cleanTitle)} • In-App Reader Ready</div></div>
+                        <div style="min-width:0;"><div style="font-weight:800; font-size:15px; line-height:1.3;">${safeTitleEsc}</div><div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">${window.escapeHtml(cleanTitle)} • Highlighter &amp; Notes Ready${studyBadge}</div></div>
                     </div>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">${readBtn}<a href="${safeUrlEsc}" target="_blank" rel="noopener noreferrer" class="mcqs-btn-glass" style="padding:9px 14px; font-size:12.5px; text-decoration:none;">⬇️ Download ↗</a></div>
+                    <div class="mcqs-pdf-card-actions">
+                        <button type="button" class="mcqs-btn-gold" data-mcqs-action="open-pdf" data-url="${safeUrlEsc}" data-title="${safeTitleEsc}" style="padding:9px 15px; font-size:12.5px;">📖 Read PDF</button>
+                        <button type="button" class="mcqs-btn-glass" onclick="window.downloadMcqsPdfDirectly(decodeURIComponent('${encUrl}'), decodeURIComponent('${encTitle}'), this)" style="padding:9px 14px; font-size:12.5px;">⬇️ Download</button>
+                    </div>
                 </div>`;
             }).join('');
 
@@ -739,6 +749,7 @@
         }
         mc.innerHTML = window.McqsSkeleton ? window.McqsSkeleton.list('Saved Bookmarks', Math.min(4, savedBookmarks.length)) : `<div class="mv-shell"><div class="mv-panel">Loading bookmarks...</div></div>`;
         try {
+            if (window.McqsPerf && typeof window.McqsPerf.ensureKatex === 'function') await window.McqsPerf.ensureKatex();
             const allDocs = [];
             for (let i = 0; i < savedBookmarks.length; i += 10) {
                 const snap = await db.collection('content').where(firebase.firestore.FieldPath.documentId(), 'in', savedBookmarks.slice(i, i + 10)).get();
@@ -787,7 +798,12 @@
 
         mc.innerHTML = window.McqsSkeleton ? window.McqsSkeleton.list('Personal Doubt Diary', 3) : `<div class="mv-shell page-transition">${head('Loading...')}</div>`;
         try {
-            if (window.McqsPerf) await window.McqsPerf.ensureMarked();
+            if (window.McqsPerf) {
+                await Promise.all([
+                    typeof window.McqsPerf.ensureMarked === 'function' ? window.McqsPerf.ensureMarked() : Promise.resolve(),
+                    typeof window.McqsPerf.ensureKatex === 'function' ? window.McqsPerf.ensureKatex() : Promise.resolve()
+                ]);
+            }
             const snap = await db.collection('ai_doubt_diary').where('userId', '==', activeUser.uid).limit(50).get();
             const items = [];
             snap.forEach((doc) => items.push({ id: doc.id, ...doc.data() }));
@@ -875,6 +891,44 @@
         renderPdfResources,
         initiateBookmarkQuiz,
         renderDoubtDiary
+    };
+
+    let _pdfReaderLoadPromise = null;
+    function ensurePdfStudyReaderLoaded() {
+        if (window.McqsPdfStudyReader) return Promise.resolve(window.McqsPdfStudyReader);
+        if (_pdfReaderLoadPromise) return _pdfReaderLoadPromise;
+        _pdfReaderLoadPromise = new Promise((resolve, reject) => {
+            const mapped = window.__MCQS_ASSET_MAP__ && window.__MCQS_ASSET_MAP__['/js/30-pdf-study-reader.js'];
+            const sc = document.createElement('script');
+            sc.src = mapped || '/js/30-pdf-study-reader.js?v=166';
+            sc.async = true;
+            sc.onload = () => resolve(window.McqsPdfStudyReader);
+            sc.onerror = () => { _pdfReaderLoadPromise = null; reject(new Error('Could not load PDF Study Reader')); };
+            document.head.appendChild(sc);
+        });
+        return _pdfReaderLoadPromise;
+    }
+
+    window.openInAppMaterialViewer = async function (url, title) {
+        try {
+            const reader = await ensurePdfStudyReaderLoaded();
+            if (reader && typeof reader.openReader === 'function') {
+                return reader.openReader(url, title);
+            }
+        } catch (e) {
+            if (typeof showNotification === 'function') showNotification('⚠️ ' + e.message);
+        }
+    };
+
+    window.downloadMcqsPdfDirectly = async function (url, title, btnEl) {
+        try {
+            const reader = await ensurePdfStudyReaderLoaded();
+            if (reader && typeof reader.downloadMaterialDirect === 'function') {
+                return reader.downloadMaterialDirect(url, title, btnEl);
+            }
+        } catch (e) {
+            if (typeof showNotification === 'function') showNotification('⚠️ Download failed: ' + e.message);
+        }
     };
 
     window.addEventListener('DOMContentLoaded', () => {

@@ -1858,3 +1858,85 @@ body.mcqs-is-installed-mobile-pwa .mcqs-update-toast {
     transition: left 0.3s ease, width 0.3s ease;
     z-index: 1;
 }
+
+/* ==========================================================================
+   15. FULL-WIDTH MOBILE MODALS (STREAK / FEEDBACK / REPORTS) & PDF CARDS
+   ========================================================================== */
+.mcqs-feedback-modal-box {
+    max-width: 500px;
+}
+.mcqs-feedback-inner {
+    background: var(--bg-elevated);
+    padding: 18px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border-subtle);
+}
+.mcqs-stars-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 46px;
+    margin-bottom: 14px;
+}
+.mcqs-stars-row .star-btn {
+    font-size: 36px;
+    line-height: 1;
+    transition: transform 0.14s ease, color 0.14s ease;
+}
+.mcqs-stars-row .star-btn.active {
+    transform: scale(1.1);
+}
+.mcqs-feedback-textarea {
+    min-height: 145px !important;
+    width: 100% !important;
+    padding: 13px 14px !important;
+    font-size: 14.5px !important;
+    line-height: 1.55 !important;
+    resize: vertical;
+    border-radius: 12px !important;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+@media (max-width: 860px) {
+    .modal-overlay {
+        padding: max(10px, env(safe-area-inset-top, 0px)) 8px max(12px, env(safe-area-inset-bottom, 0px)) 8px !important;
+    }
+    .modal-content {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 20px 14px !important;
+        border-radius: 16px !important;
+        box-sizing: border-box !important;
+    }
+    #streakModal .modal-content {
+        max-width: 100% !important;
+        padding: 20px 14px !important;
+    }
+    .mcqs-feedback-inner {
+        padding: 14px 12px !important;
+    }
+    .mcqs-feedback-textarea {
+        min-height: 155px !important;
+        font-size: 15px !important;
+    }
+}
+
+/* Modern PDF Library Action Row */
+.mcqs-pdf-card-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+    .mcqs-pdf-card-actions {
+        display: grid;
+        grid-template-columns: 1.25fr 1fr;
+        width: 100%;
+    }
+    .mcqs-pdf-card-actions button {
+        width: 100%;
+        justify-content: center;
+    }
+}
