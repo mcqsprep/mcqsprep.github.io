@@ -292,9 +292,9 @@ async function ensureUploadedPdfsVisible(pathArray) {
                         <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">📚 ${leafLabelEsc} • PDF / Study Material</div>
                     </div>
                 </div>
-                <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                    <button type="button" class="btn-exam btn-yellow-glow" data-mcqs-action="open-pdf" data-url="${safeUrlEsc}" data-title="${safeTitleEsc}" style="background:var(--primary-yellow); color:#000; border:none; padding:9px 18px; font-size:13px; border-radius:10px;">📖 Read PDF</button>
-                    <a href="${safeUrlEsc}" target="_blank" rel="noopener noreferrer" class="btn-exam" style="background:var(--status-info-bg); color:var(--status-info); border:1px solid var(--status-info-border); padding:9px 16px; font-size:13px; border-radius:10px; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">⬇️ Download</a>
+                <div class="mcqs-pdf-card-actions">
+                    <button type="button" class="mcqs-btn-gold" data-mcqs-action="open-pdf" data-url="${safeUrlEsc}" data-title="${safeTitleEsc}" style="padding:9px 16px; font-size:12.5px;">📖 Read PDF</button>
+                    <button type="button" class="mcqs-btn-glass" onclick="window.downloadMcqsPdfDirectly(decodeURIComponent('${encodeURIComponent(rawUrl)}'), decodeURIComponent('${encodeURIComponent(safeTitleRaw)}'), this)" style="padding:9px 14px; font-size:12.5px;">⬇️ Download</button>
                 </div>
             </div>`;
         }).join('');
@@ -1503,7 +1503,7 @@ function _getAppBundleVersion() {
         const m = (el.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
         if (m && m[1]) return m[1];
     }
-    return '165';
+    return '168';
 }
 
 function _resolveLazyAssetUrl(path) {

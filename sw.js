@@ -1,32 +1,18 @@
 // ==========================================
-// MCQsPrep Service Worker — Milestone P3 (v165)
-// Sub-Second Cache-First Versioned Assets, Modular CSS/JS Precache,
-// Persistent Offline Media, Lazy CDN Caching & Deterministic App Update Toast
+// MCQsPrep Service Worker — v168
+// Instant Activation (Zero Stale UI), Network-First HTML/CSS/JS,
+// Cache-First Content-Hashed /assets/ & Direct Bypass for PDFs
 // ==========================================
-const CACHE_NAME = 'mcqsprep-cache-v165';
+const CACHE_NAME = 'mcqsprep-cache-v168';
 const OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 const CDN_STATIC_CACHE = 'mcqsprep-cdn-static-v1';
 
-const ASSETS = [
+const CORE_SHELL_ASSETS = [
     '/',
     '/index.html',
     '/manifest.json',
     '/icon-192.png',
-    '/icon-512.png',
-    '/style.css?v=33',
-    '/css/tokens.css?v=165',
-    '/css/layout.css?v=165',
-    '/css/components.css?v=165',
-    '/css/themes.css?v=165',
-    '/js/0-icons.js?v=165',
-    '/js/0b-native-ux.js?v=165',
-    '/js/0c-perf-engine.js?v=165',
-    '/js/1-config.js?v=165',
-    '/js/2-auth-router.js?v=165',
-    '/js/3-ui-progress.js?v=165',
-    '/js/4-quiz-engine.js?v=165',
-    '/js/5-ai-tutor.js?v=165',
-    '/js/9-offline-reminders.js?v=165'
+    '/icon-512.png'
 ];
 
 self.addEventListener('message', (event) => {
@@ -37,9 +23,12 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+        caches.open(CACHE_NAME)
+            .then((cache) => cache.addAll(CORE_SHELL_ASSETS))
+            .catch(() => {})
     );
-    // Do NOT force skipWaiting() here so Milestone P4's "New version ready — Tap to Refresh" toast activates cleanly
+    // Activate immediately so Installed Mobile PWA never mixes old & new builds
+    self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -57,7 +46,7 @@ self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     const url = event.request.url || '';
 
-    // Never intercept non-HTTP(S) extensions, Firebase Auth handlers, Google Sign-In scripts, live APIs, App Check/reCAPTCHA, Workers, or Google Docs viewer
+    // Never intercept extensions, Auth/APIs, Workers, Google Docs/Drive, or ANY PDF / Cloudinary raw files
     if (
         (!url.startsWith('http://') && !url.startsWith('https://')) ||
         url.includes('/__/auth/') ||
@@ -73,13 +62,16 @@ self.addEventListener('fetch', (event) => {
         url.includes('google.com/recaptcha') ||
         url.includes('recaptcha.net') ||
         url.includes('.workers.dev') ||
-        url.includes('docs.google.com')
+        url.includes('docs.google.com') ||
+        url.includes('drive.google.com') ||
+        url.includes('/raw/upload/') ||
+        /\.pdf(\?|#|$)/i.test(url)
     ) {
         return;
     }
 
-    // 1. Offline Diagram Media (Cloudinary & images)
-    if (url.includes('res.cloudinary.com') || event.request.destination === 'image') {
+    // 1. Offline Diagram Images Only (NEVER PDFs/raw uploads)
+    if (event.request.destination === 'image' && (url.includes('res.cloudinary.com') || url.startsWith(self.location.origin))) {
         event.respondWith(
             caches.open(OFFLINE_MEDIA_CACHE).then(async (mediaCache) => {
                 const cachedImg = await mediaCache.match(event.request, { ignoreSearch: false });
@@ -87,25 +79,24 @@ self.addEventListener('fetch', (event) => {
                 try {
                     const netRes = await fetch(event.request);
                     if (netRes && (netRes.status === 200 || netRes.type === 'opaque')) {
-                        const appCache = await caches.open(CACHE_NAME);
-                        appCache.put(event.request, netRes.clone()).catch(() => {});
+                        mediaCache.put(event.request, netRes.clone()).catch(() => {});
                     }
                     return netRes;
                 } catch (err) {
-                    const fallbackApp = await caches.match(event.request, { ignoreSearch: true });
-                    return fallbackApp || new Response('', { status: 404 });
+                    return (await caches.match(event.request, { ignoreSearch: true })) || new Response('', { status: 404 });
                 }
             })
         );
         return;
     }
 
-    // 2. Static CDN assets (Firebase SDK, DOMPurify, Lazy KaTeX, Lazy Marked, Lazy Cropper) — Cache-first
+    // 2. Immutable Static CDN Libraries (Firebase, KaTeX, Marked, DOMPurify, Cropper, PDF.js)
     if (
         url.includes('cdn.jsdelivr.net/npm/katex') ||
         url.includes('cdn.jsdelivr.net/npm/marked') ||
         url.includes('cdn.jsdelivr.net/npm/dompurify') ||
         url.includes('cdnjs.cloudflare.com/ajax/libs/cropperjs') ||
+        url.includes('cdnjs.cloudflare.com/ajax/libs/pdf.js') ||
         url.includes('www.gstatic.com/firebasejs/')
     ) {
         event.respondWith(
@@ -126,12 +117,12 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 3. Page Navigations — Network-first with guaranteed offline shell fallback
+    // 3. Page Navigations — Strict Network-First (no-store) with Offline Fallback
     if (event.request.mode === 'navigate') {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
                 try {
-                    const networkResponse = await fetch(event.request);
+                    const networkResponse = await fetch(event.request, { cache: 'no-store' });
                     if (networkResponse && networkResponse.status === 200) {
                         cache.put('/index.html', networkResponse.clone()).catch(() => {});
                     }
@@ -150,8 +141,8 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 4. Content-Hashed /assets/ & Versioned Local JS/CSS — Cache-First (0ms repeat boot)
-    if (url.includes('/assets/') || url.includes('/js/') || url.includes('/css/') || url.includes('/style.css')) {
+    // 4. Vite Content-Hashed /assets/ Bundles — Cache-First (Hash changes on every edit)
+    if (url.startsWith(self.location.origin + '/assets/')) {
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
                 const exactHit = await cache.match(event.request, { ignoreSearch: false });
@@ -163,25 +154,48 @@ self.addEventListener('fetch', (event) => {
                     }
                     return networkResponse;
                 } catch (err) {
-                    const fallback = await cache.match(event.request, { ignoreSearch: true });
-                    return fallback || new Response('', { status: 503 });
+                    return new Response('', { status: 503 });
                 }
             })
         );
         return;
     }
 
-    // 5. Everything else — Stale-While-Revalidate with guaranteed Response fallback
+    // 5. Unhashed Local CSS & JS (/style.css, /css/*, /js/*) — Network-First (Prevents Stale UI Regressions!)
+    if (
+        url.startsWith(self.location.origin) &&
+        (url.includes('/js/') || url.includes('/css/') || url.includes('/style.css'))
+    ) {
+        event.respondWith(
+            caches.open(CACHE_NAME).then(async (cache) => {
+                try {
+                    const networkResponse = await fetch(event.request, { cache: 'no-cache' });
+                    if (networkResponse && networkResponse.status === 200) {
+                        cache.put(event.request, networkResponse.clone()).catch(() => {});
+                    }
+                    return networkResponse;
+                } catch (err) {
+                    const cached = await cache.match(event.request, { ignoreSearch: true });
+                    return cached || new Response('', { status: 503 });
+                }
+            })
+        );
+        return;
+    }
+
+    // 6. Everything else — Network-First with Cache Fallback
     event.respondWith(
         caches.open(CACHE_NAME).then(async (cache) => {
-            const cachedResponse = await cache.match(event.request, { ignoreSearch: true });
-            const fetchedResponse = fetch(event.request).then((networkResponse) => {
+            try {
+                const networkResponse = await fetch(event.request);
                 if (networkResponse && networkResponse.status === 200) {
                     cache.put(event.request, networkResponse.clone()).catch(() => {});
                 }
                 return networkResponse;
-            }).catch(() => cachedResponse || new Response('', { status: 503 }));
-            return cachedResponse || fetchedResponse;
+            } catch (err) {
+                const cached = await cache.match(event.request, { ignoreSearch: true });
+                return cached || new Response('', { status: 503 });
+            }
         })
     );
 });

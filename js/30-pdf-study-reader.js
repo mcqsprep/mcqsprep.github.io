@@ -1,19 +1,21 @@
 // ==========================================================================
 // 30. MCQsPrep ULTRA-MODERN PDF CHAPTER STUDY READER & DIRECT DOWNLOADER
-//     Lazy-Loaded (0 KB on initial paint) • Native High-DPI pdf.js Canvas +
-//     Smart Drive Fallback • Multiply Highlighter, Auto-Straight Underline,
-//     Smooth Pen, Vector Stroke Eraser, Undo/Redo, Eye-Care Themes (Sepia/Night),
-//     Bookmarks, Margin Notes & Persistent Normalized Annotations
+//     v2.0.0 — Fixes Double-Encoded URL/Title, Verified %PDF- Direct Download
+//     (PC + Mobile), High-DPI pdf.js + NCERT/Math cMaps, In-Chapter Text Search,
+//     Reading Progress Bar, Multiply Highlighter, Auto-Straight Underline,
+//     Smooth Pen, Eraser, Undo/Redo, Eye-Care Themes, Bookmarks & Margin Notes
 // ==========================================================================
-(function initMcqsPdfStudyReaderV1() {
-    if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '1.0.0') return;
+(function initMcqsPdfStudyReaderV2() {
+    if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '2.0.0') return;
 
-    const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-    const PDFJS_WORKER_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const PDFJS_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
+    const PDFJS_CDN = `${PDFJS_BASE}/pdf.min.js`;
+    const PDFJS_WORKER_CDN = `${PDFJS_BASE}/pdf.worker.min.js`;
     const STORE_PREFIX = 'mcqsprep_pdf_study_v1_';
 
     let _pdfJsReadyPromise = null;
     let _workerBlobUrl = null;
+    let _kbdBound = false;
 
     const _st = {
         open: false,
@@ -34,17 +36,18 @@
             pen: '#2563eb'
         },
         penWidth: 3,
-        showTools: true,
         showDrawer: false,
-        drawerTab: 'bookmarks', // 'bookmarks' | 'notes'
-        annotations: {},   // { [pageNum]: [ { type, color, size, pts: [[nx,ny],...] } ] }
-        redoStacks: {},    // { [pageNum]: [ stroke, ... ] }
-        bookmarks: [],     // [ pageNum, ... ]
+        drawerTab: 'bookmarks', // 'bookmarks' | 'notes' | 'search'
+        annotations: {},
+        redoStacks: {},
+        bookmarks: [],
         notes: '',
+        searchQuery: '',
+        searchResults: [],
+        pageTextCache: {},
         renderedPages: new Set(),
-        pageMeta: {},      // { [pageNum]: { w, h, canvas, annotCanvas, ctx, aCtx } }
-        io: null,
-        overlayDrawActive: false
+        pageMeta: {},
+        io: null
     };
 
     const HIGHLIGHT_COLORS = [
@@ -64,6 +67,47 @@
     function _esc(s) {
         if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);
         return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Safely decodes URLs whether passed raw OR once/twice URI-encoded (fixes "https%3A%2F%2F...")
+    function _smartDecodeUrl(rawUrl) {
+        let out = String(rawUrl || '').trim();
+        for (let i = 0; i < 3; i++) {
+            if (/^https?%3A/i.test(out)) {
+                try { out = decodeURIComponent(out); } catch (e) { break; }
+            } else {
+                break;
+            }
+        }
+        return out.trim();
+    }
+
+    // Safely decodes titles like "Anatomy%20of%20Flowering%20Plants" without breaking literal "%"
+    function _smartDecodeTitle(rawTitle) {
+        let out = String(rawTitle || '').trim();
+        for (let i = 0; i < 2; i++) {
+            if (/%[0-9A-Fa-f]{2}/.test(out)) {
+                try {
+                    const dec = decodeURIComponent(out);
+                    if (dec === out) break;
+                    out = dec;
+                } catch (e) {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+        return out.trim() || 'Study Material PDF';
+    }
+
+    // Verifies the binary payload is an authentic PDF (%PDF- signature) and NOT an HTML error page
+    function _hasPdfSignature(arrayBuffer) {
+        if (!arrayBuffer || arrayBuffer.byteLength < 8) return false;
+        const headBytes = new Uint8Array(arrayBuffer.slice(0, Math.min(1024, arrayBuffer.byteLength)));
+        let ascii = '';
+        for (let i = 0; i < headBytes.length; i++) ascii += String.fromCharCode(headBytes[i]);
+        return ascii.includes('%PDF-');
     }
 
     function _hashUrl(url) {
@@ -86,11 +130,11 @@
     }
 
     function _safeFileName(title) {
-        const base = String(title || 'MCQsPrep_Chapter')
+        const base = _smartDecodeTitle(title)
             .replace(/[^a-zA-Z0-9 _-]+/g, ' ')
             .trim()
             .replace(/\s+/g, '_')
-            .slice(0, 72) || 'MCQsPrep_Chapter';
+            .slice(0, 76) || 'MCQsPrep_Chapter';
         return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
     }
 
@@ -128,7 +172,8 @@
     }
 
     function getSavedPdfSummary(url) {
-        const data = _readSavedDocData(_hashUrl(url));
+        const cleanUrl = _smartDecodeUrl(url);
+        const data = _readSavedDocData(_hashUrl(cleanUrl));
         let strokeCount = 0;
         Object.values(data.annotations || {}).forEach((arr) => {
             if (Array.isArray(arr)) strokeCount += arr.length;
@@ -142,16 +187,17 @@
     }
 
     // =========================================================================
-    // 1. INSTANT SILENT DIRECT DOWNLOAD (ZERO EXTRA TABS)
+    // 1. VERIFIED DIRECT SILENT DOWNLOAD (PC & MOBILE — ZERO CORRUPT FILES)
     // =========================================================================
-    async function downloadMaterialDirect(url, title, triggerBtn = null) {
-        const cleanUrl = String(url || '').trim();
-        if (!cleanUrl || (typeof window.isSafeHttpUrl === 'function' && !window.isSafeHttpUrl(cleanUrl))) {
+    async function downloadMaterialDirect(rawUrl, rawTitle, triggerBtn = null) {
+        const cleanUrl = _smartDecodeUrl(rawUrl);
+        const cleanTitle = _smartDecodeTitle(rawTitle);
+        if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
             if (typeof window.showNotification === 'function') window.showNotification('⚠️ Invalid PDF link.');
             return;
         }
 
-        const filename = _safeFileName(title);
+        const filename = _safeFileName(cleanTitle);
         const origHtml = triggerBtn ? triggerBtn.innerHTML : '';
         if (triggerBtn) {
             triggerBtn.disabled = true;
@@ -167,7 +213,7 @@
             document.body.appendChild(a);
             a.click();
             a.remove();
-            setTimeout(() => URL.revokeObjectURL(dlUrl), 60000);
+            setTimeout(() => URL.revokeObjectURL(dlUrl), 90000);
         };
 
         const triggerHiddenIframeDownload = (dlHref) => {
@@ -182,33 +228,39 @@
         };
 
         try {
-            // Fast path: reuse already fetched ArrayBuffer if downloading from open Reader
-            if (_st.open && _st.url === cleanUrl && _st.rawBuffer) {
+            // Fast path: reuse verified PDF buffer already loaded in the open Reader
+            if (_st.open && _st.url === cleanUrl && _st.rawBuffer && _hasPdfSignature(_st.rawBuffer)) {
                 triggerBlobDownload(new Blob([_st.rawBuffer], { type: 'application/pdf' }));
-                if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Downloading ${filename}`);
+                if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Downloaded ${filename}`);
                 return;
             }
 
-            // Google Drive direct silent download bridge (no extra tab)
+            // Google Drive silent direct download bridge
             const driveId = _extractDriveId(cleanUrl);
             if (driveId) {
-                const driveDlUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveId)}`;
-                triggerHiddenIframeDownload(driveDlUrl);
+                triggerHiddenIframeDownload(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveId)}`);
                 if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Download started: ${filename}`);
                 return;
             }
 
-            // Direct CORS fetch -> Blob -> exact chapter filename download
-            const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit' });
-            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            // Direct CORS fetch (bypasses SW cache) -> Verify %PDF- binary -> Save clean Blob
+            const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit', cache: 'no-store' });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const buf = await resp.arrayBuffer();
-            const contentType = resp.headers.get('content-type') || 'application/pdf';
-            triggerBlobDownload(new Blob([buf], { type: contentType.includes('image/') ? contentType : 'application/pdf' }));
+            const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+            const isImg = contentType.includes('image/') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(cleanUrl);
+
+            if (!isImg && !_hasPdfSignature(buf)) {
+                throw new Error('Remote response was not a valid PDF binary');
+            }
+
+            const blobMime = isImg ? (contentType || 'image/png') : 'application/pdf';
+            triggerBlobDownload(new Blob([buf], { type: blobMime }));
             if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Downloaded ${filename}`);
         } catch (err) {
-            // Fallback for Cloudinary attachment flag or non-CORS host (stays in-page, no blank tab)
-            if (/res\.cloudinary\.com\//i.test(cleanUrl) && cleanUrl.includes('/upload/')) {
-                const attachUrl = cleanUrl.replace('/upload/', '/upload/fl_attachment/');
+            // IMPORTANT: Cloudinary /raw/upload/ does NOT support fl_attachment — only /image/upload/ does!
+            if (/res\.cloudinary\.com\/[^/]+\/image\/upload\//i.test(cleanUrl)) {
+                const attachUrl = cleanUrl.replace('/image/upload/', '/image/upload/fl_attachment/');
                 triggerHiddenIframeDownload(attachUrl);
                 if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Download started: ${filename}`);
             } else {
@@ -219,6 +271,7 @@
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
+                if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Download started: ${filename}`);
             }
         } finally {
             if (triggerBtn) {
@@ -258,9 +311,7 @@
                         _workerBlobUrl = URL.createObjectURL(new Blob([wCode], { type: 'application/javascript' }));
                         window.pdfjsLib.GlobalWorkerOptions.workerSrc = _workerBlobUrl;
                     }
-                } catch (e) {
-                    // Fallback gracefully without worker
-                }
+                } catch (e) {}
             }
             return window.pdfjsLib;
         })().catch((e) => {
@@ -292,6 +343,19 @@
             }
             #mcqsPdfReaderOverlay.open { display: flex; }
 
+            .pr-progress-rail {
+                width: 100%;
+                height: 3px;
+                background: rgba(148, 163, 184, 0.16);
+                flex-shrink: 0;
+            }
+            .pr-progress-fill {
+                height: 100%;
+                width: 0%;
+                background: linear-gradient(90deg, #fdb813, #10b981);
+                transition: width 0.25s ease;
+            }
+
             .pr-topbar {
                 display: flex;
                 align-items: center;
@@ -316,7 +380,7 @@
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
-                max-width: 42vw;
+                max-width: 44vw;
             }
             .pr-icon-btn {
                 height: 34px;
@@ -349,7 +413,6 @@
                 color: #090d16;
             }
 
-            /* Study Annotation Toolbar */
             .pr-toolbar {
                 display: flex;
                 align-items: center;
@@ -416,7 +479,6 @@
                 box-shadow: 0 0 0 2px #fdb813;
             }
 
-            /* Main Document Stage */
             .pr-stage-wrap {
                 position: relative;
                 flex: 1;
@@ -427,7 +489,7 @@
             .pr-scroll-stage {
                 flex: 1;
                 overflow: auto;
-                padding: 14px 10px 76px 10px;
+                padding: 14px 10px 78px 10px;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
@@ -487,14 +549,13 @@
                 pointer-events: none;
             }
 
-            /* Side Drawer for Bookmarks & Chapter Notes */
             .pr-side-drawer {
                 position: absolute;
                 top: 0;
                 right: 0;
                 bottom: 0;
-                width: 310px;
-                max-width: 86vw;
+                width: 320px;
+                max-width: 88vw;
                 background: #0d1527;
                 border-left: 1px solid rgba(148, 163, 184, 0.2);
                 box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
@@ -506,7 +567,6 @@
             }
             .pr-side-drawer.open { display: flex; }
 
-            /* Floating Bottom Page & Zoom Pill */
             .pr-bottom-bar {
                 position: fixed;
                 bottom: max(12px, env(safe-area-inset-bottom, 0px));
@@ -538,7 +598,6 @@
             }
             .pr-pill-btn:hover { border-color: #fdb813; color: #fdb813; }
 
-            /* Drive Fallback Container */
             .pr-drive-wrap {
                 position: relative;
                 width: 100%;
@@ -554,8 +613,8 @@
 
             @media (max-width: 640px) {
                 .pr-hide-sm { display: none !important; }
-                .pr-title { max-width: 36vw; font-size: 12.5px; }
-                .pr-scroll-stage { padding: 10px 6px 74px 6px; gap: 10px; }
+                .pr-title { max-width: 34vw; font-size: 12.5px; }
+                .pr-scroll-stage { padding: 10px 6px 76px 6px; gap: 10px; }
             }
         `;
         document.head.appendChild(st);
@@ -628,9 +687,7 @@
         list.forEach((s) => {
             let hit = false;
             for (const pt of (s.pts || [])) {
-                const dx = pt[0] - nx;
-                const dy = pt[1] - ny;
-                if (Math.hypot(dx, dy) <= threshold) {
+                if (Math.hypot(pt[0] - nx, pt[1] - ny) <= threshold) {
                     hit = true;
                     break;
                 }
@@ -697,7 +754,6 @@
             if (!activeStroke) return;
 
             if (activeStroke.type === 'underline') {
-                // Keep underline perfectly straight along starting Y coordinate
                 activeStroke.pts[1] = [nx, activeStroke.pts[0][1]];
             } else {
                 const prev = activeStroke.pts[activeStroke.pts.length - 1];
@@ -712,9 +768,7 @@
             if (!drawing) return;
             drawing = false;
             activeStroke = null;
-            if (_st.tool !== 'eraser' || erasedDuringDrag) {
-                _persistDocData();
-            }
+            if (_st.tool !== 'eraser' || erasedDuringDrag) _persistDocData();
             erasedDuringDrag = false;
         };
         annotCanvas.addEventListener('pointerup', endStroke);
@@ -722,7 +776,7 @@
     }
 
     // =========================================================================
-    // 5. PDF PAGE RENDERING (LAZY INTERSECTION OBSERVER + HIGH-DPI)
+    // 5. HIGH-DPI PDF PAGE RENDERING + FULL-CHAPTER TEXT SEARCH
     // =========================================================================
     async function _renderSinglePdfPage(pageNum) {
         if (!_st.pdfDoc || _st.renderedPages.has(pageNum)) return;
@@ -735,8 +789,7 @@
             const stageEl = document.getElementById('prScrollStage');
             const availW = Math.min(880, Math.max(290, (stageEl ? stageEl.clientWidth : window.innerWidth) - 20));
             const baseVp = page.getViewport({ scale: 1 });
-            const fitScale = availW / baseVp.width;
-            const scale = fitScale * _st.zoom;
+            const scale = (availW / baseVp.width) * _st.zoom;
             const vp = page.getViewport({ scale });
             const dpr = Math.min(2, window.devicePixelRatio || 1);
 
@@ -826,7 +879,6 @@
 
         stage.querySelectorAll('.pr-page-card').forEach((el) => _st.io.observe(el));
 
-        // Render initial page + neighbor immediately
         const targetStart = Math.min(_st.numPages, Math.max(1, _st.currentPage));
         await _renderSinglePdfPage(targetStart);
         if (targetStart + 1 <= _st.numPages) _renderSinglePdfPage(targetStart + 1);
@@ -839,6 +891,59 @@
         }
     }
 
+    async function searchInChapter(queryStr) {
+        const q = String(queryStr || '').trim();
+        _st.searchQuery = q;
+        const resMount = document.getElementById('prSearchResultsMount');
+        if (!resMount) return;
+        if (!q || q.length < 2) {
+            _st.searchResults = [];
+            resMount.innerHTML = `<div style="color:#94a3b8; font-size:12px; padding:12px 2px;">Type at least 2 characters (e.g. "xylem", "enzyme", "Theorem") to search across all ${_st.numPages} pages.</div>`;
+            return;
+        }
+        if (!_st.pdfDoc || _st.mode !== 'pdfjs') {
+            resMount.innerHTML = `<div style="color:#94a3b8; font-size:12px; padding:12px 2px;">In-chapter text search is available for directly hosted PDFs.</div>`;
+            return;
+        }
+
+        resMount.innerHTML = `<div style="color:#fdb813; font-size:12px; padding:12px 2px;">🔎 Searching ${_st.numPages} pages...</div>`;
+        const qLower = q.toLowerCase();
+        const hits = [];
+
+        for (let p = 1; p <= _st.numPages; p++) {
+            if (_st.searchQuery !== q) return;
+            if (_st.pageTextCache[p] === undefined) {
+                try {
+                    const page = await _st.pdfDoc.getPage(p);
+                    const tc = await page.getTextContent();
+                    _st.pageTextCache[p] = tc.items.map((it) => it.str || '').join(' ').replace(/\s+/g, ' ');
+                } catch (e) {
+                    _st.pageTextCache[p] = '';
+                }
+            }
+            const text = _st.pageTextCache[p] || '';
+            const idx = text.toLowerCase().indexOf(qLower);
+            if (idx !== -1) {
+                const start = Math.max(0, idx - 32);
+                const end = Math.min(text.length, idx + q.length + 52);
+                const snippet = (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
+                hits.push({ page: p, snippet });
+            }
+        }
+
+        _st.searchResults = hits;
+        if (!hits.length) {
+            resMount.innerHTML = `<div style="color:#94a3b8; font-size:12.5px; padding:16px 4px; text-align:center;">No matches for "<b>${_esc(q)}</b>" in this chapter.</div>`;
+            return;
+        }
+        resMount.innerHTML = `<div style="font-size:11px; color:#10b981; font-weight:800; margin-bottom:8px;">Found on ${hits.length} page${hits.length === 1 ? '' : 's'}:</div>` +
+            hits.map((h) => `
+                <button type="button" onclick="window.McqsPdfStudyReader.goToPage(${h.page}); window.McqsPdfStudyReader.toggleDrawer(false);" style="width:100%; text-align:left; background:#131c31; border:1px solid rgba(148,163,184,0.22); border-radius:9px; padding:9px 11px; margin-bottom:7px; cursor:pointer; font-family:inherit; color:#f8fafc;">
+                    <div style="font-size:12px; font-weight:900; color:#fdb813; margin-bottom:3px;">Page ${h.page} →</div>
+                    <div style="font-size:11.5px; color:#cbd5e1; line-height:1.4;">${_esc(h.snippet)}</div>
+                </button>`).join('');
+    }
+
     function _buildDriveFallbackStage(embedUrl) {
         const stage = document.getElementById('prScrollStage');
         if (!stage) return;
@@ -847,8 +952,7 @@
             <div class="pr-drive-wrap" id="prDriveWrap">
                 <iframe class="pr-drive-iframe" src="${_esc(embedUrl)}" title="${_esc(_st.title)}" allow="autoplay; fullscreen"></iframe>
                 <canvas id="prDriveAnnotCanvas" class="pr-annot-canvas"></canvas>
-            </div>
-        `;
+            </div>`;
         const wrap = document.getElementById('prDriveWrap');
         const ac = document.getElementById('prDriveAnnotCanvas');
         if (wrap && ac) {
@@ -865,13 +969,18 @@
     }
 
     // =========================================================================
-    // 6. READER UI SHELL & INTERACTIVE CONTROLS
+    // 6. READER UI SHELL, PROGRESS BAR & KEYBOARD SHORTCUTS
     // =========================================================================
     function _updatePageIndicatorDom() {
         const lbl = document.getElementById('prPageCounterText');
         if (lbl) lbl.textContent = _st.mode === 'pdfjs' ? `${_st.currentPage} / ${_st.numPages}` : 'Drive View';
         const bmBtn = document.getElementById('prBookmarkToggleBtn');
         if (bmBtn) bmBtn.classList.toggle('active', _st.bookmarks.includes(_st.currentPage));
+        const progFill = document.getElementById('prProgressFill');
+        if (progFill) {
+            const pct = _st.numPages > 0 ? Math.min(100, Math.round((_st.currentPage / _st.numPages) * 100)) : 0;
+            progFill.style.width = `${pct}%`;
+        }
     }
 
     function _renderToolbarDom() {
@@ -890,36 +999,33 @@
             <span class="pr-tool-sep"></span>
             <div class="pr-tool-group">
                 ${activePalette.map((c) => `<button type="button" class="pr-swatch ${activeColor === c.hex ? 'active' : ''}" style="background:${c.hex};" title="${c.name}" onclick="window.McqsPdfStudyReader.setColor('${c.hex}')"></button>`).join('')}
-            </div>
-        ` : '';
+            </div>` : '';
 
         const penSizeHtml = _st.tool === 'pen' ? `
             <span class="pr-tool-sep"></span>
             <div class="pr-tool-group">
                 ${[{ v: 2, l: 'Fine' }, { v: 3.5, l: 'Med' }, { v: 6, l: 'Bold' }].map((sz) => `<button type="button" class="pr-tool-btn ${_st.penWidth === sz.v ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setPenWidth(${sz.v})">${sz.l}</button>`).join('')}
-            </div>
-        ` : '';
+            </div>` : '';
 
         tb.innerHTML = `
             <div class="pr-tool-group">
-                <button type="button" class="pr-tool-btn ${_st.tool === 'pan' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('pan')" title="Scroll & Read">👆 Read</button>
-                <button type="button" class="pr-tool-btn ${_st.tool === 'highlight' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('highlight')" title="Translucent Highlighter">🖍️ Highlight</button>
-                <button type="button" class="pr-tool-btn ${_st.tool === 'underline' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('underline')" title="Auto-Straight Underline">📏 Underline</button>
-                <button type="button" class="pr-tool-btn ${_st.tool === 'pen' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('pen')" title="Smooth Pen">✏️ Pen</button>
-                <button type="button" class="pr-tool-btn ${_st.tool === 'eraser' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('eraser')" title="Erase Marks">🧹 Eraser</button>
+                <button type="button" class="pr-tool-btn ${_st.tool === 'pan' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('pan')" title="Scroll & Read (R)">👆 Read</button>
+                <button type="button" class="pr-tool-btn ${_st.tool === 'highlight' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('highlight')" title="Translucent Highlighter (H)">🖍️ Highlight</button>
+                <button type="button" class="pr-tool-btn ${_st.tool === 'underline' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('underline')" title="Auto-Straight Underline (U)">📏 Underline</button>
+                <button type="button" class="pr-tool-btn ${_st.tool === 'pen' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('pen')" title="Smooth Pen (P)">✏️ Pen</button>
+                <button type="button" class="pr-tool-btn ${_st.tool === 'eraser' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTool('eraser')" title="Erase Marks (E)">🧹 Eraser</button>
                 ${swatchesHtml}
                 ${penSizeHtml}
             </div>
             <div class="pr-tool-group">
-                <button type="button" class="pr-tool-btn" onclick="window.McqsPdfStudyReader.undo()" title="Undo">↩️</button>
-                <button type="button" class="pr-tool-btn" onclick="window.McqsPdfStudyReader.redo()" title="Redo">↪️</button>
+                <button type="button" class="pr-tool-btn" onclick="window.McqsPdfStudyReader.undo()" title="Undo (Ctrl+Z)">↩️</button>
+                <button type="button" class="pr-tool-btn" onclick="window.McqsPdfStudyReader.redo()" title="Redo (Ctrl+Y)">↪️</button>
                 <button type="button" class="pr-tool-btn" onclick="window.McqsPdfStudyReader.clearPage()" title="Clear current page marks">🗑️</button>
                 <span class="pr-tool-sep"></span>
                 <button type="button" class="pr-tool-btn ${_st.theme === 'original' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTheme('original')" title="Original Paper">☀️</button>
                 <button type="button" class="pr-tool-btn ${_st.theme === 'sepia' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTheme('sepia')" title="Warm Eye-Care Sepia">📜</button>
                 <button type="button" class="pr-tool-btn ${_st.theme === 'night' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setTheme('night')" title="Night Dark Paper">🌙</button>
-            </div>
-        `;
+            </div>`;
     }
 
     function _renderSideDrawerDom() {
@@ -928,46 +1034,89 @@
         dr.classList.toggle('open', _st.showDrawer);
         if (!_st.showDrawer) return;
 
-        const bodyHtml = _st.drawerTab === 'bookmarks'
-            ? (_st.bookmarks.length
-                ? _st.bookmarks.sort((a, b) => a - b).map((p) => `
+        let bodyHtml = '';
+        if (_st.drawerTab === 'search') {
+            bodyHtml = `
+                <div style="display:flex; gap:6px; margin-bottom:10px;">
+                    <input type="text" id="prChapterSearchInput" value="${_esc(_st.searchQuery)}" placeholder="Search word in chapter..." onkeydown="if(event.key==='Enter') window.McqsPdfStudyReader.searchInChapter(this.value)" style="flex:1; background:#090e1a; border:1px solid rgba(148,163,184,0.3); border-radius:8px; padding:8px 10px; color:#fff; font-size:13px; margin:0;">
+                    <button type="button" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.searchInChapter(document.getElementById('prChapterSearchInput').value)">Go</button>
+                </div>
+                <div id="prSearchResultsMount"></div>`;
+        } else if (_st.drawerTab === 'bookmarks') {
+            bodyHtml = _st.bookmarks.length
+                ? [..._st.bookmarks].sort((a, b) => a - b).map((p) => `
                     <div style="display:flex; justify-content:space-between; align-items:center; background:#131c31; border:1px solid rgba(148,163,184,0.2); border-radius:9px; padding:9px 11px; margin-bottom:7px;">
                         <button type="button" onclick="window.McqsPdfStudyReader.goToPage(${p}); window.McqsPdfStudyReader.toggleDrawer(false);" style="background:none; border:none; color:#f8fafc; font-weight:800; font-size:13px; cursor:pointer; font-family:inherit;">🔖 Page ${p}</button>
                         <button type="button" onclick="window.McqsPdfStudyReader.toggleBookmark(${p})" style="background:rgba(239,68,68,0.16); color:#f87171; border:none; border-radius:6px; padding:3px 7px; font-size:11px; font-weight:800; cursor:pointer;">✕</button>
                     </div>`).join('')
-                : `<div style="text-align:center; padding:26px 10px; color:#94a3b8; font-size:12.5px;">No pages bookmarked yet.<br>Tap <b>🔖</b> at the top bar to pin important NCERT pages!</div>`)
-            : `<div style="display:flex; flex-direction:column; height:100%;">
+                : `<div style="text-align:center; padding:26px 10px; color:#94a3b8; font-size:12.5px;">No pages bookmarked yet.<br>Tap <b>🔖</b> at the top bar to pin important NCERT pages!</div>`;
+        } else {
+            bodyHtml = `<div style="display:flex; flex-direction:column; height:100%;">
                     <div style="font-size:11.5px; color:#94a3b8; margin-bottom:8px;">Saved automatically for <b>${_esc(_st.title)}</b>:</div>
                     <textarea id="prChapterNotesArea" style="flex:1; width:100%; background:#090e1a; border:1px solid rgba(148,163,184,0.25); border-radius:10px; padding:11px; color:#f8fafc; font-size:13.5px; line-height:1.55; resize:none; font-family:inherit; box-sizing:border-box;" placeholder="Write key NCERT lines, formulas, exceptions or page reminders here..." oninput="window.McqsPdfStudyReader.saveNotes(this.value)">${_esc(_st.notes)}</textarea>
                </div>`;
+        }
 
         dr.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid rgba(148,163,184,0.18);">
-                <div style="display:flex; gap:6px;">
-                    <button type="button" class="pr-tool-btn ${_st.drawerTab === 'bookmarks' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setDrawerTab('bookmarks')">🔖 Pages (${_st.bookmarks.length})</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid rgba(148,163,184,0.18);">
+                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="pr-tool-btn ${_st.drawerTab === 'search' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setDrawerTab('search')">🔎 Find</button>
+                    <button type="button" class="pr-tool-btn ${_st.drawerTab === 'bookmarks' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setDrawerTab('bookmarks')">🔖 (${_st.bookmarks.length})</button>
                     <button type="button" class="pr-tool-btn ${_st.drawerTab === 'notes' ? 'active' : ''}" onclick="window.McqsPdfStudyReader.setDrawerTab('notes')">📝 Notes</button>
                 </div>
                 <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleDrawer(false)">✕</button>
             </div>
-            <div style="flex:1; overflow-y:auto;">${bodyHtml}</div>
-        `;
+            <div style="flex:1; overflow-y:auto;">${bodyHtml}</div>`;
+
+        if (_st.drawerTab === 'search') {
+            const inp = document.getElementById('prChapterSearchInput');
+            if (inp) inp.focus();
+            if (_st.searchQuery) searchInChapter(_st.searchQuery);
+        }
+    }
+
+    function _bindKeyboardShortcutsOnce() {
+        if (_kbdBound) return;
+        _kbdBound = true;
+        document.addEventListener('keydown', (e) => {
+            if (!_st.open) return;
+            const tag = (e.target && e.target.tagName || '').toUpperCase();
+            if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+            if (e.key === 'Escape') { closeReader(); return; }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            const k = e.key.toLowerCase();
+            if (k === 'r') setTool('pan');
+            else if (k === 'h') setTool('highlight');
+            else if (k === 'u') setTool('underline');
+            else if (k === 'p') setTool('pen');
+            else if (k === 'e') setTool('eraser');
+            else if (e.key === 'ArrowRight') stepPage(1);
+            else if (e.key === 'ArrowLeft') stepPage(-1);
+            else if (e.key === '+' || e.key === '=') setZoom(0.2);
+            else if (e.key === '-') setZoom(-0.2);
+        });
     }
 
     function _ensureOverlayDom() {
         _injectReaderCss();
+        _bindKeyboardShortcutsOnce();
         let ov = document.getElementById('mcqsPdfReaderOverlay');
         if (ov) return ov;
         ov = document.createElement('div');
         ov.id = 'mcqsPdfReaderOverlay';
         ov.innerHTML = `
+            <div class="pr-progress-rail"><div class="pr-progress-fill" id="prProgressFill"></div></div>
             <div class="pr-topbar">
                 <div class="pr-top-left">
                     <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.close()" aria-label="Close Reader">❮ <span class="pr-hide-sm">Back</span></button>
                     <div class="pr-title" id="prDocTitleEl">Chapter PDF</div>
                 </div>
                 <div class="pr-top-right">
-                    <button type="button" id="prBookmarkToggleBtn" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleBookmark()" title="Bookmark Current Page">🔖</button>
-                    <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleDrawer()" title="Bookmarks & Notes">📝 <span class="pr-hide-sm">Notes</span></button>
+                    <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('search')" title="Find in Chapter">🔎</button>
+                    <button type="button" id="prBookmarkToggleBtn" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleBookmark()" title="Bookmark Page">🔖</button>
+                    <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('notes')" title="Chapter Notes">📝 <span class="pr-hide-sm">Notes</span></button>
                     <button type="button" id="prTopDownloadBtn" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.downloadActive(this)" title="Download PDF Directly">⬇️ <span class="pr-hide-sm">Download</span></button>
                 </div>
             </div>
@@ -984,15 +1133,16 @@
                 <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.setZoom(-0.2)" title="Zoom Out">−</button>
                 <button type="button" class="pr-pill-btn" id="prZoomPctBtn" onclick="window.McqsPdfStudyReader.setZoom(0)" title="Reset Zoom">100%</button>
                 <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.setZoom(0.2)" title="Zoom In">+</button>
-            </div>
-        `;
+            </div>`;
         document.body.appendChild(ov);
         return ov;
     }
 
-    async function openReader(url, title = 'Study Material PDF') {
-        const cleanUrl = String(url || '').trim();
-        if (!cleanUrl || (typeof window.isSafeHttpUrl === 'function' && !window.isSafeHttpUrl(cleanUrl))) {
+    async function openReader(rawUrl, rawTitle = 'Study Material PDF') {
+        const cleanUrl = _smartDecodeUrl(rawUrl);
+        const cleanTitle = _smartDecodeTitle(rawTitle);
+
+        if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
             if (typeof window.showNotification === 'function') window.showNotification('⚠️ Invalid PDF URL.');
             return;
         }
@@ -1000,13 +1150,16 @@
         const ov = _ensureOverlayDom();
         _st.open = true;
         _st.url = cleanUrl;
-        _st.title = String(title || 'Study Material PDF');
+        _st.title = cleanTitle;
         _st.docHash = _hashUrl(cleanUrl);
         _st.rawBuffer = null;
         _st.pdfDoc = null;
         _st.zoom = 1.0;
         _st.tool = 'pan';
         _st.showDrawer = false;
+        _st.searchQuery = '';
+        _st.searchResults = [];
+        _st.pageTextCache = {};
 
         const saved = _readSavedDocData(_st.docHash);
         _st.annotations = saved.annotations;
@@ -1021,7 +1174,7 @@
         ov.classList.add('open');
 
         const titleEl = document.getElementById('prDocTitleEl');
-        if (titleEl) titleEl.textContent = _st.title;
+        if (titleEl) titleEl.textContent = cleanTitle;
         const zoomBtn = document.getElementById('prZoomPctBtn');
         if (zoomBtn) zoomBtn.textContent = '100%';
         _renderToolbarDom();
@@ -1031,9 +1184,9 @@
         if (stage) {
             stage.style.padding = '';
             stage.innerHTML = `<div style="margin:auto; text-align:center; padding:32px;">
-                <div style="font-size:34px; margin-bottom:10px;">📖</div>
-                <div style="font-size:15px; font-weight:800; color:#fdb813;">Opening Chapter Study Reader...</div>
-                <div style="font-size:12px; color:#94a3b8; margin-top:5px;">Preparing crisp high-DPI pages &amp; your saved highlights</div>
+                <div style="font-size:36px; margin-bottom:10px;">📖</div>
+                <div style="font-size:15px; font-weight:800; color:#fdb813;">Loading ${_esc(cleanTitle)}...</div>
+                <div style="font-size:12px; color:#94a3b8; margin-top:5px;">Rendering crisp high-DPI pages &amp; restoring your highlights</div>
             </div>`;
         }
 
@@ -1044,6 +1197,7 @@
             _st.mode = 'drive';
             _st.numPages = 1;
             _st.currentPage = 1;
+            document.getElementById('prBottomBar').style.display = 'none';
             if (stage) {
                 stage.innerHTML = `<div class="pr-page-card" style="max-width:96%; position:relative;"><img src="${_esc(cleanUrl)}" style="display:block; max-width:100%; height:auto;" class="pr-pdf-canvas"><canvas id="prImgAnnotCanvas" class="pr-annot-canvas"></canvas></div>`;
                 const imgEl = stage.querySelector('img');
@@ -1075,16 +1229,20 @@
             return;
         }
 
-        // Native High-DPI pdf.js Engine (Cloudinary & Direct PDFs)
+        // Native High-DPI pdf.js Engine (Works on Cloudinary /raw/upload/ & all direct PDFs — 0 Google Viewer!)
         try {
             const pdfjs = await _ensurePdfJsLoaded();
-            const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit' });
-            if (!resp.ok) throw new Error('Could not fetch PDF (' + resp.status + ')');
+            const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit', cache: 'no-store' });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const arrBuf = await resp.arrayBuffer();
-            _st.rawBuffer = arrBuf.slice(0);
+            if (!_hasPdfSignature(arrBuf)) throw new Error('Invalid PDF binary signature');
 
+            _st.rawBuffer = arrBuf.slice(0);
             const loadingTask = pdfjs.getDocument({
                 data: arrBuf,
+                cMapUrl: `${PDFJS_BASE}/cmaps/`,
+                cMapPacked: true,
+                standardFontDataUrl: `${PDFJS_BASE}/standard_fonts/`,
                 disableWorker: !_workerBlobUrl
             });
             _st.pdfDoc = await loadingTask.promise;
@@ -1095,13 +1253,26 @@
             await _buildPdfJsStage();
             _updatePageIndicatorDom();
         } catch (err) {
-            // Graceful fallback to Google Docs Viewer embed if remote host blocks CORS
-            _st.mode = 'drive';
-            _st.numPages = 1;
-            _st.currentPage = 1;
+            const errMsg = String(err && err.message || 'Unable to render PDF');
+            const isAuthBlocked = /401|403/.test(errMsg);
             document.getElementById('prBottomBar').style.display = 'none';
-            _buildDriveFallbackStage(`https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(cleanUrl)}`);
-            _updatePageIndicatorDom();
+            if (isAuthBlocked && stage) {
+                stage.innerHTML = `<div style="margin:auto; max-width:440px; background:#0d1527; border:1px solid rgba(239,68,68,0.45); border-radius:14px; padding:24px 20px; text-align:center;">
+                    <div style="font-size:34px; margin-bottom:8px;">🔒</div>
+                    <h3 style="margin:0 0 8px 0; color:#f8fafc;">Cloudinary PDF Delivery Restricted (${_esc(errMsg)})</h3>
+                    <p style="font-size:13px; color:#94a3b8; line-height:1.55; margin:0 0 16px 0;">Enable <b>"Allow delivery of PDF and ZIP files"</b> in Cloudinary Console → Settings → Security, then tap Retry.</p>
+                    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                        <button type="button" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.openReader('${_esc(cleanUrl)}', '${_esc(cleanTitle)}')">🔄 Retry</button>
+                        <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.downloadActive(this)">⬇️ Download PDF</button>
+                    </div>
+                </div>`;
+            } else {
+                _st.mode = 'drive';
+                _st.numPages = 1;
+                _st.currentPage = 1;
+                _buildDriveFallbackStage(`https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(cleanUrl)}`);
+                _updatePageIndicatorDom();
+            }
         }
     }
 
@@ -1185,9 +1356,7 @@
         _persistDocData();
     }
 
-    function stepPage(delta) {
-        goToPage((_st.currentPage || 1) + delta);
-    }
+    function stepPage(delta) { goToPage((_st.currentPage || 1) + delta); }
 
     function promptJumpPage() {
         if (_st.mode !== 'pdfjs') return;
@@ -1226,6 +1395,12 @@
         _renderSideDrawerDom();
     }
 
+    function openDrawerTab(tab) {
+        _st.drawerTab = tab;
+        _st.showDrawer = true;
+        _renderSideDrawerDom();
+    }
+
     function setDrawerTab(tab) {
         _st.drawerTab = tab;
         _renderSideDrawerDom();
@@ -1237,12 +1412,13 @@
     }
 
     window.McqsPdfStudyReader = {
-        __version: '1.0.0',
+        __version: '2.0.0',
         openReader,
         close: closeReader,
         downloadMaterialDirect,
         downloadActive: (btn) => downloadMaterialDirect(_st.url, _st.title, btn),
         getSavedPdfSummary,
+        searchInChapter,
         setTool,
         setColor,
         setPenWidth,
@@ -1256,6 +1432,7 @@
         setZoom,
         toggleBookmark,
         toggleDrawer,
+        openDrawerTab,
         setDrawerTab,
         saveNotes
     };

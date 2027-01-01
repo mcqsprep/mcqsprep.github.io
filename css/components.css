@@ -1940,3 +1940,21 @@ body.mcqs-is-installed-mobile-pwa .mcqs-update-toast {
         justify-content: center;
     }
 }
+
+/* Bulletproof Card-Collision Lock Across Installed Mobile PWA & All Viewports */
+.mcqs-inner-subtopics-grid .mcqs-modern-subtopic-card.category-tile {
+    height: auto !important;
+    min-height: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: space-between !important;
+    text-align: left !important;
+    padding: 15px 15px !important;
+    gap: 0 !important;
+    border-radius: var(--radius-card) !important;
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-left: 3.5px solid var(--topic-color, var(--accent-primary)) !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+}

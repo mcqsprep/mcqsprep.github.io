@@ -895,12 +895,14 @@
 
     let _pdfReaderLoadPromise = null;
     function ensurePdfStudyReaderLoaded() {
-        if (window.McqsPdfStudyReader) return Promise.resolve(window.McqsPdfStudyReader);
+        if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '2.0.0') {
+            return Promise.resolve(window.McqsPdfStudyReader);
+        }
         if (_pdfReaderLoadPromise) return _pdfReaderLoadPromise;
         _pdfReaderLoadPromise = new Promise((resolve, reject) => {
             const mapped = window.__MCQS_ASSET_MAP__ && window.__MCQS_ASSET_MAP__['/js/30-pdf-study-reader.js'];
             const sc = document.createElement('script');
-            sc.src = mapped || '/js/30-pdf-study-reader.js?v=166';
+            sc.src = mapped || '/js/30-pdf-study-reader.js?v=168';
             sc.async = true;
             sc.onload = () => resolve(window.McqsPdfStudyReader);
             sc.onerror = () => { _pdfReaderLoadPromise = null; reject(new Error('Could not load PDF Study Reader')); };
@@ -909,11 +911,27 @@
         return _pdfReaderLoadPromise;
     }
 
+    function _safeDecodeUrlParam(raw) {
+        let u = String(raw || '').trim();
+        for (let i = 0; i < 3 && /^https?%3A/i.test(u); i++) {
+            try { u = decodeURIComponent(u); } catch (e) { break; }
+        }
+        return u;
+    }
+
+    function _safeDecodeTitleParam(raw) {
+        let t = String(raw || '').trim();
+        if (/%[0-9A-Fa-f]{2}/.test(t)) {
+            try { t = decodeURIComponent(t); } catch (e) {}
+        }
+        return t || 'Study Material PDF';
+    }
+
     window.openInAppMaterialViewer = async function (url, title) {
         try {
             const reader = await ensurePdfStudyReaderLoaded();
             if (reader && typeof reader.openReader === 'function') {
-                return reader.openReader(url, title);
+                return reader.openReader(_safeDecodeUrlParam(url), _safeDecodeTitleParam(title));
             }
         } catch (e) {
             if (typeof showNotification === 'function') showNotification('⚠️ ' + e.message);
@@ -924,7 +942,7 @@
         try {
             const reader = await ensurePdfStudyReaderLoaded();
             if (reader && typeof reader.downloadMaterialDirect === 'function') {
-                return reader.downloadMaterialDirect(url, title, btnEl);
+                return reader.downloadMaterialDirect(_safeDecodeUrlParam(url), _safeDecodeTitleParam(title), btnEl);
             }
         } catch (e) {
             if (typeof showNotification === 'function') showNotification('⚠️ Download failed: ' + e.message);
