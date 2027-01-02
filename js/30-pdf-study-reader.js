@@ -7,7 +7,7 @@
 //     Straight Underline, Pen, Eraser, Eye-Care Themes, Bookmarks & Notes
 // ==========================================================================
 (function initMcqsPdfStudyReaderV3() {
-    if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '3.0.0') return;
+    if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '3.1.0') return;
 
     const PDFJS_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
     const PDFJS_CDN = `${PDFJS_BASE}/pdf.min.js`;
@@ -44,6 +44,7 @@
             pen: '#2563eb'
         },
         penWidth: 3,
+        focusMode: false,
         showDrawer: false,
         drawerTab: 'bookmarks',
         annotations: {},
@@ -642,6 +643,52 @@
                 background: #ffffff;
             }
 
+            /* Distraction-Free Full-Screen Focus Mode (PC & Mobile) */
+            #mcqsPdfReaderOverlay.is-focus-mode .pr-progress-rail,
+            #mcqsPdfReaderOverlay.is-focus-mode .pr-topbar,
+            #mcqsPdfReaderOverlay.is-focus-mode .pr-toolbar,
+            #mcqsPdfReaderOverlay.is-focus-mode .pr-side-drawer,
+            #mcqsPdfReaderOverlay.is-focus-mode .pr-bottom-bar {
+                display: none !important;
+            }
+            #mcqsPdfReaderOverlay.is-focus-mode .pr-scroll-stage {
+                padding: max(8px, env(safe-area-inset-top, 0px)) 6px max(18px, env(safe-area-inset-bottom, 0px)) 6px;
+            }
+            .pr-exit-focus-pill {
+                display: none;
+                position: fixed;
+                top: max(12px, env(safe-area-inset-top, 0px));
+                right: 12px;
+                z-index: 35;
+                height: 34px;
+                padding: 0 12px;
+                border-radius: 999px;
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                background: rgba(9, 13, 22, 0.62);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                color: #f8fafc;
+                font-size: 11.5px;
+                font-weight: 800;
+                cursor: pointer;
+                align-items: center;
+                gap: 6px;
+                font-family: inherit;
+                opacity: 0.56;
+                box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48);
+                transition: opacity 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
+                touch-action: manipulation;
+            }
+            .pr-exit-focus-pill:hover,
+            .pr-exit-focus-pill:active {
+                opacity: 1;
+                border-color: #fdb813;
+                color: #fdb813;
+            }
+            #mcqsPdfReaderOverlay.is-focus-mode .pr-exit-focus-pill {
+                display: inline-flex;
+            }
+
             @media (max-width: 640px) {
                 .pr-hide-sm { display: none !important; }
                 .pr-title { max-width: 34vw; font-size: 12.5px; }
@@ -1199,8 +1246,11 @@
     // 6. READER UI SHELL, PROGRESS BAR & KEYBOARD SHORTCUTS
     // =========================================================================
     function _updatePageIndicatorDom() {
+        const pageStr = _st.mode === 'pdfjs' ? `${_st.currentPage} / ${_st.numPages}` : 'Drive View';
         const lbl = document.getElementById('prPageCounterText');
-        if (lbl) lbl.textContent = _st.mode === 'pdfjs' ? `${_st.currentPage} / ${_st.numPages}` : 'Drive View';
+        if (lbl) lbl.textContent = pageStr;
+        const focusPg = document.getElementById('prFocusPageMeta');
+        if (focusPg) focusPg.textContent = _st.mode === 'pdfjs' ? pageStr : '';
         const bmBtn = document.getElementById('prBookmarkToggleBtn');
         if (bmBtn) bmBtn.classList.toggle('active', _st.bookmarks.includes(_st.currentPage));
         const progFill = document.getElementById('prProgressFill');
@@ -1314,7 +1364,11 @@
             const tag = (e.target && e.target.tagName || '').toUpperCase();
             if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
-            if (e.key === 'Escape') { closeReader(); return; }
+            if (e.key === 'Escape') {
+                if (_st.focusMode) toggleFocusMode(false);
+                else closeReader();
+                return;
+            }
             if ((e.ctrlKey || e.metaKey)) {
                 const lk = e.key.toLowerCase();
                 if (lk === 'z') { e.preventDefault(); undo(); return; }
@@ -1326,6 +1380,7 @@
             }
             if (e.altKey) return;
             const k = e.key.toLowerCase();
+            if (k === 'f') { e.preventDefault(); toggleFocusMode(); return; }
             if (k === 'r') setTool('pan');
             else if (k === 'h') setTool('highlight');
             else if (k === 'u') setTool('underline');
@@ -1356,6 +1411,7 @@
                         <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('search')" title="Find in Chapter">🔎</button>
                         <button type="button" id="prBookmarkToggleBtn" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleBookmark()" title="Bookmark Page">🔖</button>
                         <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('notes')" title="Chapter Notes">📝 <span class="pr-hide-sm">Notes</span></button>
+                        <button type="button" id="prFocusToggleBtn" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleFocusMode(true)" title="Focus Reading Mode (Hide All Tools — Shortcut: F)">⛶ <span class="pr-hide-sm">Focus</span></button>
                         <button type="button" id="prTopDownloadBtn" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.downloadActive(this)" title="Download PDF Directly">⬇️ <span class="pr-hide-sm">Download</span></button>
                     </div>
                 </div>
@@ -1364,6 +1420,10 @@
                     <div class="pr-scroll-stage" id="prScrollStage"></div>
                     <aside class="pr-side-drawer" id="prSideDrawer"></aside>
                 </div>
+                <button type="button" class="pr-exit-focus-pill" id="prExitFocusBtn" onclick="window.McqsPdfStudyReader.toggleFocusMode(false)" aria-label="Exit Focus Mode">
+                    <span>✕ Exit Focus</span>
+                    <span id="prFocusPageMeta" style="opacity:0.8;"></span>
+                </button>
                 <div class="pr-bottom-bar" id="prBottomBar">
                     <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.stepPage(-1)" title="Previous Page">‹</button>
                     <button type="button" class="pr-pill-btn" id="prPageCounterText" onclick="window.McqsPdfStudyReader.promptJumpPage()" style="min-width:64px;">1 / 1</button>
@@ -1398,7 +1458,9 @@
         _st.pdfDoc = null;
         _st.zoom = 1.0;
         _st.tool = 'pan';
+        _st.focusMode = false;
         _st.showDrawer = false;
+        ov.classList.remove('is-focus-mode');
         _st.searchQuery = '';
         _st.searchResults = [];
         _st.pageTextCache = {};
@@ -1521,11 +1583,29 @@
         if (_wheelZoomCommitTimer) { clearTimeout(_wheelZoomCommitTimer); _wheelZoomCommitTimer = null; }
         if (_st.io) { _st.io.disconnect(); _st.io = null; }
         const ov = document.getElementById('mcqsPdfReaderOverlay');
-        if (ov) ov.classList.remove('open');
+        _st.focusMode = false;
+        if (ov) ov.classList.remove('open', 'is-focus-mode');
         document.documentElement.classList.remove('mcqs-pdf-reader-open');
         document.body.classList.remove('mcqs-any-modal-open');
         window.scrollTo(0, _savedWindowScrollY);
         if (typeof window.__mcqsEnforceNavBars === 'function') window.__mcqsEnforceNavBars();
+    }
+
+    function toggleFocusMode(forceState) {
+        const ov = document.getElementById('mcqsPdfReaderOverlay');
+        if (!ov) return;
+        const next = typeof forceState === 'boolean' ? forceState : !_st.focusMode;
+        _st.focusMode = next;
+        if (next) {
+            _st.showDrawer = false;
+            _renderSideDrawerDom();
+            if (_st.tool !== 'pan') {
+                _st.tool = 'pan';
+                _renderToolbarDom();
+            }
+        }
+        ov.classList.toggle('is-focus-mode', next);
+        _updatePageIndicatorDom();
     }
 
     function setTool(tool) {
@@ -1649,9 +1729,10 @@
     }
 
     window.McqsPdfStudyReader = {
-        __version: '3.0.0',
+        __version: '3.1.0',
         openReader,
         close: closeReader,
+        toggleFocusMode,
         downloadMaterialDirect,
         downloadActive: (btn) => downloadMaterialDirect(_st.url, _st.title, btn),
         getSavedPdfSummary,

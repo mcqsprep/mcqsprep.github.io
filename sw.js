@@ -3,7 +3,7 @@
 // Instant Activation (Zero Stale UI), Network-First HTML/CSS/JS,
 // Cache-First Content-Hashed /assets/ & Direct Bypass for PDFs
 // ==========================================
-const CACHE_NAME = 'mcqsprep-cache-v169';
+const CACHE_NAME = 'mcqsprep-cache-v170';
 const OFFLINE_MEDIA_CACHE = 'mcqsprep-offline-media-v1';
 const CDN_STATIC_CACHE = 'mcqsprep-cdn-static-v1';
 

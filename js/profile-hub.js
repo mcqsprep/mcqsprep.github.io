@@ -817,7 +817,8 @@
             const cardsHtml = items.map((d, idx) => {
                 const dateStr = d.timestamp ? new Date(d.timestamp.toMillis()).toLocaleDateString() : '';
                 const sol = d.solution || {};
-                const md = `**Core Concept:** ${sol.keyConcept || ''}\n\n**Step-by-Step:**\n${sol.stepByStep || ''}\n\n**Final Answer:** ${sol.finalAnswer || ''}`;
+                const cleanFn = typeof window.cleanAiResponseText === 'function' ? window.cleanAiResponseText : (s) => String(s || '');
+                const md = `**Core Concept:** ${cleanFn(sol.keyConcept || '')}\n\n**Step-by-Step:**\n${cleanFn(sol.stepByStep || '')}\n\n**Final Answer:** ${cleanFn(sol.finalAnswer || '')}`;
                 const formattedSol = typeof formatTextWithMath === 'function' ? formatTextWithMath(md) : window.escapeHtml(md);
                 return `<div class="review-item">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
@@ -895,14 +896,14 @@
 
     let _pdfReaderLoadPromise = null;
     function ensurePdfStudyReaderLoaded() {
-        if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '3.0.0') {
+        if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '3.1.0') {
             return Promise.resolve(window.McqsPdfStudyReader);
         }
         if (_pdfReaderLoadPromise) return _pdfReaderLoadPromise;
         _pdfReaderLoadPromise = new Promise((resolve, reject) => {
             const mapped = window.__MCQS_ASSET_MAP__ && window.__MCQS_ASSET_MAP__['/js/30-pdf-study-reader.js'];
             const sc = document.createElement('script');
-            sc.src = mapped || '/js/30-pdf-study-reader.js?v=169';
+            sc.src = mapped || '/js/30-pdf-study-reader.js?v=170';
             sc.async = true;
             sc.onload = () => resolve(window.McqsPdfStudyReader);
             sc.onerror = () => { _pdfReaderLoadPromise = null; reject(new Error('Could not load PDF Study Reader')); };

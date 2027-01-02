@@ -754,69 +754,106 @@
     
     <button type="button" id="ai-floating-btn" class="hide-in-app-mode" onclick="openAIModal()" aria-label="Open Ask AI Tutor"><span class="mcqs-ic-slot" data-mcqs-ic="sparkles" data-ic-size="16"></span>Ask AI Tutor</button>
 
-    <div id="aiModal" class="modal-overlay" style="z-index: 4000; padding: 0; display: none;">
-        <div class="modal-content ai-fullscreen-modal" style="display: flex; flex-direction: column;">
-            <div class="ai-ambient-glow ai-glow-1"></div>
-            <div class="ai-ambient-glow ai-glow-2"></div>
-            <div class="ai-ambient-glow ai-glow-3"></div>
-
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 25px; border-bottom: 1px solid rgba(255,255,255,0.06); background: transparent; position: relative; z-index: 10;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 24px; text-shadow: 0 0 10px rgba(253,184,19,0.5);">✨</span>
-                    <div>
-                        <h2 style="margin: 0; font-size: 17px; color: #fff;">Ask AI Tutor</h2>
-                        <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Powered by NCERT Models</span>
+    <div id="aiModal" class="modal-overlay ai-studio-overlay" style="z-index: 99990; padding: 0; display: none;" role="dialog" aria-modal="true" aria-label="MCQsPrep Ask AI Tutor">
+        <div class="modal-content ai-fullscreen-modal ai-studio-shell">
+            <header class="ai-studio-header">
+                <div class="ai-brand-cluster">
+                    <div class="ai-brand-orb" aria-hidden="true">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.1 5.9L20 10l-5.9 2.1L12 18l-2.1-5.9L4 10l5.9-2.1L12 2zm7 13l1 2.7L22.7 19 20 20l-1 2.7L18 20l-2.7-1 2.7-1.3L19 15z"/></svg>
+                    </div>
+                    <div style="min-width:0;">
+                        <div class="ai-brand-title">MCQsPrep <span style="color:#fdb813;">AI</span> <span class="ai-live-chip"><span class="ai-live-dot"></span>NCERT Pro</span></div>
+                        <div class="ai-brand-sub">NEET • JEE • Boards Step-by-Step Doubt Studio</div>
                     </div>
                 </div>
-                <div style="display: flex; gap: 12px; align-items: center;">
-                    <button onclick="openAIModal()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 6px 14px; border-radius: 20px; cursor: pointer; font-size: 12px; transition: 0.2s;">🔄 New Chat</button>
-                    <button onclick="closeAIModal()" style="background: none; border: none; color: #fff; font-size: 26px; cursor: pointer; line-height: 1;">✕</button>
+                <div class="ai-header-actions">
+                    <button type="button" class="ai-hdr-btn" onclick="openAIModal()" title="Start New Chat">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>New Chat</span>
+                    </button>
+                    <button type="button" class="ai-hdr-close" onclick="closeAIModal()" aria-label="Close AI Tutor" title="Close (Esc)">✕</button>
                 </div>
-            </div>
+            </header>
 
-            <div id="gemini-chat-history" style="flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; max-width: 950px; margin: 0 auto; width: 100%; position: relative; z-index: 5; box-sizing: border-box;">
-                <div id="ai-idle-view" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; opacity: 0.6; padding-bottom: 50px;">
-                    <div style="font-size: 56px; margin-bottom: 16px; filter: drop-shadow(0 0 20px rgba(255,255,255,0.2));">🧠</div>
-                    <h3 style="color: white; margin:0; font-size: 22px; font-weight: 500;">How can I help you today?</h3>
-                    <p style="color: #aaa; font-size: 14px; margin-top: 8px; text-align: center;">Ask a difficult question or upload/paste a photo of a textbook problem.</p>
+            <div id="gemini-chat-history" class="ai-chat-stream">
+                <div id="ai-idle-view" class="ai-welcome-stage">
+                    <div class="ai-hero-emblem" aria-hidden="true">
+                        <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.3 6.3L20.5 10.5l-6.2 2.2L12 19l-2.3-6.3L3.5 10.5l6.2-2.2L12 2z"/></svg>
+                    </div>
+                    <h2 class="ai-welcome-title">What are we solving today?</h2>
+                    <p class="ai-welcome-sub">Type an MCQ, paste a screenshot, or snap a photo of any textbook problem for a crystal-clear NCERT explanation.</p>
+
+                    <div class="ai-starter-grid">
+                        <button type="button" class="ai-starter-card" onclick="document.getElementById('aiImageInput').click()">
+                            <span class="ai-starter-ic" style="background:rgba(253,184,19,0.14); color:#fdb813; border-color:rgba(253,184,19,0.35);">📸</span>
+                            <div class="ai-starter-body">
+                                <div class="ai-starter-name">Scan Textbook Photo</div>
+                                <div class="ai-starter-desc">Crop any printed or handwritten MCQ</div>
+                            </div>
+                        </button>
+                        <button type="button" class="ai-starter-card" onclick="aiQuickPrompt('Explain Phylum Ctenophora vs Cnidaria with NCERT examples and a 1-line memory trick.')">
+                            <span class="ai-starter-ic" style="background:rgba(16,185,129,0.14); color:#10b981; border-color:rgba(16,185,129,0.35);">🧬</span>
+                            <div class="ai-starter-body">
+                                <div class="ai-starter-name">Biology NCERT Concept</div>
+                                <div class="ai-starter-desc">Line-by-line differences &amp; memory hook</div>
+                            </div>
+                        </button>
+                        <button type="button" class="ai-starter-card" onclick="aiQuickPrompt('Explain Aldol Condensation mechanism, required reagents, and top NEET/JEE exception traps.')">
+                            <span class="ai-starter-ic" style="background:rgba(56,189,248,0.14); color:#38bdf8; border-color:rgba(56,189,248,0.35);">🧪</span>
+                            <div class="ai-starter-body">
+                                <div class="ai-starter-name">Reaction Mechanism</div>
+                                <div class="ai-starter-desc">Reagents, intermediates &amp; exam traps</div>
+                            </div>
+                        </button>
+                        <button type="button" class="ai-starter-card" onclick="aiQuickPrompt('Give a high-yield NEET/JEE Physics capacitor numerical with full formula steps and 10-second shortcut.')">
+                            <span class="ai-starter-ic" style="background:rgba(168,85,247,0.14); color:#c084fc; border-color:rgba(168,85,247,0.35);">⚛️</span>
+                            <div class="ai-starter-body">
+                                <div class="ai-starter-name">Physics Numerical</div>
+                                <div class="ai-starter-desc">Formula derivation &amp; fast exam shortcut</div>
+                            </div>
+                        </button>
+                    </div>
                 </div>
-                <div id="ai-cropper-view" style="display: none; flex-direction: column; align-items: center; justify-content: center; height: 100%; width: 100%;">
-                    <p style="color: #fff; margin-bottom: 15px; font-size: 14px;">Crop image to highlight <b>only one question</b>:</p>
-                    <div style="width: 100%; max-width: 600px; min-height: 280px; max-height: 50vh; background: #000; position: relative; margin-bottom: 20px; border-radius: 12px; overflow: hidden; border: 1px solid #333;">
+
+                <div id="ai-cropper-view" style="display: none; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; width: 100%; padding: 12px 0;">
+                    <div style="color: #e2e8f0; margin-bottom: 12px; font-size: 13.5px; font-weight: 700;">✂️ Crop tightly around <b style="color:#fdb813;">one question</b> for highest accuracy</div>
+                    <div style="width: 100%; max-width: 620px; min-height: 260px; max-height: 52vh; background: #04070f; position: relative; margin-bottom: 16px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.14);">
                         <img id="aiCropperImage" style="max-width: 100%; max-height: 100%; display: block;">
                     </div>
-                    <div style="display: flex; gap: 15px; width: 100%; max-width: 600px;">
-                        <button class="btn-exam" onclick="cancelCropper()" style="flex: 1; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 12px; border-radius: 8px;">Cancel</button>
-                        <button class="btn-exam btn-yellow-glow" onclick="confirmCropAndSolve()" style="flex: 2; background: linear-gradient(135deg, var(--primary-yellow), #ff9800); color: black; border: none; padding: 12px; border-radius: 8px; font-weight: bold; font-size: 15px;">Crop & Continue 🚀</button>
+                    <div style="display: flex; gap: 10px; width: 100%; max-width: 620px;">
+                        <button type="button" class="btn-exam" onclick="cancelCropper()" style="flex: 1; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 12px; border-radius: 12px;">Cancel</button>
+                        <button type="button" class="btn-exam btn-yellow-glow" onclick="confirmCropAndSolve()" style="flex: 2; background: linear-gradient(135deg, #fdb813, #f59e0b); color: #090d16; border: none; padding: 12px; border-radius: 12px; font-weight: 900; font-size: 14.5px;">Crop &amp; Attach Question →</button>
                     </div>
                 </div>
             </div>
 
-            <div style="padding: 12px 14px max(18px, env(safe-area-inset-bottom)) 14px; background: rgba(6, 11, 20, 0.95); backdrop-filter: blur(20px); border-top: 1px solid rgba(255,255,255,0.06); position: relative; z-index: 10; box-sizing: border-box; width: 100%;">
-                <div style="position: relative; max-width: 900px; margin: 0 auto; box-sizing: border-box;">
-                    <div id="ai-fuzzy-box" class="ai-fuzzy-suggestions" style="bottom: calc(100% + 15px); position: absolute; width: 100%; background: #0d1527; border: 1px solid #1a2744; border-radius: 12px; z-index: 20; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.6); box-sizing: border-box;"></div>
-                    <div id="ai-attach-menu" style="display: none; position: absolute; bottom: calc(100% + 12px); left: 0; background: rgba(13, 21, 39, 0.98); backdrop-filter: blur(10px); border-radius: 12px; padding: 6px; border: 1.5px solid rgba(253, 184, 19, 0.45); z-index: 60; box-shadow: 0 14px 36px rgba(0,0,0,0.88); min-width: 195px;">
-                        <div onclick="document.getElementById('aiImageInput').click(); toggleAttachMenu();" style="padding: 11px 14px; cursor: pointer; color: white; border-bottom: 1px solid #1a2744; display: flex; align-items: center; gap: 10px; font-size: 13px; border-radius: 6px;"><span style="font-size:16px;">📁</span> Upload Image</div>
-                        <div onclick="document.getElementById('aiCameraInput').click(); toggleAttachMenu();" style="padding: 11px 14px; cursor: pointer; color: white; display: flex; align-items: center; gap: 10px; font-size: 13px; border-radius: 6px;"><span style="font-size:16px;">📸</span> Take Photo</div>
+            <div class="ai-composer-dock">
+                <div class="ai-composer-inner">
+                    <div id="ai-fuzzy-box" class="ai-fuzzy-suggestions"></div>
+                    <div id="ai-attach-menu" class="ai-attach-popover">
+                        <button type="button" class="ai-attach-opt" onclick="document.getElementById('aiImageInput').click(); toggleAttachMenu();"><span>📁</span> <span>Upload Photo / Screenshot</span></button>
+                        <button type="button" class="ai-attach-opt" onclick="document.getElementById('aiCameraInput').click(); toggleAttachMenu();"><span>📸</span> <span>Take Photo with Camera</span></button>
                     </div>
-                    <div style="display: flex; flex-direction: column; background: #090e1a; border-radius: 22px; border: 1px solid rgba(255,255,255,0.12); box-sizing: border-box;">
-                        <div id="ai-image-preview-container" style="display: none; padding: 12px 18px 0 18px;">
+
+                    <div class="ai-composer-pill">
+                        <div id="ai-image-preview-container" style="display: none; padding: 10px 14px 2px 14px;">
                             <div style="position: relative; display: inline-block;">
-                                <img id="ai-input-image-preview" src="" style="height: 60px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); object-fit: cover;">
-                                <button onclick="clearPendingImage()" style="position: absolute; top: -6px; right: -6px; background: #ef4444; color: white; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+                                <img id="ai-input-image-preview" src="" alt="Attached Question" style="height: 64px; border-radius: 10px; border: 1px solid rgba(253,184,19,0.45); object-fit: cover;">
+                                <button type="button" onclick="clearPendingImage()" aria-label="Remove image" style="position: absolute; top: -7px; right: -7px; background: #ef4444; color: #fff; border: 2px solid #0b1120; border-radius: 50%; width: 22px; height: 22px; font-size: 10px; font-weight: 900; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
                             </div>
                         </div>
-                        <div style="display: flex; align-items: flex-end; padding: 10px 12px;">
-                            <button onclick="toggleAttachMenu()" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; font-size: 20px; cursor: pointer; border-radius: 50%; display: flex; align-items: center; justify-content: center; height: 38px; width: 38px; flex-shrink: 0;">+</button>
-                            <div style="flex: 1; margin: 0 12px; display: flex; flex-direction: column; justify-content: center;">
-                                <textarea id="aiTextInput" placeholder="Ask question, paste text, or photo..." style="width: 100%; background: transparent; border: none; color: white; font-size: 15px; resize: none; max-height: 200px; outline: none; padding: 8px 0; font-family: inherit; line-height: 1.4; overflow-y: hidden;" rows="1" oninput="autoExpandTextarea(this); handleAIFuzzySuggestions();" onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleAISend(); }" onpaste="handleAIPaste(event)"></textarea>
-                            </div>
-                            <button onclick="handleAISend()" style="background: #fff; border: none; color: #000; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: bold;">↑</button>
+                        <div class="ai-composer-row">
+                            <button type="button" class="ai-comp-icon-btn" onclick="toggleAttachMenu()" aria-label="Attach photo or take camera snap" title="Upload or snap photo">+</button>
+                            <textarea id="aiTextInput" class="ai-comp-textarea" placeholder="Ask any NEET, JEE or NCERT doubt, or paste a screenshot..." rows="1" oninput="autoExpandTextarea(this); handleAIFuzzySuggestions();" onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleAISend(); }" onpaste="handleAIPaste(event)"></textarea>
+                            <button type="button" class="ai-comp-send-btn" onclick="handleAISend()" aria-label="Send question" title="Send (Enter)">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                            </button>
                         </div>
                     </div>
+                    <div class="ai-composer-hint"><span>NCERT-aligned explanations • Ctrl+V to paste a question screenshot</span></div>
                 </div>
             </div>
-            
+
             <input type="file" id="aiImageInput" accept="image/*" style="display:none;" onchange="handleAIImageUpload(event)">
             <input type="file" id="aiCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="handleAIImageUpload(event)">
         </div>
