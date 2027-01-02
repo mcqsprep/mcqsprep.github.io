@@ -1629,6 +1629,7 @@
                     <span class="mw-footer-link" onclick="window.openRankPredictor('jee')">JEE %ile Predictor</span>
                     <span class="mw-footer-link" onclick="window.openLiveAits()">All-India Live AITS</span>
                     <span class="mw-footer-link" onclick="openFeedbackModal()">Rate Platform</span>
+                    <span class="mw-footer-link" onclick="if(window.McqsInstallDock) window.McqsInstallDock.show(true); window.scrollTo({top:0,behavior:'smooth'});">Show Install Banner</span>
                 </div>
                 <div style="text-align:center; font-size:11px; color:#64748b;">© ${new Date().getFullYear()} MCQsPrep • All Rights Reserved</div>
             </footer>
@@ -1653,13 +1654,14 @@
         if (!subnav.dataset.mwOrigHtml) subnav.dataset.mwOrigHtml = subnav.innerHTML;
         if (subnav.dataset.mwUpgraded === 'true') return;
         subnav.dataset.mwUpgraded = 'true';
-        subnav.innerHTML = `<div class="mw-subnav-left">
+        subnav.innerHTML = `<div class="mw-subnav-left" style="width:100%; justify-content:space-between;">
             <button type="button" class="mw-menu-btn" onclick="toggleMobileWebDrawer(true)">☰ Menu</button>
-            <a class="mw-subnav-link" onclick="goHome()">Home</a>
-            <a class="mw-subnav-link" onclick="forceCwStep1()">Mock Test</a>
-            <a class="mw-subnav-link" onclick="showLeaderboardOptions()">Ranks</a>
-        </div>
-        <button type="button" class="mw-subnav-install-btn" onclick="handleMobileWebUniversalInstall()">Install App</button>`;
+            <div style="display:flex; align-items:center; gap:14px;">
+                <a class="mw-subnav-link" onclick="goHome()">Home</a>
+                <a class="mw-subnav-link" onclick="forceCwStep1()">Mock Test</a>
+                <a class="mw-subnav-link" onclick="showLeaderboardOptions()">Ranks</a>
+            </div>
+        </div>`;
         if (typeof window.syncAllInstallButtonsUI === 'function') window.syncAllInstallButtonsUI();
     }
 
@@ -1704,6 +1706,9 @@
             <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('neet')"><span>NEET-UG Rank Predictor</span><span>›</span></div>
             <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); window.openRankPredictor('jee')"><span>JEE Percentile Predictor</span><span>›</span></div>
             <div class="mw-drawer-item" onclick="toggleMobileWebDrawer(false); if(window.McqsRouter) window.McqsRouter.navigate('/about');"><span>About &amp; Legal</span><span>›</span></div>
+            <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; padding:10px 12px 4px 12px; border-top:1px solid #f1f5f9; margin-top:6px;">MCQsPrep App</div>
+            <div class="mw-drawer-item" style="background:#eff6ff; color:#1d4ed8;" onclick="toggleMobileWebDrawer(false); handleMobileWebUniversalInstall();"><span>📲 ${window.__mcqsAppAlreadyInstalled ? 'App Installed (Update)' : 'Install Free App'}</span><span>›</span></div>
+            <div class="mw-drawer-item" onclick="if(window.McqsInstallDock) window.McqsInstallDock.toggleVisibility(); toggleMobileWebDrawer(true);"><span>👁️ Top Install Banner</span><span style="font-size:10.5px; font-weight:900; padding:2px 8px; border-radius:999px; background:${window.McqsInstallDock && window.McqsInstallDock.isHiddenByUser() ? '#f1f5f9; color:#64748b;' : '#dcfce7; color:#047857;'}">${window.McqsInstallDock && window.McqsInstallDock.isHiddenByUser() ? 'HIDDEN' : 'SHOWN'}</span></div>
         </div>`;
         drawer.classList.add('open');
     }

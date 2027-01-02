@@ -248,6 +248,8 @@ function hasLocalInstalledMarker() {
 // Mark device as installed whenever opened inside the standalone Mobile or PC app
 if (isRunningStandalonePWA()) {
     markPwaInstalledLocally('standalone_launch');
+    if (document.body) document.body.classList.add('mcqs-is-standalone-pwa');
+    else document.addEventListener('DOMContentLoaded', () => document.body.classList.add('mcqs-is-standalone-pwa'));
 }
 
 async function detectIfPwaAlreadyInstalled() {
@@ -290,52 +292,136 @@ async function detectIfPwaAlreadyInstalled() {
 }
 window.detectIfPwaAlreadyInstalled = detectIfPwaAlreadyInstalled;
 
+window.McqsInstallDock = (function initMcqsInstallDockV1() {
+    const HIDE_PREF_KEY = 'mcqs_install_prompt_hidden_v1';
+
+    function isHiddenByUser() {
+        try { return localStorage.getItem(HIDE_PREF_KEY) === '1'; } catch (e) { return false; }
+    }
+
+    function _ensureDom() {
+        if (isRunningStandalonePWA() || !document.body) return;
+
+        // 1. PC Floating Bottom-Left Capsule (Zero Navbar Collision)
+        if (!document.getElementById('mcqsSmartInstallDock')) {
+            const dock = document.createElement('div');
+            dock.id = 'mcqsSmartInstallDock';
+            dock.setAttribute('role', 'region');
+            dock.setAttribute('aria-label', 'Install MCQsPrep Desktop App');
+            dock.innerHTML = `
+                <button type="button" id="mcqsSmartInstallActionBtn" class="mcqs-smart-install-action" onclick="installPWA()">
+                    <span>⬇</span> <span>Install App</span>
+                </button>
+                <button type="button" class="mcqs-smart-install-dismiss" onclick="window.McqsInstallDock.hide(true)" title="Hide install button (bring back anytime in ☰ Menu)" aria-label="Hide install button">✕</button>
+            `;
+            document.body.appendChild(dock);
+        }
+
+        // 2. Mobile Website Slim Smart Banner (Mounted directly below .mobile-web-subnav)
+        if (!document.getElementById('mcqsMobileInstallBanner')) {
+            const subnav = document.querySelector('.mobile-web-subnav');
+            if (subnav && subnav.parentNode) {
+                const banner = document.createElement('div');
+                banner.id = 'mcqsMobileInstallBanner';
+                banner.setAttribute('role', 'region');
+                banner.setAttribute('aria-label', 'Install MCQsPrep Mobile App');
+                banner.innerHTML = `
+                    <div class="mcqs-mob-banner-left">
+                        <img src="/icon-192.png" alt="MCQsPrep" class="mcqs-mob-banner-icon">
+                        <div style="min-width:0;">
+                            <div class="mcqs-mob-banner-title">MCQsPrep App</div>
+                            <div class="mcqs-mob-banner-sub">AI Tutor, Daily Quiz &amp; Offline Chapters</div>
+                        </div>
+                    </div>
+                    <div class="mcqs-mob-banner-right">
+                        <button type="button" id="mcqsMobBannerActionBtn" class="mcqs-mob-banner-cta" onclick="installPWA()">Install</button>
+                        <button type="button" class="mcqs-mob-banner-close" onclick="window.McqsInstallDock.hide(true)" title="Hide banner" aria-label="Hide install banner">✕</button>
+                    </div>
+                `;
+                subnav.insertAdjacentElement('afterend', banner);
+            }
+        }
+    }
+
+    function sync() {
+        if (isRunningStandalonePWA()) {
+            document.body?.classList.add('mcqs-is-standalone-pwa');
+            return;
+        }
+        _ensureDom();
+        const isInstalled = Boolean(window.__mcqsAppAlreadyInstalled);
+        const hidden = isHiddenByUser();
+
+        const pcDock = document.getElementById('mcqsSmartInstallDock');
+        const pcAction = document.getElementById('mcqsSmartInstallActionBtn');
+        if (pcDock) pcDock.classList.toggle('is-visible', !hidden);
+        if (pcAction) {
+            pcAction.innerHTML = isInstalled
+                ? '<span>✅</span> <span>App Installed</span>'
+                : '<span>⬇</span> <span>Install App</span>';
+            pcAction.title = isInstalled
+                ? 'MCQsPrep is installed on this device. Click to update or reinstall.'
+                : 'Install MCQsPrep App on PC';
+        }
+
+        const mobBanner = document.getElementById('mcqsMobileInstallBanner');
+        const mobAction = document.getElementById('mcqsMobBannerActionBtn');
+        if (mobBanner) mobBanner.classList.toggle('is-visible', !hidden);
+        if (mobAction) {
+            mobAction.classList.toggle('is-installed', isInstalled);
+            mobAction.textContent = isInstalled ? '✅ Installed' : 'Install';
+        }
+
+        const drawerLbl = document.getElementById('pcDrawerInstallLabel');
+        if (drawerLbl) drawerLbl.textContent = isInstalled ? 'App Installed (Update)' : 'Install MCQsPrep App';
+
+        const drawerPill = document.getElementById('pcDrawerInstallVisPill');
+        if (drawerPill) {
+            drawerPill.textContent = hidden ? 'HIDDEN' : 'SHOWN';
+            drawerPill.classList.toggle('is-on', !hidden);
+        }
+
+        document.querySelectorAll('.mw-install-cta-main').forEach(btn => {
+            btn.dataset.installed = isInstalled ? 'true' : 'false';
+            btn.innerHTML = isInstalled
+                ? '<span>✅</span> <span>App Installed • Tap to Reinstall</span>'
+                : '<span>📲</span> <span>Install Free MCQsPrep App Now</span>';
+        });
+    }
+
+    function hide(notify = false) {
+        try { localStorage.setItem(HIDE_PREF_KEY, '1'); } catch (e) {}
+        sync();
+        if (notify && typeof showNotification === 'function') {
+            showNotification('Install button hidden — bring it back anytime from ☰ Menu');
+        }
+    }
+
+    function show(notify = false) {
+        try { localStorage.removeItem(HIDE_PREF_KEY); } catch (e) {}
+        sync();
+        if (notify && typeof showNotification === 'function') {
+            showNotification('✅ Install button is visible again!');
+        }
+    }
+
+    function toggleVisibility() {
+        if (isHiddenByUser()) show(true);
+        else hide(true);
+    }
+
+    window.addEventListener('DOMContentLoaded', sync);
+    window.addEventListener('load', () => setTimeout(sync, 180));
+    window.addEventListener('resize', sync, { passive: true });
+    window.addEventListener('mcqs:routechange', sync);
+
+    return { isHiddenByUser, sync, hide, show, toggleVisibility };
+})();
+
 function syncAllInstallButtonsUI() {
-    if (isRunningStandalonePWA()) return;
-    const isInstalled = Boolean(window.__mcqsAppAlreadyInstalled);
-
-    const pcBtn = document.getElementById('installAppBtn');
-    if (pcBtn) {
-        if (isInstalled) {
-            pcBtn.style.display = 'inline-flex';
-            pcBtn.dataset.installed = 'true';
-            pcBtn.innerHTML = `<span style="font-size:12px;">✅</span> <span>App Installed</span>`;
-            pcBtn.title = 'MCQsPrep is already installed on this device. Click to reinstall or replace.';
-        } else if (deferredPrompt) {
-            pcBtn.style.display = 'inline-flex';
-            pcBtn.dataset.installed = 'false';
-            pcBtn.innerHTML = `<span style="font-size:13px;">⬇</span> <span>Install App</span>`;
-            pcBtn.title = 'Install MCQsPrep App on PC';
-        }
+    if (window.McqsInstallDock && typeof window.McqsInstallDock.sync === 'function') {
+        window.McqsInstallDock.sync();
     }
-
-    const mobLegacyBtn = document.getElementById('installAppBtnMobile');
-    if (mobLegacyBtn) {
-        mobLegacyBtn.dataset.installed = isInstalled ? 'true' : 'false';
-        mobLegacyBtn.innerHTML = isInstalled
-            ? `<span style="font-size:12px;">✅</span> <span>App Installed</span>`
-            : `<span style="font-size:13px;">⬇</span> <span>Install App</span>`;
-    }
-
-    document.querySelectorAll('.mw-subnav-install-btn').forEach(btn => {
-        btn.dataset.installed = isInstalled ? 'true' : 'false';
-        if (isInstalled) {
-            btn.innerHTML = '✅ App Installed';
-            btn.style.setProperty('background', 'linear-gradient(135deg, #059669 0%, #10b981 100%)', 'important');
-        } else {
-            btn.innerHTML = '⬇ Install App';
-            btn.style.removeProperty('background');
-        }
-    });
-
-    document.querySelectorAll('.mw-install-cta-main').forEach(btn => {
-        btn.dataset.installed = isInstalled ? 'true' : 'false';
-        if (isInstalled) {
-            btn.innerHTML = '<span>✅</span> <span>App Installed • Tap to Reinstall</span>';
-        } else {
-            btn.innerHTML = '<span>📲</span> <span>Install Free MCQsPrep App Now</span>';
-        }
-    });
 }
 window.syncAllInstallButtonsUI = syncAllInstallButtonsUI;
 
@@ -4737,8 +4823,10 @@ window.McqsStudyPlanner = (function initMcqsStudyPlannerCoreV1() {
 
         if (!p.running || onPlanner || isAdmin) {
             if (pill) pill.style.display = 'none';
+            document.body.classList.remove('mcqs-pomo-pill-active');
             return;
         }
+        document.body.classList.add('mcqs-pomo-pill-active');
 
         if (!pill) {
             pill = document.createElement('div');

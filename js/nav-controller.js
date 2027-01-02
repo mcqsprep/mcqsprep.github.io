@@ -59,18 +59,18 @@
 
         const vw = window.innerWidth;
         let leftEdge = 24;
-        document.querySelectorAll('.navbar .logo-container, .navbar .nav-rating-badge, .navbar .nav-streak-badge').forEach((el) => {
+        document.querySelectorAll('.navbar .nav-left, #pcLeftMenuBtn, .navbar .logo-container, .navbar .nav-rating-badge, .navbar .nav-streak-badge').forEach((el) => {
             const r = el.getBoundingClientRect();
-            if (r.width > 0 && r.right < vw * 0.55) leftEdge = Math.max(leftEdge, r.right);
+            if (r.width > 0 && r.right < vw * 0.65) leftEdge = Math.max(leftEdge, r.right);
         });
-        leftEdge += 14;
+        leftEdge += 18;
 
         let rightEdge = vw - 24;
-        document.querySelectorAll('#searchWrapper, #mcqsNotifBellWrap, #installAppBtn, #loginNavBtn, #userBadge').forEach((el) => {
+        document.querySelectorAll('#searchWrapper, .navbar .nav-right, #mcqsNotifBellWrap, #loginNavBtn, #userBadge').forEach((el) => {
             const r = el.getBoundingClientRect();
-            if (r.width > 0 && r.left > vw * 0.5) rightEdge = Math.min(rightEdge, r.left);
+            if (r.width > 0 && r.left > leftEdge) rightEdge = Math.min(rightEdge, r.left);
         });
-        rightEdge -= 14;
+        rightEdge -= 18;
 
         const isSearchOpen =
             document.body.classList.contains('mcqs-search-open') ||
@@ -1179,6 +1179,16 @@
             window._mcqsNavControllerListenersBound = true;
             window.addEventListener('scroll', schedulePillBarAlign, { passive: true, capture: true });
             window.addEventListener('resize', schedulePillBarAlign, { passive: true });
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(schedulePillBarAlign).catch(() => {});
+            }
+            if (typeof ResizeObserver !== 'undefined') {
+                const navRo = new ResizeObserver(schedulePillBarAlign);
+                ['.navbar', '.navbar .nav-left', '.navbar .nav-right', '#searchWrapper'].forEach((sel) => {
+                    const node = document.querySelector(sel);
+                    if (node) navRo.observe(node);
+                });
+            }
             window.addEventListener('click', (e) => {
                 if (_holdSearchNotice) {
                     const wrapper = document.getElementById('searchWrapper');
