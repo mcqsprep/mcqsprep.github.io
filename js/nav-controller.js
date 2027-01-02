@@ -661,9 +661,9 @@
             } else {
                 dock.style.setProperty('display', 'flex', 'important');
                 dock.style.setProperty('visibility', 'visible', 'important');
-                dock.style.setProperty('opacity', '1', 'important');
-                dock.style.setProperty('transform', 'translateX(-50%)', 'important');
-                dock.style.setProperty('pointer-events', 'auto', 'important');
+                dock.style.removeProperty('opacity');
+                dock.style.removeProperty('transform');
+                dock.style.removeProperty('pointer-events');
             }
         }
     }
@@ -814,19 +814,97 @@
             <span class="hide-on-mobile" style="font-size:12.5px; font-weight:700;">Search</span>`;
     }
 
+    function syncMobileDockActiveTab() {
+        const dock = document.getElementById('mobileAppDock');
+        if (!dock) return;
+        const r = window.McqsRouter ? window.McqsRouter.getRoute() : { type: 'home' };
+        const t = r.type || 'home';
+        const activeId = (t === 'cbt') ? 'cbt'
+            : ((t === 'flashcards' || t === 'revision') ? 'revise'
+                : (t === 'planner' ? 'planner'
+                    : ((t === 'home' || t === 'path') ? 'home' : '')));
+        dock.querySelectorAll('.app-tab[data-dock-tab]').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.dockTab === activeId);
+        });
+    }
+
     function repairAndEnhanceMobileAppDock() {
         const dock = document.getElementById('mobileAppDock');
         if (!dock) return;
-        const tabs = dock.querySelectorAll('.app-tab');
-        const tabLabels = ['Home', 'Ranks', 'Ask AI', 'Stats', 'Saved'];
-        tabs.forEach((tab, idx) => {
-            const lbl = tab.querySelector('.app-tab-label');
-            if (lbl && tabLabels[idx]) {
-                lbl.innerText = idx === 4 && Array.isArray(window.userBookmarks) && window.userBookmarks.length > 0
-                    ? `Saved (${window.userBookmarks.length})`
-                    : tabLabels[idx];
-            }
-        });
+        if (dock.dataset.mcqsDockV2 !== '1') {
+            dock.dataset.mcqsDockV2 = '1';
+            dock.innerHTML = `
+                <button type="button" class="app-tab" data-dock-tab="home" onclick="goHome()" aria-label="Home">
+                    <span class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg></span>
+                    <span class="app-tab-label">Home</span>
+                </button>
+                <button type="button" class="app-tab" data-dock-tab="cbt" onclick="window.openCbtArena('tests')" aria-label="NTA CBT Mocks">
+                    <span class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M3 4h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v10h16V6H4z"/></svg></span>
+                    <span class="app-tab-label">CBT</span>
+                </button>
+                <button type="button" class="app-tab ai-tab-inner" data-dock-tab="ai" onclick="openAIModal()" aria-label="Ask AI Tutor">
+                    <span class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2zm7 14l1.1 2.9L23 20l-2.9 1.1L19 24l-1.1-2.9L15 20l2.9-1.1L19 16z"/></svg></span>
+                    <span class="app-tab-label">Ask AI</span>
+                </button>
+                <button type="button" class="app-tab" data-dock-tab="revise" onclick="window.openRevisionHub('flashcards')" aria-label="Flashcards and SRS Revision">
+                    <span class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zm0 8.5L4.5 6.8 2 8l10 5 10-5-2.5-1.2L12 10.5zm0 4.5L4.5 11.3 2 12.5l10 5 10-5-2.5-1.2L12 15z"/></svg></span>
+                    <span class="app-tab-label">Revise</span>
+                </button>
+                <button type="button" class="app-tab" data-dock-tab="planner" onclick="window.openStudyPlanner()" aria-label="Study Planner and Focus Timer">
+                    <span class="app-tab-icon"><svg viewBox="0 0 24 24"><path d="M9 1h6v2H9V1zm3 4a9 9 0 1 0 9 9 9 9 0 0 0-9-9zm0 16a7 7 0 1 1 7-7 7 7 0 0 1-7 7zm1-11h-2v5l4.2 2.5 1-1.7-3.2-1.8V10z"/></svg></span>
+                    <span class="app-tab-label">Planner</span>
+                </button>`;
+        }
+        syncMobileDockActiveTab();
+    }
+
+    let _dockLastY = 0;
+    let _dockAccDelta = 0;
+    let _dockScrollRaf = null;
+    function initSmartScrollHideDock() {
+        if (window._mcqsSmartScrollDockBound) return;
+        window._mcqsSmartScrollDockBound = true;
+        _dockLastY = window.scrollY || 0;
+
+        window.addEventListener('scroll', () => {
+            if (_dockScrollRaf) return;
+            _dockScrollRaf = requestAnimationFrame(() => {
+                _dockScrollRaf = null;
+                const dock = document.getElementById('mobileAppDock');
+                if (!dock || !document.body.classList.contains('mcqs-is-installed-mobile-pwa')) return;
+                if (
+                    document.body.classList.contains('mcqs-quiz-screen-active') ||
+                    document.body.classList.contains('mcqs-any-modal-open') ||
+                    document.body.classList.contains('hide-bottom-bar')
+                ) {
+                    return;
+                }
+
+                const currY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+                const dy = currY - _dockLastY;
+                _dockLastY = currY;
+
+                const nearBottom = (window.innerHeight + currY) >= (document.documentElement.scrollHeight - 40);
+                if (currY <= 36 || nearBottom) {
+                    _dockAccDelta = 0;
+                    dock.classList.remove('dock-scroll-hidden');
+                    return;
+                }
+
+                if ((dy > 0 && _dockAccDelta < 0) || (dy < 0 && _dockAccDelta > 0)) {
+                    _dockAccDelta = 0;
+                }
+                _dockAccDelta += dy;
+
+                if (_dockAccDelta > 20 && currY > 72) {
+                    dock.classList.add('dock-scroll-hidden');
+                    _dockAccDelta = 0;
+                } else if (_dockAccDelta < -10) {
+                    dock.classList.remove('dock-scroll-hidden');
+                    _dockAccDelta = 0;
+                }
+            });
+        }, { passive: true });
     }
 
     function runPostQuizRenderEnhancements() {
@@ -1111,7 +1189,13 @@
                 const hubDrop = document.getElementById('webStudyHubDropWrap');
                 if (hubDrop && !hubDrop.contains(e.target)) hubDrop.classList.remove('open');
             });
+            initSmartScrollHideDock();
             const onRoute = () => {
+                const dock = document.getElementById('mobileAppDock');
+                if (dock) dock.classList.remove('dock-scroll-hidden');
+                _dockLastY = 0;
+                _dockAccDelta = 0;
+                syncMobileDockActiveTab();
                 installSafeQuizAndModalHooks();
                 setTimeout(runPostQuizRenderEnhancements, 0);
                 setTimeout(alignFloatingCenterPillBar, 60);

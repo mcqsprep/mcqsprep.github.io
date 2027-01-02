@@ -1391,7 +1391,8 @@ function updateBottomNav(routeKey) {
     document.querySelectorAll('.app-tab').forEach(tab => tab.classList.remove('active'));
     const key = String(routeKey || '').replace(/^\/+/, '');
 
-    if (key === 'quiz' || key === 'cbt' || key === 'custom-setup' || key === 'admin' || key === 'admin-panel') {
+    const isCbtExamRunning = Boolean(window.McqsCbtSimulator && typeof window.McqsCbtSimulator.isExamRunning === 'function' && window.McqsCbtSimulator.isExamRunning());
+    if (key === 'quiz' || (key === 'cbt' && isCbtExamRunning) || key === 'custom-setup' || key === 'admin' || key === 'admin-panel') {
         document.body.classList.add('hide-bottom-bar');
         document.body.classList.add('hide-ai-btn');
     } else {
@@ -1405,18 +1406,13 @@ function updateBottomNav(routeKey) {
         document.body.classList.remove('admin-mode');
     }
 
-    if (!key || key === 'home') {
-        const homeTab = document.querySelector('.app-tab[onclick="goHome()"]');
-        if (homeTab) homeTab.classList.add('active');
-    } else if (key === 'leaderboard' || key.startsWith('board/')) {
-        const rankTab = document.querySelector('.app-tab[onclick*="leaderboard"]');
-        if (rankTab) rankTab.classList.add('active');
-    } else if (key.startsWith('progress')) {
-        const statsTab = document.querySelector('.app-tab[onclick*="progress"]');
-        if (statsTab) statsTab.classList.add('active');
-    } else if (key === 'bookmarks') {
-        const savedTab = document.querySelector('.app-tab[onclick*="bookmarks"]');
-        if (savedTab) savedTab.classList.add('active');
+    const activeDockKey = (!key || key === 'home' || key.startsWith('path/')) ? 'home'
+        : (key === 'cbt' ? 'cbt'
+            : ((key === 'flashcards' || key === 'revision') ? 'revise'
+                : (key === 'planner' ? 'planner' : '')));
+    if (activeDockKey) {
+        const tabEl = document.querySelector(`.app-tab[data-dock-tab="${activeDockKey}"]`);
+        if (tabEl) tabEl.classList.add('active');
     }
 }
 

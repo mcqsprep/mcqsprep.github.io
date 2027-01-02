@@ -1,12 +1,13 @@
 // ==========================================================================
 // 30. MCQsPrep ULTRA-MODERN PDF CHAPTER STUDY READER & DIRECT DOWNLOADER
-//     v2.0.0 — Fixes Double-Encoded URL/Title, Verified %PDF- Direct Download
-//     (PC + Mobile), High-DPI pdf.js + NCERT/Math cMaps, In-Chapter Text Search,
-//     Reading Progress Bar, Multiply Highlighter, Auto-Straight Underline,
-//     Smooth Pen, Eraser, Undo/Redo, Eye-Care Themes, Bookmarks & Margin Notes
+//     v3.0.0 — Isolated PDF-Only Zoom (Mouse Ctrl+Wheel, Trackpad Pinch,
+//     Mobile 2-Finger Pinch — Toolbar/Buttons NEVER Scale), Single Clean
+//     Scrollbar (Locks <html> & <body>), Zero-Flicker In-Place High-DPI Zoom,
+//     Silky 60fps Page Glide + 3-Page Pre-Rendering, Search, Highlighter,
+//     Straight Underline, Pen, Eraser, Eye-Care Themes, Bookmarks & Notes
 // ==========================================================================
-(function initMcqsPdfStudyReaderV2() {
-    if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '2.0.0') return;
+(function initMcqsPdfStudyReaderV3() {
+    if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '3.0.0') return;
 
     const PDFJS_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
     const PDFJS_CDN = `${PDFJS_BASE}/pdf.min.js`;
@@ -16,6 +17,11 @@
     let _pdfJsReadyPromise = null;
     let _workerBlobUrl = null;
     let _kbdBound = false;
+    let _savedWindowScrollY = 0;
+    let _wheelZoomCommitTimer = null;
+    let _wheelBaseZoom = 1;
+    let _wheelPendingZoom = 1;
+    let _scrollAnimRaf = null;
 
     const _st = {
         open: false,
@@ -28,8 +34,10 @@
         numPages: 1,
         currentPage: 1,
         zoom: 1.0,
-        theme: 'original', // 'original' | 'sepia' | 'night'
-        tool: 'pan',       // 'pan' | 'highlight' | 'underline' | 'pen' | 'eraser'
+        baseFitW: 720,
+        baseAspect: 1.414,
+        theme: 'original',
+        tool: 'pan',
         colors: {
             highlight: '#fde047',
             underline: '#ef4444',
@@ -37,7 +45,7 @@
         },
         penWidth: 3,
         showDrawer: false,
-        drawerTab: 'bookmarks', // 'bookmarks' | 'notes' | 'search'
+        drawerTab: 'bookmarks',
         annotations: {},
         redoStacks: {},
         bookmarks: [],
@@ -46,8 +54,12 @@
         searchResults: [],
         pageTextCache: {},
         renderedPages: new Set(),
+        renderingPages: new Set(),
+        renderEpoch: 0,
         pageMeta: {},
-        io: null
+        io: null,
+        scrollLockUntil: 0,
+        pinchActive: false
     };
 
     const HIGHLIGHT_COLORS = [
@@ -69,7 +81,6 @@
         return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    // Safely decodes URLs whether passed raw OR once/twice URI-encoded (fixes "https%3A%2F%2F...")
     function _smartDecodeUrl(rawUrl) {
         let out = String(rawUrl || '').trim();
         for (let i = 0; i < 3; i++) {
@@ -82,7 +93,6 @@
         return out.trim();
     }
 
-    // Safely decodes titles like "Anatomy%20of%20Flowering%20Plants" without breaking literal "%"
     function _smartDecodeTitle(rawTitle) {
         let out = String(rawTitle || '').trim();
         for (let i = 0; i < 2; i++) {
@@ -91,17 +101,12 @@
                     const dec = decodeURIComponent(out);
                     if (dec === out) break;
                     out = dec;
-                } catch (e) {
-                    break;
-                }
-            } else {
-                break;
-            }
+                } catch (e) { break; }
+            } else { break; }
         }
         return out.trim() || 'Study Material PDF';
     }
 
-    // Verifies the binary payload is an authentic PDF (%PDF- signature) and NOT an HTML error page
     function _hasPdfSignature(arrayBuffer) {
         if (!arrayBuffer || arrayBuffer.byteLength < 8) return false;
         const headBytes = new Uint8Array(arrayBuffer.slice(0, Math.min(1024, arrayBuffer.byteLength)));
@@ -164,11 +169,7 @@
                 theme: _st.theme,
                 updatedAt: Date.now()
             }));
-        } catch (e) {
-            if (typeof window.showNotification === 'function') {
-                window.showNotification('⚠️ Storage nearly full — clear older PDF marks if needed.');
-            }
-        }
+        } catch (e) {}
     }
 
     function getSavedPdfSummary(url) {
@@ -187,7 +188,7 @@
     }
 
     // =========================================================================
-    // 1. VERIFIED DIRECT SILENT DOWNLOAD (PC & MOBILE — ZERO CORRUPT FILES)
+    // 1. VERIFIED DIRECT SILENT DOWNLOAD (PC & MOBILE)
     // =========================================================================
     async function downloadMaterialDirect(rawUrl, rawTitle, triggerBtn = null) {
         const cleanUrl = _smartDecodeUrl(rawUrl);
@@ -228,14 +229,12 @@
         };
 
         try {
-            // Fast path: reuse verified PDF buffer already loaded in the open Reader
             if (_st.open && _st.url === cleanUrl && _st.rawBuffer && _hasPdfSignature(_st.rawBuffer)) {
                 triggerBlobDownload(new Blob([_st.rawBuffer], { type: 'application/pdf' }));
                 if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Downloaded ${filename}`);
                 return;
             }
 
-            // Google Drive silent direct download bridge
             const driveId = _extractDriveId(cleanUrl);
             if (driveId) {
                 triggerHiddenIframeDownload(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveId)}`);
@@ -243,7 +242,6 @@
                 return;
             }
 
-            // Direct CORS fetch (bypasses SW cache) -> Verify %PDF- binary -> Save clean Blob
             const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit', cache: 'no-store' });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const buf = await resp.arrayBuffer();
@@ -254,15 +252,11 @@
                 throw new Error('Remote response was not a valid PDF binary');
             }
 
-            const blobMime = isImg ? (contentType || 'image/png') : 'application/pdf';
-            triggerBlobDownload(new Blob([buf], { type: blobMime }));
+            triggerBlobDownload(new Blob([buf], { type: isImg ? (contentType || 'image/png') : 'application/pdf' }));
             if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Downloaded ${filename}`);
         } catch (err) {
-            // IMPORTANT: Cloudinary /raw/upload/ does NOT support fl_attachment — only /image/upload/ does!
             if (/res\.cloudinary\.com\/[^/]+\/image\/upload\//i.test(cleanUrl)) {
-                const attachUrl = cleanUrl.replace('/image/upload/', '/image/upload/fl_attachment/');
-                triggerHiddenIframeDownload(attachUrl);
-                if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Download started: ${filename}`);
+                triggerHiddenIframeDownload(cleanUrl.replace('/image/upload/', '/image/upload/fl_attachment/'));
             } else {
                 const a = document.createElement('a');
                 a.href = cleanUrl;
@@ -271,8 +265,8 @@
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
-                if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Download started: ${filename}`);
             }
+            if (typeof window.showNotification === 'function') window.showNotification(`⬇️ Download started: ${filename}`);
         } finally {
             if (triggerBtn) {
                 setTimeout(() => {
@@ -284,7 +278,7 @@
     }
 
     // =========================================================================
-    // 2. LAZY-LOAD PDF.JS + SAME-ORIGIN BLOB WORKER (100% CSP SAFE)
+    // 2. LAZY-LOAD PDF.JS + BLOB WORKER
     // =========================================================================
     function _ensurePdfJsLoaded() {
         if (window.pdfjsLib && _workerBlobUrl) return Promise.resolve(window.pdfjsLib);
@@ -323,23 +317,37 @@
     }
 
     // =========================================================================
-    // 3. READER CSS INJECTION
+    // 3. READER CSS (LOCKS ROOT SCROLLBAR + ISOLATED TOUCH-ACTION ZOOM GUARD)
     // =========================================================================
     function _injectReaderCss() {
-        if (document.getElementById('mcqs-pdf-study-reader-css')) return;
+        const old = document.getElementById('mcqs-pdf-study-reader-css');
+        if (old) old.remove();
         const st = document.createElement('style');
         st.id = 'mcqs-pdf-study-reader-css';
         st.textContent = `
+            /* Lock BOTH <html> and <body> so PC NEVER shows a second outer website scrollbar */
+            html.mcqs-pdf-reader-open,
+            html.mcqs-pdf-reader-open body {
+                overflow: hidden !important;
+                height: 100% !important;
+                max-height: 100dvh !important;
+                overscroll-behavior: none !important;
+            }
+
             #mcqsPdfReaderOverlay {
                 position: fixed;
                 inset: 0;
+                width: 100vw;
+                height: 100dvh;
                 z-index: 99996;
                 background: #070b14;
                 color: #f8fafc;
                 display: none;
                 flex-direction: column;
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                overscroll-behavior: contain;
+                overscroll-behavior: none;
+                touch-action: manipulation;
+                overflow: hidden;
             }
             #mcqsPdfReaderOverlay.open { display: flex; }
 
@@ -366,6 +374,7 @@
                 border-bottom: 1px solid rgba(148, 163, 184, 0.18);
                 flex-shrink: 0;
                 z-index: 20;
+                touch-action: manipulation;
             }
             .pr-top-left, .pr-top-right {
                 display: flex;
@@ -400,6 +409,7 @@
                 font-family: inherit;
                 flex-shrink: 0;
                 transition: 0.14s ease;
+                touch-action: manipulation;
             }
             .pr-icon-btn:hover { border-color: #fdb813; color: #ffffff; }
             .pr-icon-btn.active {
@@ -425,6 +435,7 @@
                 scrollbar-width: none;
                 flex-shrink: 0;
                 z-index: 19;
+                touch-action: pan-x;
             }
             .pr-toolbar::-webkit-scrollbar { display: none; }
             .pr-tool-group {
@@ -456,6 +467,7 @@
                 white-space: nowrap;
                 font-family: inherit;
                 transition: 0.14s ease;
+                touch-action: manipulation;
             }
             .pr-tool-btn.active {
                 background: #fdb813;
@@ -486,16 +498,26 @@
                 display: flex;
                 overflow: hidden;
             }
+            /* pan-x pan-y allows normal 1-finger scroll while blocking browser-level pinch zoom! */
             .pr-scroll-stage {
                 flex: 1;
                 overflow: auto;
-                padding: 14px 10px 78px 10px;
+                padding: 14px 10px 92px 10px;
+                background: #0a101d;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-x pan-y;
+                overscroll-behavior: contain;
+                box-sizing: border-box;
+            }
+            .pr-pages-wrap {
                 display: flex;
                 flex-direction: column;
                 align-items: center;
                 gap: 14px;
-                background: #0a101d;
-                -webkit-overflow-scrolling: touch;
+                width: max-content;
+                min-width: 100%;
+                transform-origin: center top;
+                will-change: transform;
             }
             .pr-page-card {
                 position: relative;
@@ -504,6 +526,10 @@
                 box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
                 overflow: hidden;
                 flex-shrink: 0;
+                transition: box-shadow 0.22s ease;
+            }
+            .pr-page-card.pr-active-page {
+                box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(253, 184, 19, 0.45);
             }
             .pr-pdf-canvas {
                 display: block;
@@ -527,7 +553,7 @@
                 width: 100%;
                 height: 100%;
                 z-index: 5;
-                touch-action: auto;
+                touch-action: pan-x pan-y;
                 pointer-events: none;
             }
             #mcqsPdfReaderOverlay.is-drawing .pr-annot-canvas {
@@ -576,17 +602,19 @@
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
-                background: rgba(13, 21, 39, 0.96);
-                backdrop-filter: blur(14px);
+                background: rgba(13, 21, 39, 0.94);
+                backdrop-filter: blur(16px);
+                -webkit-backdrop-filter: blur(16px);
                 border: 1px solid rgba(148, 163, 184, 0.26);
                 border-radius: 999px;
                 padding: 5px 10px;
-                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.68);
+                touch-action: manipulation;
             }
             .pr-pill-btn {
-                height: 28px;
-                min-width: 28px;
-                padding: 0 8px;
+                height: 29px;
+                min-width: 29px;
+                padding: 0 9px;
                 border-radius: 999px;
                 border: 1px solid rgba(148, 163, 184, 0.2);
                 background: #16213a;
@@ -595,8 +623,11 @@
                 font-weight: 800;
                 cursor: pointer;
                 font-family: inherit;
+                transition: 0.14s ease;
+                touch-action: manipulation;
             }
             .pr-pill-btn:hover { border-color: #fdb813; color: #fdb813; }
+            .pr-pill-btn:active { transform: scale(0.92); }
 
             .pr-drive-wrap {
                 position: relative;
@@ -614,7 +645,8 @@
             @media (max-width: 640px) {
                 .pr-hide-sm { display: none !important; }
                 .pr-title { max-width: 34vw; font-size: 12.5px; }
-                .pr-scroll-stage { padding: 10px 6px 76px 6px; gap: 10px; }
+                .pr-scroll-stage { padding: 10px 6px 90px 6px; }
+                .pr-pages-wrap { gap: 10px; }
             }
         `;
         document.head.appendChild(st);
@@ -715,7 +747,7 @@
         };
 
         annotCanvas.addEventListener('pointerdown', (ev) => {
-            if (_st.tool === 'pan') return;
+            if (_st.tool === 'pan' || _st.pinchActive || !ev.isPrimary) return;
             ev.preventDefault();
             annotCanvas.setPointerCapture(ev.pointerId);
             drawing = true;
@@ -743,7 +775,7 @@
         });
 
         annotCanvas.addEventListener('pointermove', (ev) => {
-            if (!drawing) return;
+            if (!drawing || _st.pinchActive) return;
             ev.preventDefault();
             const [nx, ny] = getNormPt(ev);
 
@@ -776,54 +808,249 @@
     }
 
     // =========================================================================
-    // 5. HIGH-DPI PDF PAGE RENDERING + FULL-CHAPTER TEXT SEARCH
+    // 5. ZERO-FLICKER HIGH-DPI RENDERING, 3-PAGE LOOKAHEAD & ISOLATED ZOOM
     // =========================================================================
-    async function _renderSinglePdfPage(pageNum) {
-        if (!_st.pdfDoc || _st.renderedPages.has(pageNum)) return;
+    async function _renderSinglePdfPage(pageNum, epoch = _st.renderEpoch) {
+        if (!_st.pdfDoc || pageNum < 1 || pageNum > _st.numPages) return;
+        if (_st.renderedPages.has(pageNum) || _st.renderingPages.has(pageNum)) return;
         const meta = _st.pageMeta[pageNum];
         if (!meta || !meta.canvas) return;
-        _st.renderedPages.add(pageNum);
 
+        _st.renderingPages.add(pageNum);
         try {
             const page = await _st.pdfDoc.getPage(pageNum);
-            const stageEl = document.getElementById('prScrollStage');
-            const availW = Math.min(880, Math.max(290, (stageEl ? stageEl.clientWidth : window.innerWidth) - 20));
+            if (epoch !== _st.renderEpoch || !_st.open) return;
+
             const baseVp = page.getViewport({ scale: 1 });
-            const scale = (availW / baseVp.width) * _st.zoom;
+            meta.aspect = baseVp.height / Math.max(1, baseVp.width);
+            const scale = (_st.baseFitW / baseVp.width) * _st.zoom;
             const vp = page.getViewport({ scale });
             const dpr = Math.min(2, window.devicePixelRatio || 1);
 
             meta.card.style.width = `${Math.round(vp.width)}px`;
             meta.card.style.height = `${Math.round(vp.height)}px`;
 
-            meta.canvas.width = Math.round(vp.width * dpr);
-            meta.canvas.height = Math.round(vp.height * dpr);
-            meta.annotCanvas.width = Math.round(vp.width * dpr);
-            meta.annotCanvas.height = Math.round(vp.height * dpr);
+            // Render to an offscreen buffer first so existing page pixels NEVER flash white during zoom!
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = Math.round(vp.width * dpr);
+            offCanvas.height = Math.round(vp.height * dpr);
+            const offCtx = offCanvas.getContext('2d');
+            offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            await page.render({ canvasContext: offCtx, viewport: vp }).promise;
+
+            if (epoch !== _st.renderEpoch || !_st.open) return;
+
+            meta.canvas.width = offCanvas.width;
+            meta.canvas.height = offCanvas.height;
+            meta.canvas.getContext('2d').drawImage(offCanvas, 0, 0);
+
+            meta.annotCanvas.width = offCanvas.width;
+            meta.annotCanvas.height = offCanvas.height;
             meta.dpr = dpr;
 
-            const ctx = meta.canvas.getContext('2d');
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            _st.renderedPages.add(pageNum);
             _redrawAnnotationsOnPage(pageNum);
         } catch (e) {
-            _st.renderedPages.delete(pageNum);
+            // Allow retry on next intersection
+        } finally {
+            _st.renderingPages.delete(pageNum);
         }
+    }
+
+    function _prerenderNeighbors(centerPage) {
+        const ep = _st.renderEpoch;
+        _renderSinglePdfPage(centerPage, ep);
+        if (centerPage + 1 <= _st.numPages) _renderSinglePdfPage(centerPage + 1, ep);
+        if (centerPage - 1 >= 1) _renderSinglePdfPage(centerPage - 1, ep);
+    }
+
+    // Zero-flicker in-place zoom: resizes cards smoothly without wiping the DOM, keeps focal scroll position!
+    function _applyZoomInPlace(nextZoom) {
+        if (_st.mode !== 'pdfjs' || !_st.pdfDoc) return;
+        const stage = document.getElementById('prScrollStage');
+        const pagesWrap = document.getElementById('prPagesWrap');
+        if (!stage) return;
+
+        const clamped = Number(Math.min(2.6, Math.max(0.65, nextZoom)).toFixed(2));
+        if (Math.abs(clamped - _st.zoom) < 0.01 && (!pagesWrap || !pagesWrap.style.transform)) return;
+
+        const prevScrollH = Math.max(1, stage.scrollHeight);
+        const prevCenterY = (stage.scrollTop + stage.clientHeight / 2) / prevScrollH;
+        const prevScrollW = Math.max(1, stage.scrollWidth);
+        const prevCenterX = (stage.scrollLeft + stage.clientWidth / 2) / prevScrollW;
+
+        if (pagesWrap) {
+            pagesWrap.style.transition = '';
+            pagesWrap.style.transform = '';
+            pagesWrap.style.transformOrigin = 'center top';
+        }
+
+        _st.zoom = clamped;
+        _st.renderEpoch++;
+        _st.renderedPages.clear();
+        _st.renderingPages.clear();
+
+        const btn = document.getElementById('prZoomPctBtn');
+        if (btn) btn.textContent = `${Math.round(_st.zoom * 100)}%`;
+
+        for (let p = 1; p <= _st.numPages; p++) {
+            const meta = _st.pageMeta[p];
+            if (!meta || !meta.card) continue;
+            const w = Math.round(_st.baseFitW * _st.zoom);
+            const h = Math.round(w * (meta.aspect || _st.baseAspect));
+            meta.card.style.width = `${w}px`;
+            meta.card.style.height = `${h}px`;
+        }
+
+        stage.scrollTop = Math.max(0, Math.round(prevCenterY * stage.scrollHeight - stage.clientHeight / 2));
+        stage.scrollLeft = Math.max(0, Math.round(prevCenterX * stage.scrollWidth - stage.clientWidth / 2));
+
+        _prerenderNeighbors(_st.currentPage);
+    }
+
+    function _smoothScrollStageTo(targetTop, durationMs = 300) {
+        const stage = document.getElementById('prScrollStage');
+        if (!stage) return;
+        if (_scrollAnimRaf) cancelAnimationFrame(_scrollAnimRaf);
+
+        const startTop = stage.scrollTop;
+        const maxTop = Math.max(0, stage.scrollHeight - stage.clientHeight);
+        const clampedTarget = Math.min(maxTop, Math.max(0, targetTop));
+        const dist = clampedTarget - startTop;
+        if (Math.abs(dist) < 2) {
+            stage.scrollTop = clampedTarget;
+            return;
+        }
+
+        const startTime = performance.now();
+        _st.scrollLockUntil = startTime + durationMs + 120;
+
+        const step = (now) => {
+            const t = Math.min(1, (now - startTime) / durationMs);
+            const ease = 1 - Math.pow(1 - t, 3); // Silky easeOutCubic
+            stage.scrollTop = startTop + dist * ease;
+            if (t < 1 && _st.open) {
+                _scrollAnimRaf = requestAnimationFrame(step);
+            } else {
+                _scrollAnimRaf = null;
+                stage.scrollTop = clampedTarget;
+            }
+        };
+        _scrollAnimRaf = requestAnimationFrame(step);
+    }
+
+    function _bindIsolatedPdfZoomGestures(overlayEl) {
+        if (!overlayEl || overlayEl.dataset.zoomGesturesBound === '1') return;
+        overlayEl.dataset.zoomGesturesBound = '1';
+
+        // 1. Desktop Ctrl + Mouse Wheel & Laptop Trackpad Pinch (NEVER zooms UI buttons)
+        overlayEl.addEventListener('wheel', (ev) => {
+            if (!_st.open) return;
+            if (!(ev.ctrlKey || ev.metaKey)) return;
+            ev.preventDefault();
+            if (_st.mode !== 'pdfjs') return;
+
+            const pagesWrap = document.getElementById('prPagesWrap');
+            if (!_wheelZoomCommitTimer) {
+                _wheelBaseZoom = _st.zoom;
+                _wheelPendingZoom = _st.zoom;
+            }
+            const factor = Math.min(1.18, Math.max(0.84, Math.exp(-ev.deltaY * 0.0028)));
+            _wheelPendingZoom = Math.min(2.6, Math.max(0.65, _wheelPendingZoom * factor));
+
+            const ratio = _wheelPendingZoom / Math.max(0.1, _wheelBaseZoom);
+            if (pagesWrap) {
+                pagesWrap.style.transformOrigin = 'center top';
+                pagesWrap.style.transform = `scale(${ratio.toFixed(4)})`;
+            }
+            const btn = document.getElementById('prZoomPctBtn');
+            if (btn) btn.textContent = `${Math.round(_wheelPendingZoom * 100)}%`;
+
+            clearTimeout(_wheelZoomCommitTimer);
+            _wheelZoomCommitTimer = setTimeout(() => {
+                _wheelZoomCommitTimer = null;
+                _applyZoomInPlace(_wheelPendingZoom);
+            }, 130);
+        }, { passive: false });
+
+        // 2. Safari Non-Standard Pinch Gesture Blocker
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
+            overlayEl.addEventListener(evtName, (ev) => {
+                if (_st.open) ev.preventDefault();
+            }, { passive: false });
+        });
+
+        // 3. Mobile Two-Finger Pinch-to-Zoom (Scales ONLY the PDF Pages, NEVER Buttons!)
+        let pinchStartDist = 0;
+        let pinchStartZoom = 1;
+        let pinchPreviewScale = 1;
+
+        overlayEl.addEventListener('touchstart', (ev) => {
+            if (!_st.open || ev.touches.length < 2) return;
+            ev.preventDefault();
+            if (_st.mode !== 'pdfjs') return;
+            _st.pinchActive = true;
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            pinchStartDist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+            pinchStartZoom = _st.zoom;
+            pinchPreviewScale = 1;
+        }, { passive: false });
+
+        overlayEl.addEventListener('touchmove', (ev) => {
+            if (!_st.open || ev.touches.length < 2) return;
+            ev.preventDefault();
+            if (!_st.pinchActive || _st.mode !== 'pdfjs') return;
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+            const rawTarget = pinchStartZoom * (dist / pinchStartDist);
+            const clamped = Math.min(2.6, Math.max(0.65, rawTarget));
+            pinchPreviewScale = clamped / Math.max(0.1, pinchStartZoom);
+
+            const pagesWrap = document.getElementById('prPagesWrap');
+            if (pagesWrap) {
+                pagesWrap.style.transformOrigin = 'center top';
+                pagesWrap.style.transform = `scale(${pinchPreviewScale.toFixed(4)})`;
+            }
+            const btn = document.getElementById('prZoomPctBtn');
+            if (btn) btn.textContent = `${Math.round(clamped * 100)}%`;
+        }, { passive: false });
+
+        const finishPinch = (ev) => {
+            if (!_st.pinchActive) return;
+            if (ev.touches && ev.touches.length >= 2) return;
+            _st.pinchActive = false;
+            const finalZoom = Number(Math.min(2.6, Math.max(0.65, pinchStartZoom * pinchPreviewScale)).toFixed(2));
+            _applyZoomInPlace(finalZoom);
+        };
+        overlayEl.addEventListener('touchend', finishPinch, { passive: true });
+        overlayEl.addEventListener('touchcancel', finishPinch, { passive: true });
     }
 
     async function _buildPdfJsStage() {
         const stage = document.getElementById('prScrollStage');
         if (!stage || !_st.pdfDoc) return;
         if (_st.io) { _st.io.disconnect(); _st.io = null; }
+        _st.renderEpoch++;
         _st.renderedPages.clear();
+        _st.renderingPages.clear();
         _st.pageMeta = {};
         stage.innerHTML = '';
+
+        const pagesWrap = document.createElement('div');
+        pagesWrap.id = 'prPagesWrap';
+        pagesWrap.className = 'pr-pages-wrap';
+        stage.appendChild(pagesWrap);
 
         const firstPage = await _st.pdfDoc.getPage(1);
         const availW = Math.min(880, Math.max(290, stage.clientWidth - 20));
         const baseVp = firstPage.getViewport({ scale: 1 });
-        const estW = Math.round(availW * _st.zoom);
-        const estH = Math.round((baseVp.height / baseVp.width) * estW);
+        _st.baseFitW = availW;
+        _st.baseAspect = baseVp.height / Math.max(1, baseVp.width);
+
+        const estW = Math.round(_st.baseFitW * _st.zoom);
+        const estH = Math.round(estW * _st.baseAspect);
 
         for (let p = 1; p <= _st.numPages; p++) {
             const card = document.createElement('div');
@@ -845,13 +1072,14 @@
             card.appendChild(pdfCanvas);
             card.appendChild(annotCanvas);
             card.appendChild(badge);
-            stage.appendChild(card);
+            pagesWrap.appendChild(card);
 
             _st.pageMeta[p] = {
                 card,
                 canvas: pdfCanvas,
                 annotCanvas,
                 aCtx: annotCanvas.getContext('2d'),
+                aspect: _st.baseAspect,
                 dpr: Math.min(2, window.devicePixelRatio || 1)
             };
             _bindAnnotationCanvasEvents(annotCanvas, p);
@@ -870,25 +1098,27 @@
                     }
                 }
             });
-            if (bestPage && bestPage !== _st.currentPage) {
+            if (bestPage && bestPage !== _st.currentPage && performance.now() > _st.scrollLockUntil) {
                 _st.currentPage = bestPage;
                 _updatePageIndicatorDom();
+                _prerenderNeighbors(bestPage);
                 _persistDocData();
             }
-        }, { root: stage, rootMargin: '420px 0px', threshold: [0.05, 0.35, 0.65] });
+        }, { root: stage, rootMargin: '550px 0px', threshold: [0.05, 0.35, 0.65] });
 
-        stage.querySelectorAll('.pr-page-card').forEach((el) => _st.io.observe(el));
+        pagesWrap.querySelectorAll('.pr-page-card').forEach((el) => _st.io.observe(el));
 
         const targetStart = Math.min(_st.numPages, Math.max(1, _st.currentPage));
         await _renderSinglePdfPage(targetStart);
-        if (targetStart + 1 <= _st.numPages) _renderSinglePdfPage(targetStart + 1);
+        _prerenderNeighbors(targetStart);
         if (targetStart > 1) {
             const targetCard = _st.pageMeta[targetStart]?.card;
-            if (targetCard) targetCard.scrollIntoView({ behavior: 'auto', block: 'start' });
+            if (targetCard) stage.scrollTop = Math.max(0, targetCard.offsetTop - 12);
             if (typeof window.showNotification === 'function') {
                 window.showNotification(`📖 Resumed at Page ${targetStart} of ${_st.numPages}`);
             }
         }
+        _updatePageIndicatorDom();
     }
 
     async function searchInChapter(queryStr) {
@@ -956,14 +1186,11 @@
         const wrap = document.getElementById('prDriveWrap');
         const ac = document.getElementById('prDriveAnnotCanvas');
         if (wrap && ac) {
-            const syncSize = () => {
-                const dpr = Math.min(2, window.devicePixelRatio || 1);
-                ac.width = Math.round(wrap.clientWidth * dpr);
-                ac.height = Math.round(wrap.clientHeight * dpr);
-                _st.pageMeta[1] = { annotCanvas: ac, aCtx: ac.getContext('2d'), dpr };
-                _redrawAnnotationsOnPage(1);
-            };
-            syncSize();
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            ac.width = Math.round(wrap.clientWidth * dpr);
+            ac.height = Math.round(wrap.clientHeight * dpr);
+            _st.pageMeta[1] = { annotCanvas: ac, aCtx: ac.getContext('2d'), dpr };
+            _redrawAnnotationsOnPage(1);
             _bindAnnotationCanvasEvents(ac, 1);
         }
     }
@@ -981,6 +1208,10 @@
             const pct = _st.numPages > 0 ? Math.min(100, Math.round((_st.currentPage / _st.numPages) * 100)) : 0;
             progFill.style.width = `${pct}%`;
         }
+        Object.keys(_st.pageMeta).forEach((pKey) => {
+            const meta = _st.pageMeta[pKey];
+            if (meta && meta.card) meta.card.classList.toggle('pr-active-page', Number(pKey) === _st.currentPage);
+        });
     }
 
     function _renderToolbarDom() {
@@ -1082,18 +1313,26 @@
             if (!_st.open) return;
             const tag = (e.target && e.target.tagName || '').toUpperCase();
             if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
             if (e.key === 'Escape') { closeReader(); return; }
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
-            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if ((e.ctrlKey || e.metaKey)) {
+                const lk = e.key.toLowerCase();
+                if (lk === 'z') { e.preventDefault(); undo(); return; }
+                if (lk === 'y') { e.preventDefault(); redo(); return; }
+                if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(0.2); return; }
+                if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(-0.2); return; }
+                if (e.key === '0') { e.preventDefault(); setZoom(0); return; }
+                return;
+            }
+            if (e.altKey) return;
             const k = e.key.toLowerCase();
             if (k === 'r') setTool('pan');
             else if (k === 'h') setTool('highlight');
             else if (k === 'u') setTool('underline');
             else if (k === 'p') setTool('pen');
             else if (k === 'e') setTool('eraser');
-            else if (e.key === 'ArrowRight') stepPage(1);
-            else if (e.key === 'ArrowLeft') stepPage(-1);
+            else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); stepPage(1); }
+            else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); stepPage(-1); }
             else if (e.key === '+' || e.key === '=') setZoom(0.2);
             else if (e.key === '-') setZoom(-0.2);
         });
@@ -1103,38 +1342,40 @@
         _injectReaderCss();
         _bindKeyboardShortcutsOnce();
         let ov = document.getElementById('mcqsPdfReaderOverlay');
-        if (ov) return ov;
-        ov = document.createElement('div');
-        ov.id = 'mcqsPdfReaderOverlay';
-        ov.innerHTML = `
-            <div class="pr-progress-rail"><div class="pr-progress-fill" id="prProgressFill"></div></div>
-            <div class="pr-topbar">
-                <div class="pr-top-left">
-                    <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.close()" aria-label="Close Reader">❮ <span class="pr-hide-sm">Back</span></button>
-                    <div class="pr-title" id="prDocTitleEl">Chapter PDF</div>
+        if (!ov) {
+            ov = document.createElement('div');
+            ov.id = 'mcqsPdfReaderOverlay';
+            ov.innerHTML = `
+                <div class="pr-progress-rail"><div class="pr-progress-fill" id="prProgressFill"></div></div>
+                <div class="pr-topbar">
+                    <div class="pr-top-left">
+                        <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.close()" aria-label="Close Reader">❮ <span class="pr-hide-sm">Back</span></button>
+                        <div class="pr-title" id="prDocTitleEl">Chapter PDF</div>
+                    </div>
+                    <div class="pr-top-right">
+                        <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('search')" title="Find in Chapter">🔎</button>
+                        <button type="button" id="prBookmarkToggleBtn" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleBookmark()" title="Bookmark Page">🔖</button>
+                        <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('notes')" title="Chapter Notes">📝 <span class="pr-hide-sm">Notes</span></button>
+                        <button type="button" id="prTopDownloadBtn" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.downloadActive(this)" title="Download PDF Directly">⬇️ <span class="pr-hide-sm">Download</span></button>
+                    </div>
                 </div>
-                <div class="pr-top-right">
-                    <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('search')" title="Find in Chapter">🔎</button>
-                    <button type="button" id="prBookmarkToggleBtn" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.toggleBookmark()" title="Bookmark Page">🔖</button>
-                    <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.openDrawerTab('notes')" title="Chapter Notes">📝 <span class="pr-hide-sm">Notes</span></button>
-                    <button type="button" id="prTopDownloadBtn" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.downloadActive(this)" title="Download PDF Directly">⬇️ <span class="pr-hide-sm">Download</span></button>
+                <div class="pr-toolbar" id="prStudyToolbar"></div>
+                <div class="pr-stage-wrap">
+                    <div class="pr-scroll-stage" id="prScrollStage"></div>
+                    <aside class="pr-side-drawer" id="prSideDrawer"></aside>
                 </div>
-            </div>
-            <div class="pr-toolbar" id="prStudyToolbar"></div>
-            <div class="pr-stage-wrap">
-                <div class="pr-scroll-stage" id="prScrollStage"></div>
-                <aside class="pr-side-drawer" id="prSideDrawer"></aside>
-            </div>
-            <div class="pr-bottom-bar" id="prBottomBar">
-                <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.stepPage(-1)" title="Previous Page">‹</button>
-                <button type="button" class="pr-pill-btn" id="prPageCounterText" onclick="window.McqsPdfStudyReader.promptJumpPage()" style="min-width:64px;">1 / 1</button>
-                <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.stepPage(1)" title="Next Page">›</button>
-                <span class="pr-tool-sep"></span>
-                <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.setZoom(-0.2)" title="Zoom Out">−</button>
-                <button type="button" class="pr-pill-btn" id="prZoomPctBtn" onclick="window.McqsPdfStudyReader.setZoom(0)" title="Reset Zoom">100%</button>
-                <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.setZoom(0.2)" title="Zoom In">+</button>
-            </div>`;
-        document.body.appendChild(ov);
+                <div class="pr-bottom-bar" id="prBottomBar">
+                    <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.stepPage(-1)" title="Previous Page">‹</button>
+                    <button type="button" class="pr-pill-btn" id="prPageCounterText" onclick="window.McqsPdfStudyReader.promptJumpPage()" style="min-width:64px;">1 / 1</button>
+                    <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.stepPage(1)" title="Next Page">›</button>
+                    <span class="pr-tool-sep"></span>
+                    <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.setZoom(-0.2)" title="Zoom Out">−</button>
+                    <button type="button" class="pr-pill-btn" id="prZoomPctBtn" onclick="window.McqsPdfStudyReader.setZoom(0)" title="Reset Zoom">100%</button>
+                    <button type="button" class="pr-pill-btn" onclick="window.McqsPdfStudyReader.setZoom(0.2)" title="Zoom In">+</button>
+                </div>`;
+            document.body.appendChild(ov);
+        }
+        _bindIsolatedPdfZoomGestures(ov);
         return ov;
     }
 
@@ -1148,6 +1389,7 @@
         }
 
         const ov = _ensureOverlayDom();
+        _savedWindowScrollY = window.scrollY || 0;
         _st.open = true;
         _st.url = cleanUrl;
         _st.title = cleanTitle;
@@ -1160,6 +1402,7 @@
         _st.searchQuery = '';
         _st.searchResults = [];
         _st.pageTextCache = {};
+        _st.pinchActive = false;
 
         const saved = _readSavedDocData(_st.docHash);
         _st.annotations = saved.annotations;
@@ -1169,8 +1412,8 @@
         _st.currentPage = saved.lastPage || 1;
         _st.theme = saved.theme || 'original';
 
+        document.documentElement.classList.add('mcqs-pdf-reader-open');
         document.body.classList.add('mcqs-any-modal-open');
-        document.body.style.overflow = 'hidden';
         ov.classList.add('open');
 
         const titleEl = document.getElementById('prDocTitleEl');
@@ -1183,7 +1426,7 @@
         const stage = document.getElementById('prScrollStage');
         if (stage) {
             stage.style.padding = '';
-            stage.innerHTML = `<div style="margin:auto; text-align:center; padding:32px;">
+            stage.innerHTML = `<div style="margin:auto; text-align:center; padding:42px 20px;">
                 <div style="font-size:36px; margin-bottom:10px;">📖</div>
                 <div style="font-size:15px; font-weight:800; color:#fdb813;">Loading ${_esc(cleanTitle)}...</div>
                 <div style="font-size:12px; color:#94a3b8; margin-top:5px;">Rendering crisp high-DPI pages &amp; restoring your highlights</div>
@@ -1199,7 +1442,7 @@
             _st.currentPage = 1;
             document.getElementById('prBottomBar').style.display = 'none';
             if (stage) {
-                stage.innerHTML = `<div class="pr-page-card" style="max-width:96%; position:relative;"><img src="${_esc(cleanUrl)}" style="display:block; max-width:100%; height:auto;" class="pr-pdf-canvas"><canvas id="prImgAnnotCanvas" class="pr-annot-canvas"></canvas></div>`;
+                stage.innerHTML = `<div class="pr-pages-wrap"><div class="pr-page-card" style="max-width:96%; position:relative;"><img src="${_esc(cleanUrl)}" style="display:block; max-width:100%; height:auto;" class="pr-pdf-canvas"><canvas id="prImgAnnotCanvas" class="pr-annot-canvas"></canvas></div></div>`;
                 const imgEl = stage.querySelector('img');
                 const ac = document.getElementById('prImgAnnotCanvas');
                 if (imgEl && ac) {
@@ -1229,7 +1472,6 @@
             return;
         }
 
-        // Native High-DPI pdf.js Engine (Works on Cloudinary /raw/upload/ & all direct PDFs — 0 Google Viewer!)
         try {
             const pdfjs = await _ensurePdfJsLoaded();
             const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit', cache: 'no-store' });
@@ -1251,20 +1493,15 @@
             if (_st.currentPage > _st.numPages) _st.currentPage = 1;
             document.getElementById('prBottomBar').style.display = 'inline-flex';
             await _buildPdfJsStage();
-            _updatePageIndicatorDom();
         } catch (err) {
             const errMsg = String(err && err.message || 'Unable to render PDF');
-            const isAuthBlocked = /401|403/.test(errMsg);
             document.getElementById('prBottomBar').style.display = 'none';
-            if (isAuthBlocked && stage) {
+            if (/401|403/.test(errMsg) && stage) {
                 stage.innerHTML = `<div style="margin:auto; max-width:440px; background:#0d1527; border:1px solid rgba(239,68,68,0.45); border-radius:14px; padding:24px 20px; text-align:center;">
                     <div style="font-size:34px; margin-bottom:8px;">🔒</div>
                     <h3 style="margin:0 0 8px 0; color:#f8fafc;">Cloudinary PDF Delivery Restricted (${_esc(errMsg)})</h3>
                     <p style="font-size:13px; color:#94a3b8; line-height:1.55; margin:0 0 16px 0;">Enable <b>"Allow delivery of PDF and ZIP files"</b> in Cloudinary Console → Settings → Security, then tap Retry.</p>
-                    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-                        <button type="button" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.openReader('${_esc(cleanUrl)}', '${_esc(cleanTitle)}')">🔄 Retry</button>
-                        <button type="button" class="pr-icon-btn" onclick="window.McqsPdfStudyReader.downloadActive(this)">⬇️ Download PDF</button>
-                    </div>
+                    <button type="button" class="pr-icon-btn primary" onclick="window.McqsPdfStudyReader.openReader('${_esc(cleanUrl)}', '${_esc(cleanTitle)}')">🔄 Retry</button>
                 </div>`;
             } else {
                 _st.mode = 'drive';
@@ -1279,11 +1516,15 @@
     function closeReader() {
         _persistDocData();
         _st.open = false;
+        _st.pinchActive = false;
+        if (_scrollAnimRaf) { cancelAnimationFrame(_scrollAnimRaf); _scrollAnimRaf = null; }
+        if (_wheelZoomCommitTimer) { clearTimeout(_wheelZoomCommitTimer); _wheelZoomCommitTimer = null; }
         if (_st.io) { _st.io.disconnect(); _st.io = null; }
         const ov = document.getElementById('mcqsPdfReaderOverlay');
         if (ov) ov.classList.remove('open');
+        document.documentElement.classList.remove('mcqs-pdf-reader-open');
         document.body.classList.remove('mcqs-any-modal-open');
-        document.body.style.overflow = '';
+        window.scrollTo(0, _savedWindowScrollY);
         if (typeof window.__mcqsEnforceNavBars === 'function') window.__mcqsEnforceNavBars();
     }
 
@@ -1348,10 +1589,10 @@
         const target = Math.min(_st.numPages, Math.max(1, Number(pageNum) || 1));
         _st.currentPage = target;
         _updatePageIndicatorDom();
+        _prerenderNeighbors(target);
         const meta = _st.pageMeta[target];
         if (meta && meta.card) {
-            meta.card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            _renderSinglePdfPage(target);
+            _smoothScrollStageTo(Math.max(0, meta.card.offsetTop - 12), 300);
         }
         _persistDocData();
     }
@@ -1366,14 +1607,10 @@
         if (Number.isFinite(n) && n >= 1 && n <= _st.numPages) goToPage(n);
     }
 
-    async function setZoom(delta) {
+    function setZoom(delta) {
         if (_st.mode !== 'pdfjs' || !_st.pdfDoc) return;
-        _st.zoom = delta === 0 ? 1.0 : Math.min(2.2, Math.max(0.75, Number((_st.zoom + delta).toFixed(2))));
-        const btn = document.getElementById('prZoomPctBtn');
-        if (btn) btn.textContent = `${Math.round(_st.zoom * 100)}%`;
-        const curP = _st.currentPage;
-        await _buildPdfJsStage();
-        goToPage(curP);
+        const target = delta === 0 ? 1.0 : Number((_st.zoom + delta).toFixed(2));
+        _applyZoomInPlace(target);
     }
 
     function toggleBookmark(optPage) {
@@ -1412,7 +1649,7 @@
     }
 
     window.McqsPdfStudyReader = {
-        __version: '2.0.0',
+        __version: '3.0.0',
         openReader,
         close: closeReader,
         downloadMaterialDirect,

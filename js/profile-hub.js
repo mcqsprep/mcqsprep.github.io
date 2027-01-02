@@ -895,14 +895,14 @@
 
     let _pdfReaderLoadPromise = null;
     function ensurePdfStudyReaderLoaded() {
-        if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '2.0.0') {
+        if (window.McqsPdfStudyReader && window.McqsPdfStudyReader.__version === '3.0.0') {
             return Promise.resolve(window.McqsPdfStudyReader);
         }
         if (_pdfReaderLoadPromise) return _pdfReaderLoadPromise;
         _pdfReaderLoadPromise = new Promise((resolve, reject) => {
             const mapped = window.__MCQS_ASSET_MAP__ && window.__MCQS_ASSET_MAP__['/js/30-pdf-study-reader.js'];
             const sc = document.createElement('script');
-            sc.src = mapped || '/js/30-pdf-study-reader.js?v=168';
+            sc.src = mapped || '/js/30-pdf-study-reader.js?v=169';
             sc.async = true;
             sc.onload = () => resolve(window.McqsPdfStudyReader);
             sc.onerror = () => { _pdfReaderLoadPromise = null; reject(new Error('Could not load PDF Study Reader')); };
